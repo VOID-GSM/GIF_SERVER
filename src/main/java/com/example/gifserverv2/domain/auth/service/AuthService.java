@@ -78,6 +78,9 @@ public class AuthService {
 
             String email = userInfo.getEmail();
             AccountObjectType objectType = userInfo.getObjectType();
+            log.info("DataGSM userinfo received: id={}, objectType={}, role={}, status={}, hasStudent={}, hasTeacher={}, scopes={}",
+                    userInfo.getId(), objectType, userInfo.getRole(), userInfo.getStatus(),
+                    userInfo.getStudent() != null, userInfo.getTeacher() != null, tokenResponse.getScopes());
 
             if (userInfo.getStatus() != AccountStatus.ACTIVE) {
                 log.warn("Inactive DataGSM account login blocked: email='{}', status={}", email, userInfo.getStatus());
