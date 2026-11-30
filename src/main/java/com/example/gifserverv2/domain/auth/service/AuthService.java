@@ -19,6 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 import team.themoment.datagsm.sdk.oauth.DataGsmOAuthClient;
 import team.themoment.datagsm.sdk.oauth.exception.DataGsmException;
 import team.themoment.datagsm.sdk.oauth.model.AccountObjectType;
+import team.themoment.datagsm.sdk.oauth.model.AccountRole;
 import team.themoment.datagsm.sdk.oauth.model.AccountStatus;
 import team.themoment.datagsm.sdk.oauth.model.Student;
 import team.themoment.datagsm.sdk.oauth.model.Teacher;
@@ -95,14 +96,18 @@ public class AuthService {
                 }
                 log.warn("[AdminTest] APP_ADMIN_EMAILS 에 등록된 학생 계정을 선생님(ADMIN)으로 로그인시킵니다: email='{}'", email);
                 assignedRole = Role.ADMIN;
-            } else if (objectType == AccountObjectType.TEACHER) {
+            } else if (isTeacherAccount(userInfo)) {
                 Teacher teacher = userInfo.getTeacher();
-                if (teacher == null) {
+                if (teacher == null && objectType == AccountObjectType.TEACHER) {
                     log.warn("Teacher info missing in UserInfo: email='{}'", email);
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "선생님 정보가 없습니다.");
                 }
+                if (objectType != AccountObjectType.TEACHER) {
+                    log.warn("DataGSM account treated as teacher: email='{}', objectType={}, role={}, hasTeacher={}",
+                            email, objectType, userInfo.getRole(), teacher != null);
+                }
 
-                name = teacher.getName();
+                name = resolveTeacherName(teacher, email);
                 if (email == null || email.isBlank() || name == null || name.isBlank()) {
                     log.warn("Invalid teacher info: email='{}', name='{}'", email, name);
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "선생님 정보가 유효하지 않습니다.");
@@ -236,6 +241,27 @@ public class AuthService {
                     return existing;
                 })
                 .orElseGet(() -> userRepository.save(new UserEntity(email, name, null, Role.EXTERNAL)));
+    }
+
+    private boolean isTeacherAccount(UserInfo userInfo) {
+        if (userInfo.getObjectType() == AccountObjectType.TEACHER || userInfo.getTeacher() != null) {
+            return true;
+        }
+        AccountRole role = userInfo.getRole();
+        return userInfo.getStudent() == null && (role == AccountRole.ADMIN || role == AccountRole.ROOT);
+    }
+
+    private String resolveTeacherName(Teacher teacher, String email) {
+        if (teacher != null) {
+            return teacher.getName();
+        }
+        if (email == null || email.isBlank()) {
+            return null;
+        }
+        return userRepository.findByEmail(email)
+                .map(UserEntity::getName)
+                .filter(existingName -> existingName != null && !existingName.isBlank())
+                .orElseGet(() -> email.split("@")[0]);
     }
 
     private boolean isAdminTestEmail(String email) {
