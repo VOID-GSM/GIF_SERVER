@@ -13,9 +13,9 @@ import java.util.Map;
 public record DetailProjectResponse(
         @Schema(description = "프로젝트 ID", example = "1")
         Long id,
-        @Schema(description = "프로젝트 이름", example = "GIF")
+        @Schema(description = "프로젝트 이름. `lang=ja`이고 일본어 표기가 있으면 일본어(한글 부분만 가타카나), 없으면 원문", example = "GIF")
         String name,
-        @Schema(description = "팀 이름", example = "VOID")
+        @Schema(description = "팀 이름. `lang=ja`이고 일본어 표기가 있으면 일본어(한글 부분만 가타카나), 없으면 원문", example = "VOID")
         String teamName,
         @Schema(description = "프로젝트 설명. `lang=ja`이고 일본어 번역이 있으면 일본어, 없으면 한국어 원문", example = "아이디어 페스티벌 운영 플랫폼")
         String description,
@@ -40,7 +40,7 @@ public record DetailProjectResponse(
     public record MemberInfo(
             @Schema(description = "사용자 ID", example = "12")
             Long userId,
-            @Schema(description = "이름", example = "홍길동")
+            @Schema(description = "이름. `lang=ja`이고 일본어 표기가 있으면 가타카나(예: イ・ハギョン), 없으면 원문. 사용자를 찾을 수 없으면 null", example = "홍길동", nullable = true)
             String name,
             @Schema(description = "학번", example = "2101")
             String studentNumber,
@@ -50,13 +50,14 @@ public record DetailProjectResponse(
             AccountType accountType
     ) {}
 
-    public static DetailProjectResponse from(Project project, LocalizedText description, Map<Long, UserEntity> userMap,
+    public static DetailProjectResponse from(Project project, LocalizedText description, LocalizedNames names,
+                                             Map<Long, UserEntity> userMap,
                                              long likeCount, boolean isLiked,
                                              long viewCount, long commentCount) {
         List<MemberInfo> memberInfos = project.getMembers().stream()
                 .map(m -> {
                     UserEntity user = userMap.get(m.getUserId());
-                    String name = user != null ? user.getName() : null;
+                    String name = names.memberName(user);
                     String studentNumber = user != null ? user.getStudentNumber() : null;
                     AccountType accountType = user != null ? AccountType.of(user) : null;
                     return new MemberInfo(m.getUserId(), name, studentNumber, m.getRole().name(), accountType);
@@ -64,7 +65,7 @@ public record DetailProjectResponse(
                 .toList();
 
         return new DetailProjectResponse(
-                project.getId(), project.getName(), project.getTeamName(),
+                project.getId(), names.name(), names.teamName(),
                 description.text(), description.translated(), project.getLogo(), project.getGrade(),
                 memberInfos, likeCount, isLiked, viewCount, commentCount
         );

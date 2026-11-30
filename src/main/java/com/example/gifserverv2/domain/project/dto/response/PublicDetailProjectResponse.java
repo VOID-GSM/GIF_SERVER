@@ -14,9 +14,9 @@ import java.util.Map;
 public record PublicDetailProjectResponse(
         @Schema(description = "프로젝트 ID", example = "1")
         Long id,
-        @Schema(description = "프로젝트 이름", example = "GIF")
+        @Schema(description = "프로젝트 이름. `lang=ja`이고 일본어 표기가 있으면 일본어(한글 부분만 가타카나), 없으면 원문", example = "GIF")
         String name,
-        @Schema(description = "팀 이름", example = "VOID")
+        @Schema(description = "팀 이름. `lang=ja`이고 일본어 표기가 있으면 일본어(한글 부분만 가타카나), 없으면 원문", example = "VOID")
         String teamName,
         @Schema(description = "프로젝트 설명. `lang=ja`이고 일본어 번역이 있으면 일본어, 없으면 한국어 원문", example = "아이디어 페스티벌 운영 플랫폼")
         String description,
@@ -42,7 +42,7 @@ public record PublicDetailProjectResponse(
     public record PublicMemberInfo(
             @Schema(description = "팀원 userId (프로필 조회용)", example = "12")
             Long userId,
-            @Schema(description = "이름", example = "홍길동")
+            @Schema(description = "이름. `lang=ja`이고 일본어 표기가 있으면 가타카나(예: イ・ハギョン), 없으면 원문. 사용자를 찾을 수 없으면 null", example = "홍길동", nullable = true)
             String name,
             @Schema(description = "팀 내 역할. LEADER / MEMBER", example = "MEMBER")
             String role,
@@ -50,19 +50,20 @@ public record PublicDetailProjectResponse(
             AccountType accountType
     ) {}
 
-    public static PublicDetailProjectResponse from(Project project, LocalizedText description, Map<Long, UserEntity> userMap,
+    public static PublicDetailProjectResponse from(Project project, LocalizedText description, LocalizedNames names,
+                                                   Map<Long, UserEntity> userMap,
                                                    long likeCount, boolean isLiked,
                                                    long viewCount, long commentCount) {
         List<PublicMemberInfo> members = project.getMembers().stream()
                 .map(m -> {
                     UserEntity user = userMap.get(m.getUserId());
-                    return new PublicMemberInfo(m.getUserId(), user != null ? user.getName() : null, m.getRole().name(),
+                    return new PublicMemberInfo(m.getUserId(), names.memberName(user), m.getRole().name(),
                             user != null ? AccountType.of(user) : null);
                 })
                 .toList();
 
         return new PublicDetailProjectResponse(
-                project.getId(), project.getName(), project.getTeamName(),
+                project.getId(), names.name(), names.teamName(),
                 description.text(), description.translated(), project.getLogo(), project.getGrade(),
                 members, likeCount, isLiked, viewCount, commentCount
         );
