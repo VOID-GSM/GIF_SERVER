@@ -28,7 +28,7 @@ public class SwaggerConfig {
             |---|---|---|
             | 학생 | `role=USER` | DataGSM 학생 계정. `clientRole` = `LEADER`(팀장) / `MEMBER`(팀원) |
             | 선생님 | `role=ADMIN` | DataGSM 선생님 계정. `adminRole`로 세부 역할을 나눈다 |
-            | 외부 사용자 | `role=EXTERNAL` | Google 로그인 사용자. 프로젝트 조회·좋아요·댓글, 알림 등 일부 API만 사용할 수 있다 |
+            | 외부 사용자 | `role=EXTERNAL` | Google 로그인 사용자(지정된 관리자 제외). 프로젝트 조회·좋아요·댓글, 알림 등 일부 API만 사용할 수 있다 |
 
             `adminRole`
             - `MASTER`: 아이디어 페스티벌 담당 선생님. 양식·평가 기준·평가 기간·교사 배정 등 운영 전반을 관리한다.
