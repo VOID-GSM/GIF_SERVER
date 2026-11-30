@@ -186,7 +186,9 @@ public class AuthService {
 
         String displayName = (name != null && !name.isBlank()) ? name : email.split("@")[0];
 
-        UserEntity user = findOrCreateExternalUser(email, displayName);
+        UserEntity user = isVoidEmail(email) && isEmailVerified(userInfo)
+                ? findOrCreateVoidAdmin(email, displayName)
+                : findOrCreateExternalUser(email, displayName);
         String token = jwtTokenProvider.createToken(user);
 
         return new OAuthSignInResponse(
@@ -231,6 +233,21 @@ public class AuthService {
     private HttpStatus resolveStatus(int statusCode) {
         HttpStatus resolved = HttpStatus.resolve(statusCode);
         return resolved != null ? resolved : HttpStatus.BAD_GATEWAY;
+    }
+
+    private UserEntity findOrCreateVoidAdmin(String email, String name) {
+        UserEntity user = userRepository.findByEmail(email)
+                .orElseGet(() -> userRepository.save(new UserEntity(email, name, null, Role.EXTERNAL)));
+        if (user.getEffectiveRole() == Role.USER) {
+            log.warn("Google admin login blocked for student account: email='{}'", email);
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "교내 계정은 DataGSM 로그인을 이용해주세요.");
+        }
+        user.updateAdminAdditionalInfo(AdminRole.VOID, user.getName(), user.getAdminTeam(), user.isGradeHead());
+        return user;
+    }
+
+    private boolean isEmailVerified(Map<?, ?> userInfo) {
+        return Boolean.parseBoolean(String.valueOf(userInfo.get("email_verified")));
     }
 
     private UserEntity findOrCreateExternalUser(String email, String name) {
@@ -284,17 +301,25 @@ public class AuthService {
     }
 
     private boolean isAdminTestEmail(String email) {
-        if (email == null || adminEmails == null) {
+        return containsEmail(adminEmails, email);
+    }
+
+    private boolean isVoidEmail(String email) {
+        return containsEmail(voidEmails, email);
+    }
+
+    private boolean containsEmail(List<String> emails, String email) {
+        if (email == null || emails == null) {
             return false;
         }
         String normalized = email.trim().toLowerCase(Locale.ROOT);
-        return adminEmails.stream()
-                .filter(adminEmail -> adminEmail != null && !adminEmail.isBlank())
-                .anyMatch(adminEmail -> adminEmail.trim().toLowerCase(Locale.ROOT).equals(normalized));
+        return emails.stream()
+                .filter(candidate -> candidate != null && !candidate.isBlank())
+                .anyMatch(candidate -> candidate.trim().toLowerCase(Locale.ROOT).equals(normalized));
     }
 
     private UserEntity findOrCreateUser(String email, String name, String studentNumber, Role role, String grade) {
-        boolean isVoidUser = email != null && voidEmails != null && voidEmails.contains(email);
+        boolean isVoidUser = isVoidEmail(email);
 
         return userRepository.findByEmail(email)
                 .map(existing -> {
