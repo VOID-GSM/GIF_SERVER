@@ -44,7 +44,7 @@ class AiTranslationServiceTest {
         ArgumentCaptor<String> systemPrompt = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> userPrompt = ArgumentCaptor.forClass(String.class);
         verify(openAiService).generate(systemPrompt.capture(), userPrompt.capture(), anyInt(), eq(false));
-        assertThat(systemPrompt.getValue()).contains("です・ます", "줄바꿈", "마크다운");
+        assertThat(systemPrompt.getValue()).contains("です・ます", "줄바꿈", "마크다운", "가타카나");
         assertThat(userPrompt.getValue())
                 .contains("<keep>\nGIF\nVOID\n</keep>")
                 .contains("<text>\nGIF는 운영 플랫폼입니다.\n</text>");
