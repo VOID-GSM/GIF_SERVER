@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.*;
 import java.net.URI;
 
 @Tag(name = "인증", description = """
-        DataGSM(학생·선생님) / Google(외부 사용자) OAuth 로그인.
+        DataGSM(학생·선생님) / Google(외부 사용자·지정된 관리자) OAuth 로그인.
         로그인 흐름: `/start`로 이동 → 각 OAuth 서버 로그인 → `redirectUri`로 `code`, `state`가 전달됨 →
         프론트가 그 값으로 `/callback`을 호출해 `accessToken`을 받는다.
         이 태그의 API는 모두 로그인 없이 호출한다.""")
@@ -68,9 +68,9 @@ public class AuthController {
         return dgOAuthFlowService.completeLogin(code, state);
     }
 
-    @Operation(summary = "Google 로그인 시작 (외부 사용자)", description = """
+    @Operation(summary = "Google 로그인 시작 (외부 사용자·관리자)", description = """
             Google 로그인 페이지로 302 리다이렉트한다. 브라우저에서 이 URL로 직접 이동해야 한다.
-            Google 로그인은 교외 방문자(`role=EXTERNAL`)용이다.""")
+            Google 로그인은 교외 방문자(`role=EXTERNAL`)와 서버에 지정된 관리자(`role=ADMIN`, `adminRole=VOID`)용이다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "302", description = "Google 로그인 페이지로 이동"),
             @ApiResponse(responseCode = "400", description = "허용되지 않은 redirectUri")
@@ -85,9 +85,10 @@ public class AuthController {
         return ResponseEntity.status(HttpStatus.FOUND).location(location).build();
     }
 
-    @Operation(summary = "Google 로그인 완료 (외부 사용자)", description = """
+    @Operation(summary = "Google 로그인 완료 (외부 사용자·관리자)", description = """
             redirectUri로 전달받은 `code`, `state`로 로그인을 완료하고 `accessToken`을 발급한다.
             처음 로그인하면 외부 사용자(`role=EXTERNAL`) 계정이 생성된다.
+            서버에 지정된 관리자 이메일(`APP_VOID_EMAILS`)이면 `role=ADMIN`, `adminRole=VOID`로 로그인되며 관리자 페이지로 이동시키면 된다.
             같은 이메일의 교내 계정이 이미 있으면 거부되며, DataGSM 로그인을 이용해야 한다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "로그인 성공"),

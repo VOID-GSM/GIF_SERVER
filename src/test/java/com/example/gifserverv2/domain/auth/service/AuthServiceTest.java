@@ -379,14 +379,95 @@ class AuthServiceTest {
     }
 
     @Test
-    void VOID_이메일도_Google_로그인으로는_관리자가_되지_않는다() {
-        ReflectionTestUtils.setField(authService, "voidEmails", List.of("void@gmail.com"));
+    void VOID_이메일로_Google_로그인하면_관리자로_가입된다() {
+        givenVoidEmail();
         when(userRepository.findByEmail("void@gmail.com")).thenReturn(Optional.empty());
 
-        OAuthSignInResponse response = authService.signInWithGoogle("google-token", googleInfo("void@gmail.com", "보이드"));
+        OAuthSignInResponse response = signInWithVerifiedGoogle("void@gmail.com", true);
+
+        assertThat(response.role()).isEqualTo(Role.ADMIN.name());
+        assertThat(response.accountType()).isEqualTo(AccountType.TEACHER.name());
+        assertThat(response.adminRole()).isEqualTo(AdminRole.VOID.name());
+        assertThat(response.name()).isEqualTo("보이드");
+    }
+
+    @Test
+    void 외부_사용자였던_VOID_이메일은_Google_로그인하면_관리자로_전환되고_이름을_유지한다() {
+        givenVoidEmail();
+        UserEntity existing = new UserEntity("void@gmail.com", "직접바꾼이름", null, Role.EXTERNAL);
+        when(userRepository.findByEmail("void@gmail.com")).thenReturn(Optional.of(existing));
+
+        OAuthSignInResponse response = signInWithVerifiedGoogle("void@gmail.com", true);
+
+        verify(userRepository, never()).save(any());
+        assertThat(response.name()).isEqualTo("직접바꾼이름");
+        assertThat(existing.getEffectiveRole()).isEqualTo(Role.ADMIN);
+        assertThat(existing.getAdminRole()).isEqualTo(AdminRole.VOID);
+    }
+
+    @Test
+    void 이미_관리자인_VOID_이메일은_Google로_다시_로그인할_수_있다() {
+        givenVoidEmail();
+        UserEntity existing = new UserEntity("void@gmail.com", "보이드", null, Role.ADMIN);
+        existing.updateAdminAdditionalInfo(AdminRole.VOID, "보이드", "1팀", true);
+        when(userRepository.findByEmail("void@gmail.com")).thenReturn(Optional.of(existing));
+
+        OAuthSignInResponse response = signInWithVerifiedGoogle("void@gmail.com", true);
+
+        assertThat(response.adminRole()).isEqualTo(AdminRole.VOID.name());
+        assertThat(response.adminTeam()).isEqualTo("1팀");
+        assertThat(response.gradeHead()).isTrue();
+    }
+
+    @Test
+    void VOID_이메일은_대소문자와_공백을_구분하지_않고_문자열_인증값도_허용한다() {
+        givenVoidEmail();
+        when(userRepository.findByEmail("Void@Gmail.com")).thenReturn(Optional.empty());
+
+        assertThat(signInWithVerifiedGoogle("Void@Gmail.com", "true").role()).isEqualTo(Role.ADMIN.name());
+    }
+
+    @Test
+    void Google에서_인증되지_않은_VOID_이메일은_관리자가_되지_않는다() {
+        givenVoidEmail();
+        when(userRepository.findByEmail("void@gmail.com")).thenReturn(Optional.empty());
+
+        assertThat(signInWithVerifiedGoogle("void@gmail.com", false).role()).isEqualTo(Role.EXTERNAL.name());
+        assertThat(signInWithVerifiedGoogle("void@gmail.com", null).role()).isEqualTo(Role.EXTERNAL.name());
+    }
+
+    @Test
+    void Google에서_인증되지_않은_VOID_이메일은_기존_관리자_계정으로_로그인할_수_없다() {
+        givenVoidEmail();
+        UserEntity existing = new UserEntity("void@gmail.com", "보이드", null, Role.ADMIN);
+        existing.updateAdminAdditionalInfo(AdminRole.VOID, "보이드", null, false);
+        when(userRepository.findByEmail("void@gmail.com")).thenReturn(Optional.of(existing));
+
+        assertGoogleSignInForbidden("void@gmail.com");
+    }
+
+    @Test
+    void VOID_목록에_없는_이메일은_인증되어도_EXTERNAL이다() {
+        givenVoidEmail();
+        when(userRepository.findByEmail("visitor@gmail.com")).thenReturn(Optional.empty());
+
+        OAuthSignInResponse response = signInWithVerifiedGoogle("visitor@gmail.com", true);
 
         assertThat(response.role()).isEqualTo(Role.EXTERNAL.name());
         assertThat(response.adminRole()).isNull();
+    }
+
+    @Test
+    void VOID_이메일이어도_학생_계정은_Google로_관리자가_되지_않고_403() {
+        givenVoidEmail();
+        UserEntity student = new UserEntity("void@gmail.com", "김학생", "2101", Role.USER, "2");
+        when(userRepository.findByEmail("void@gmail.com")).thenReturn(Optional.of(student));
+
+        assertThatThrownBy(() -> signInWithVerifiedGoogle("void@gmail.com", true))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
+        assertThat(student.getEffectiveRole()).isEqualTo(Role.USER);
+        assertThat(student.getAdminRole()).isNull();
     }
 
     @Test
@@ -398,6 +479,16 @@ class AuthServiceTest {
         OAuthSignInResponse response = signIn();
 
         assertThat(response.role()).isEqualTo(Role.ADMIN.name());
+    }
+
+    private void givenVoidEmail() {
+        ReflectionTestUtils.setField(authService, "voidEmails", List.of("", " VOID@gmail.com "));
+    }
+
+    private OAuthSignInResponse signInWithVerifiedGoogle(String email, Object emailVerified) {
+        Map<String, Object> info = googleInfo(email, "보이드");
+        info.put("email_verified", emailVerified);
+        return authService.signInWithGoogle("google-token", info);
     }
 
     private void assertGoogleSignInForbidden(String email) {
