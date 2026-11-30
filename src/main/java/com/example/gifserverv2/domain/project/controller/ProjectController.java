@@ -95,7 +95,8 @@ public class ProjectController {
 
             `lang=ja`면 `description`을 일본어 AI 번역으로 준다(`descriptionTranslated=true`).
             번역이 아직 없거나 실패했으면 한국어 원문을 주고(`descriptionTranslated=false`), 번역은 뒤에서 만들어 다음 조회부터 반영된다.
-            프로젝트명·팀명·팀원 이름은 번역하지 않는다. `lang`이 없거나 `ko`(또는 모르는 값)면 기존과 같다.""")
+            `lang=ja`면 `name`·`teamName`·`members[].name`을 일본어 표기로 준다. 로마자는 그대로, 한글은 가타카나로 옮긴다(예: 텍사스→テキサス, 이하경→イ・ハギョン).
+            아직 표기가 없으면 원문을 주고, 뒤에서 만들어 다음 조회부터 반영된다. `lang`이 없거나 `ko`(또는 모르는 값)면 기존과 같다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
             @ApiResponse(responseCode = "404", description = "존재하지 않는 프로젝트")
