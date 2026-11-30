@@ -21,6 +21,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 import team.themoment.datagsm.sdk.oauth.DataGsmOAuthClient;
 import team.themoment.datagsm.sdk.oauth.model.AccountObjectType;
+import team.themoment.datagsm.sdk.oauth.model.AccountRole;
 import team.themoment.datagsm.sdk.oauth.model.AccountStatus;
 import team.themoment.datagsm.sdk.oauth.model.Student;
 import team.themoment.datagsm.sdk.oauth.model.Teacher;
@@ -158,6 +159,51 @@ class AuthServiceTest {
         UserInfo userInfo = teacherInfo("김선생");
         userInfo.setTeacher(null);
         givenUserInfo(userInfo);
+
+        assertSignInFails(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void 학생_정보_없는_DataGSM_관리자는_objectType이_STUDENT여도_선생님으로_가입된다() {
+        givenUserInfo(adminWithoutStudentInfo(AccountRole.ADMIN));
+        when(userRepository.findByEmail(TEACHER_EMAIL)).thenReturn(Optional.empty());
+
+        OAuthSignInResponse response = signIn();
+
+        assertThat(response.name()).isEqualTo("teacher");
+        assertThat(response.role()).isEqualTo(Role.ADMIN.name());
+        assertThat(response.accountType()).isEqualTo(AccountType.TEACHER.name());
+        assertThat(response.studentNumber()).isNull();
+    }
+
+    @Test
+    void 학생_정보_없는_DataGSM_관리자는_기존_이름을_유지한다() {
+        UserEntity existing = new UserEntity(TEACHER_EMAIL, "김선생", null, Role.ADMIN);
+        givenUserInfo(adminWithoutStudentInfo(AccountRole.ROOT));
+        when(userRepository.findByEmail(TEACHER_EMAIL)).thenReturn(Optional.of(existing));
+
+        OAuthSignInResponse response = signIn();
+
+        assertThat(response.name()).isEqualTo("김선생");
+        assertThat(existing.getRole()).isEqualTo(Role.ADMIN);
+    }
+
+    @Test
+    void objectType이_STUDENT여도_teacher_정보가_있으면_선생님으로_가입된다() {
+        UserInfo userInfo = teacherInfo("김선생");
+        userInfo.setObjectType(AccountObjectType.STUDENT);
+        givenUserInfo(userInfo);
+        when(userRepository.findByEmail(TEACHER_EMAIL)).thenReturn(Optional.empty());
+
+        OAuthSignInResponse response = signIn();
+
+        assertThat(response.name()).isEqualTo("김선생");
+        assertThat(response.role()).isEqualTo(Role.ADMIN.name());
+    }
+
+    @Test
+    void 학생_정보_없는_일반_USER_계정은_400() {
+        givenUserInfo(adminWithoutStudentInfo(AccountRole.USER));
 
         assertSignInFails(HttpStatus.BAD_REQUEST);
     }
@@ -326,6 +372,16 @@ class AuthServiceTest {
         userInfo.setObjectType(AccountObjectType.TEACHER);
         userInfo.setIsStudent(false);
         userInfo.setTeacher(teacher);
+        return userInfo;
+    }
+
+    private UserInfo adminWithoutStudentInfo(AccountRole role) {
+        UserInfo userInfo = new UserInfo();
+        userInfo.setEmail(TEACHER_EMAIL);
+        userInfo.setStatus(AccountStatus.ACTIVE);
+        userInfo.setObjectType(AccountObjectType.STUDENT);
+        userInfo.setRole(role);
+        userInfo.setIsStudent(false);
         return userInfo;
     }
 
