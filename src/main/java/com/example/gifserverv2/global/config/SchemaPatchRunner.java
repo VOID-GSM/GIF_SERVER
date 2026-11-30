@@ -74,6 +74,17 @@ public class SchemaPatchRunner implements ApplicationRunner {
                             "PRIMARY KEY (id), " +
                             "CONSTRAINT uk_rewarded_commit_user_sha UNIQUE (user_id, sha))",
                     new IndexSpec("idx_rewarded_commit_user_fingerprint", "user_id, fingerprint")),
+            // 프로젝트명·팀명·팀원 이름 일본어 표기 캐시 (#281)
+            new TableSpec("name_translation",
+                    "CREATE TABLE IF NOT EXISTS name_translation (" +
+                            "id BIGINT NOT NULL AUTO_INCREMENT, " +
+                            "kind VARCHAR(20) NOT NULL, " +
+                            "source VARCHAR(255) NOT NULL, " +
+                            "source_hash VARCHAR(64) NOT NULL, " +
+                            "translated_ja VARCHAR(255) NOT NULL, " +
+                            "created_at DATETIME(6) NOT NULL, " +
+                            "PRIMARY KEY (id), " +
+                            "CONSTRAINT uk_name_translation_source_hash UNIQUE (source_hash))"),
     };
 
     /**
