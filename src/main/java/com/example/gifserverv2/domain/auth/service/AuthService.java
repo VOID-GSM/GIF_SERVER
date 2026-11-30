@@ -19,6 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 import team.themoment.datagsm.sdk.oauth.DataGsmOAuthClient;
 import team.themoment.datagsm.sdk.oauth.exception.DataGsmException;
 import team.themoment.datagsm.sdk.oauth.model.AccountObjectType;
+import team.themoment.datagsm.sdk.oauth.model.AccountRole;
 import team.themoment.datagsm.sdk.oauth.model.AccountStatus;
 import team.themoment.datagsm.sdk.oauth.model.Student;
 import team.themoment.datagsm.sdk.oauth.model.Teacher;
@@ -28,11 +29,14 @@ import team.themoment.datagsm.sdk.oauth.model.UserInfo;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 public class AuthService {
 
     private static final Logger log = LoggerFactory.getLogger(AuthService.class);
+
+    private static final Set<String> STUDENT_INFO_SCOPES = Set.of("datagsm:student_read", "datagsm:self_read");
 
     private final DataGsmOAuthClient dataGsmOAuthClient;
     private final UserRepository userRepository;
@@ -74,6 +78,9 @@ public class AuthService {
 
             String email = userInfo.getEmail();
             AccountObjectType objectType = userInfo.getObjectType();
+            log.info("DataGSM userinfo received: id={}, objectType={}, role={}, status={}, hasStudent={}, hasTeacher={}, scopes={}",
+                    userInfo.getId(), objectType, userInfo.getRole(), userInfo.getStatus(),
+                    userInfo.getStudent() != null, userInfo.getTeacher() != null, tokenResponse.getScopes());
 
             if (userInfo.getStatus() != AccountStatus.ACTIVE) {
                 log.warn("Inactive DataGSM account login blocked: email='{}', status={}", email, userInfo.getStatus());
@@ -95,14 +102,14 @@ public class AuthService {
                 }
                 log.warn("[AdminTest] APP_ADMIN_EMAILS 에 등록된 학생 계정을 선생님(ADMIN)으로 로그인시킵니다: email='{}'", email);
                 assignedRole = Role.ADMIN;
-            } else if (objectType == AccountObjectType.TEACHER) {
+            } else if (isTeacherAccount(userInfo, tokenResponse.getScopes())) {
                 Teacher teacher = userInfo.getTeacher();
-                if (teacher == null) {
-                    log.warn("Teacher info missing in UserInfo: email='{}'", email);
-                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "선생님 정보가 없습니다.");
+                if (objectType != AccountObjectType.TEACHER || teacher == null) {
+                    log.warn("DataGSM account without linked teacher info signed in as teacher: email='{}', objectType={}, role={}, hasTeacher={}",
+                            email, objectType, userInfo.getRole(), teacher != null);
                 }
 
-                name = teacher.getName();
+                name = resolveTeacherName(teacher, email);
                 if (email == null || email.isBlank() || name == null || name.isBlank()) {
                     log.warn("Invalid teacher info: email='{}', name='{}'", email, name);
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "선생님 정보가 유효하지 않습니다.");
@@ -145,7 +152,7 @@ public class AuthService {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "로그인할 수 없는 계정 유형입니다.");
             }
 
-            UserEntity user = findOrCreateUser(email, name, studentNumber, assignedRole, grade, adminTestAccount);
+            UserEntity user = findOrCreateUser(email, name, studentNumber, assignedRole, grade);
             String accessToken = jwtTokenProvider.createToken(user);
 
             return new OAuthSignInResponse(
@@ -238,6 +245,44 @@ public class AuthService {
                 .orElseGet(() -> userRepository.save(new UserEntity(email, name, null, Role.EXTERNAL)));
     }
 
+    private boolean isTeacherAccount(UserInfo userInfo, List<String> grantedScopes) {
+        if (userInfo.getObjectType() == AccountObjectType.TEACHER || userInfo.getTeacher() != null) {
+            return true;
+        }
+        AccountRole role = userInfo.getRole();
+        return userInfo.getStudent() == null
+                && (role == AccountRole.ADMIN || role == AccountRole.ROOT)
+                && canReadStudentInfo(grantedScopes)
+                && !isRegisteredStudent(userInfo.getEmail());
+    }
+
+    // 이 scope 가 없으면 학생 계정도 student 가 null 로 내려와 학생이 아니라고 판단할 수 없다
+    private boolean canReadStudentInfo(List<String> grantedScopes) {
+        return grantedScopes.stream().anyMatch(STUDENT_INFO_SCOPES::contains);
+    }
+
+    // DataGSM 에서 학생 연결이 끊긴 학생·졸업생이 관리자가 되는 것을 막는다
+    private boolean isRegisteredStudent(String email) {
+        return userRepository.findByEmail(email)
+                .filter(user -> user.getEffectiveRole() == Role.USER)
+                .map(UserEntity::getStudentNumber)
+                .filter(studentNumber -> !studentNumber.isBlank())
+                .isPresent();
+    }
+
+    private String resolveTeacherName(Teacher teacher, String email) {
+        if (teacher != null) {
+            return teacher.getName();
+        }
+        if (email == null || email.isBlank()) {
+            return null;
+        }
+        return userRepository.findByEmail(email)
+                .map(UserEntity::getName)
+                .filter(existingName -> existingName != null && !existingName.isBlank())
+                .orElseGet(() -> email.split("@")[0]);
+    }
+
     private boolean isAdminTestEmail(String email) {
         if (email == null || adminEmails == null) {
             return false;
@@ -248,8 +293,7 @@ public class AuthService {
                 .anyMatch(adminEmail -> adminEmail.trim().toLowerCase(Locale.ROOT).equals(normalized));
     }
 
-    private UserEntity findOrCreateUser(String email, String name, String studentNumber, Role role, String grade,
-                                        boolean adminTestAccount) {
+    private UserEntity findOrCreateUser(String email, String name, String studentNumber, Role role, String grade) {
         boolean isVoidUser = email != null && voidEmails != null && voidEmails.contains(email);
 
         return userRepository.findByEmail(email)
@@ -260,7 +304,7 @@ public class AuthService {
                     }
                     // 학생으로 쓰던 계정은 clientRole 이 남아 있으면 USER 로 판단되므로 지운다
                     // (updateClientAdditionalInfo 가 role 을 USER 로 되돌리므로 다시 ADMIN 으로 맞춘다)
-                    if (adminTestAccount && existing.getClientRole() != null) {
+                    if (role == Role.ADMIN && existing.getClientRole() != null) {
                         existing.updateClientAdditionalInfo(null);
                         existing.setRole(role);
                     }
