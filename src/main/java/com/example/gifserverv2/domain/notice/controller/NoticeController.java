@@ -2,6 +2,7 @@ package com.example.gifserverv2.domain.notice.controller;
 
 import com.example.gifserverv2.domain.notice.dto.request.CreateNoticeRequest;
 import com.example.gifserverv2.domain.notice.dto.response.DetailNoticeResponse;
+import com.example.gifserverv2.domain.notice.dto.response.GetNoticeTeacherResponse;
 import com.example.gifserverv2.domain.notice.dto.response.ListNoticeResponse;
 import com.example.gifserverv2.domain.notice.service.NoticeService;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
@@ -48,6 +49,19 @@ public class NoticeController {
     @GetMapping
     public ResponseEntity<List<ListNoticeResponse>> getAllNotices() {
         return ResponseEntity.ok(noticeService.getAllNotices());
+    }
+
+    @Operation(summary = "태그할 선생님 목록 (선생님)", description = "공지 작성 시 태그할 수 있는 선생님(본인 제외)의 ID와 이름을 이름순으로 반환한다. 모든 선생님(ADMIN)이 호출할 수 있다. 선생님이 없으면 빈 배열이다.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "조회 성공"),
+            @ApiResponse(responseCode = "403", description = "선생님이 아님")
+    })
+    @GetMapping("/teachers")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<List<GetNoticeTeacherResponse>> getTaggableTeachers(
+            @AuthenticationPrincipal AuthenticatedUser user
+    ) {
+        return ResponseEntity.ok(noticeService.getTaggableTeachers(user.userId()));
     }
 
     @Operation(summary = "공지 상세", description = "공지 하나를 반환한다. `taggedTeachers`는 태그된 선생님(`userId`, `name`)을 이름순으로 담으며, 태그가 없으면 빈 배열이다.")

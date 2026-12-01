@@ -26,6 +26,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -90,6 +91,14 @@ public class NoticeService {
 
         return DetailNoticeResponse.from(notice, resolveTeamNames(notice, teamNameMap),
                 resolveTaggedTeachers(notice, teacherNameMap));
+    }
+
+    @Transactional(readOnly = true)
+    public List<GetNoticeTeacherResponse> getTaggableTeachers(Long requesterId) {
+        return userRepository.findAllByAdminRoleIsNotNullOrderByNameAscIdAsc().stream()
+                .filter(teacher -> !Objects.equals(teacher.getId(), requesterId))
+                .map(GetNoticeTeacherResponse::from)
+                .toList();
     }
 
     @Transactional
