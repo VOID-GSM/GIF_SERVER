@@ -216,6 +216,60 @@ class NoticeTeacherTagTest {
                 new GetNoticeTeacherResponse(park.getId(), "박선생"));
     }
 
+    @Test
+    void 선생님_전체를_태그하면_본인과_VOID를_뺀_선생님_전원에게_알린다() {
+        saveTeacher("void", "운영팀", AdminRole.VOID);
+
+        Long noticeId = create(null, true);
+
+        verify(pushSenderService).sendBulkNotificationsAsync(
+                eq(List.of(kim.getId(), park.getId())),
+                eq("📢 공지에 태그되었습니다"),
+                eq("작성자 선생님이 '공지 제목' 공지에 선생님을 태그했습니다."),
+                eq("/notice/" + noticeId),
+                eq("notice-teacher-tagged-" + noticeId));
+        verifyNoMoreInteractions(pushSenderService);
+    }
+
+    @Test
+    void 선생님_전체_태그는_응답과_디스코드에_전체로_표시한다() {
+        Long noticeId = create(List.of(), true);
+
+        assertThat(detail(noticeId).taggedAllTeachers()).isTrue();
+        assertThat(detail(noticeId).taggedTeachers()).isEmpty();
+        assertThat(noticeService.getAllNotices()).singleElement()
+                .satisfies(n -> assertThat(n.taggedAllTeachers()).isTrue());
+
+        ArgumentCaptor<MessageEmbed> captor = ArgumentCaptor.forClass(MessageEmbed.class);
+        verify(discordBotService).sendNoticeEmbed(captor.capture());
+        assertThat(captor.getValue().getFields())
+                .anySatisfy(field -> {
+                    assertThat(field.getName()).isEqualTo("태그된 선생님");
+                    assertThat(field.getValue()).isEqualTo("선생님 전체");
+                });
+    }
+
+    @Test
+    void 개별_태그면_전체_태그_여부는_false다() {
+        Long noticeId = create(List.of(park.getId()), false);
+
+        assertThat(detail(noticeId).taggedAllTeachers()).isFalse();
+    }
+
+    @Test
+    void 선생님_전체와_개별_태그를_함께_지정하면_400이고_저장하지_않는다() {
+        assertThatThrownBy(() -> create(List.of(park.getId()), true))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> {
+                    ResponseStatusException ex = (ResponseStatusException) e;
+                    assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(ex.getReason()).isEqualTo("선생님 전체 태그와 개별 선생님 태그는 함께 지정할 수 없습니다.");
+                });
+        assertThat(noticeRepository.findAll()).isEmpty();
+        verifyNoInteractions(pushSenderService);
+        verify(discordBotService, never()).sendNoticeEmbed(any());
+    }
+
     private void assertRejected(List<Long> taggedTeacherIds, String message) {
         assertThatThrownBy(() -> create(taggedTeacherIds))
                 .isInstanceOf(ResponseStatusException.class)
@@ -230,8 +284,12 @@ class NoticeTeacherTagTest {
     }
 
     private Long create(List<Long> taggedTeacherIds) {
+        return create(taggedTeacherIds, null);
+    }
+
+    private Long create(List<Long> taggedTeacherIds, Boolean tagAllTeachers) {
         return noticeService.createNotice(auth(author),
-                new CreateNoticeRequest("공지 제목", "공지 내용", null, null, taggedTeacherIds));
+                new CreateNoticeRequest("공지 제목", "공지 내용", null, null, taggedTeacherIds, tagAllTeachers));
     }
 
     private DetailNoticeResponse detail(Long noticeId) {
