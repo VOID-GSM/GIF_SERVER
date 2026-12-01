@@ -8,18 +8,24 @@ import com.example.gifserverv2.domain.notice.exception.NoticeException;
 import com.example.gifserverv2.domain.notice.repository.NoticeRepository;
 import com.example.gifserverv2.domain.project.entity.Project;
 import com.example.gifserverv2.domain.project.repository.ProjectRepository;
+import com.example.gifserverv2.domain.user.entity.UserEntity;
+import com.example.gifserverv2.domain.user.repository.UserRepository;
 import com.example.gifserverv2.global.discord.DiscordBotService;
+import com.example.gifserverv2.global.security.AuthenticatedUser;
 import lombok.RequiredArgsConstructor;
 import net.dv8tion.jda.api.EmbedBuilder;
+import net.dv8tion.jda.api.entities.MessageEmbed;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.awt.Color;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Service
@@ -32,21 +38,28 @@ public class NoticeService {
 
     private final NoticeRepository noticeRepository;
     private final ProjectRepository projectRepository;
+    private final UserRepository userRepository;
     private final DiscordBotService discordBotService;
+    private final NoticeNotifier noticeNotifier;
 
     @Transactional
-    public Long createNotice(Long userId, CreateNoticeRequest request) {
+    public Long createNotice(AuthenticatedUser user, CreateNoticeRequest request) {
+        List<Long> taggedTeacherIds = request.taggedTeacherIds() != null ? request.taggedTeacherIds() : List.of();
+        List<UserEntity> taggedTeachers = loadTaggedTeachers(user.userId(), taggedTeacherIds);
+
         Notice notice = Notice.builder()
                 .title(request.title())
                 .content(request.content())
-                .createdByUserId(userId)
+                .createdByUserId(user.userId())
                 .targetGrades(request.targetGrades() != null ? request.targetGrades() : new ArrayList<>())
                 .targetProjectIds(request.targetProjectIds() != null ? request.targetProjectIds() : new ArrayList<>())
+                .taggedTeacherIds(new ArrayList<>(taggedTeacherIds))
                 .build();
 
         Notice saved = noticeRepository.save(notice);
 
-        sendDiscordNotification(saved);
+        sendDiscordNotification(saved, taggedTeachers.stream().map(UserEntity::getName).toList());
+        noticeNotifier.notifyTaggedTeachers(saved, user.userId(), user.name());
 
         return saved.getId();
     }
@@ -78,6 +91,28 @@ public class NoticeService {
         noticeRepository.delete(notice);
     }
 
+    private List<UserEntity> loadTaggedTeachers(Long authorId, List<Long> taggedTeacherIds) {
+        if (new HashSet<>(taggedTeacherIds).size() != taggedTeacherIds.size()) {
+            throw NoticeException.duplicateTaggedTeacher();
+        }
+        if (taggedTeacherIds.contains(authorId)) {
+            throw NoticeException.cannotTagSelf();
+        }
+        if (taggedTeacherIds.isEmpty()) {
+            return List.of();
+        }
+
+        Map<Long, UserEntity> userMap = userRepository.findAllById(taggedTeacherIds).stream()
+                .collect(Collectors.toMap(UserEntity::getId, Function.identity()));
+        if (userMap.size() < taggedTeacherIds.size()) {
+            throw NoticeException.taggedTeacherNotFound();
+        }
+        if (userMap.values().stream().anyMatch(u -> u.getAdminRole() == null)) {
+            throw NoticeException.taggedUserNotTeacher();
+        }
+        return taggedTeacherIds.stream().map(userMap::get).toList();
+    }
+
     private Map<Long, String> getTeamNameMap(List<Notice> notices) {
         Set<Long> projectIds = notices.stream()
                 .flatMap(n -> n.getTargetProjectIds().stream())
@@ -98,7 +133,7 @@ public class NoticeService {
                 .toList();
     }
 
-    private void sendDiscordNotification(Notice notice) {
+    private void sendDiscordNotification(Notice notice, List<String> taggedTeacherNames) {
         Map<Long, String> teamNameMap = getTeamNameMap(List.of(notice));
         List<String> teamNames = resolveTeamNames(notice, teamNameMap);
 
@@ -118,7 +153,20 @@ public class NoticeService {
         if (!teamNames.isEmpty()) {
             embedBuilder.addField("대상 팀", String.join(" · ", teamNames), true);
         }
+        if (!taggedTeacherNames.isEmpty()) {
+            String teachers = taggedTeacherNames.stream()
+                    .map(name -> name + " 선생님")
+                    .collect(Collectors.joining(" · "));
+            embedBuilder.addField("태그된 선생님", truncateFieldValue(teachers), true);
+        }
 
         discordBotService.sendNoticeEmbed(embedBuilder.build());
     }
-}   
+
+    private String truncateFieldValue(String value) {
+        if (value.length() <= MessageEmbed.VALUE_MAX_LENGTH) {
+            return value;
+        }
+        return value.substring(0, MessageEmbed.VALUE_MAX_LENGTH - 1) + "…";
+    }
+}

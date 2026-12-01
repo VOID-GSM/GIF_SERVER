@@ -26,10 +26,10 @@ public class NoticeController {
 
     private final NoticeService noticeService;
 
-    @Operation(summary = "공지 작성 (선생님)", description = "공지를 저장하고 디스코드로 알린다. `targetGrades`, `targetProjectIds`는 표시용 대상 정보이며 조회 범위를 제한하지 않는다. 응답 본문은 공지 ID(숫자)다.")
+    @Operation(summary = "공지 작성 (선생님)", description = "공지를 저장하고 디스코드로 알린다. `targetGrades`, `targetProjectIds`는 표시용 대상 정보이며 조회 범위를 제한하지 않는다. `taggedTeacherIds`(선택, 최대 20명)로 선생님을 태그하면 커밋 후 해당 선생님에게 알림 내역과 Web Push를 보내고, 디스코드 임베드에 태그된 선생님을 표시한다. 생략하거나 빈 배열이면 태그하지 않는다. 본인·중복·없는 사용자·선생님이 아닌 ID는 400이며 이때 공지는 저장되지 않는다. 응답 본문은 공지 ID(숫자)다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "작성 성공. 공지 ID 반환"),
-            @ApiResponse(responseCode = "400", description = "제목·내용 누락 또는 길이 초과"),
+            @ApiResponse(responseCode = "400", description = "제목·내용 누락 또는 길이 초과, 태그 대상 오류(20명 초과·빈 값·중복·본인·없는 사용자·선생님 아님)"),
             @ApiResponse(responseCode = "403", description = "선생님이 아님")
     })
     @PostMapping
@@ -38,7 +38,7 @@ public class NoticeController {
             @AuthenticationPrincipal AuthenticatedUser user,
             @Valid @RequestBody CreateNoticeRequest request
     ) {
-        return ResponseEntity.ok(noticeService.createNotice(user.userId(), request));
+        return ResponseEntity.ok(noticeService.createNotice(user, request));
     }
 
     @Operation(summary = "공지 목록", description = "모든 공지를 최신순으로 반환한다.")
