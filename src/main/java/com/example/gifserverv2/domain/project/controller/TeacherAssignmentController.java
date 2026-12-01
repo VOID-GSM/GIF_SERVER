@@ -42,8 +42,9 @@ public class TeacherAssignmentController {
 
     @Operation(summary = "담당 교사 요청 수락·거절 (선생님)", description = """
             본인에게 온 요청만 처리할 수 있다.
-            - `ACCEPTED`: 해당 프로젝트의 담당 교사가 되고, 내 담당 팀(`adminTeam`)이 그 팀명으로 바뀐다.
-            - `REJECTED`: `rejectReason`(최대 200자)이 필수다.""")
+            - `ACCEPTED`: 해당 프로젝트의 담당 교사가 되고, 내 담당 팀(`adminTeam`)이 그 팀명으로 바뀐다. 요청한 MASTER 선생님에게, 담당 교사가 바뀌었으면 팀원 전원에게도 푸시 알림을 보낸다.
+            - `REJECTED`: `rejectReason`(최대 200자)이 필수다. 요청한 MASTER 선생님에게 사유와 함께 푸시 알림을 보낸다.
+            - 이미 같은 상태인 요청에 다시 응답하면 MASTER 선생님에게 알림을 보내지 않는다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "처리 성공"),
             @ApiResponse(responseCode = "400", description = "status 누락·잘못된 값, 거절 사유 누락 또는 200자 초과"),
