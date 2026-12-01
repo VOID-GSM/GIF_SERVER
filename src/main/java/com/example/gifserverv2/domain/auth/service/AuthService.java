@@ -30,12 +30,15 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 @Service
 public class AuthService {
 
     private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 
+    private static final Pattern SCHOOL_EMAIL = Pattern.compile("[^@ ]+@gsm[.]hs[.]kr");
+    private static final Pattern STUDENT_EMAIL = Pattern.compile("s[0-9][^@]*@gsm[.]hs[.]kr");
     private static final Set<String> STUDENT_INFO_SCOPES = Set.of("datagsm:student_read", "datagsm:self_read");
 
     private final DataGsmOAuthClient dataGsmOAuthClient;
@@ -268,9 +271,19 @@ public class AuthService {
         }
         AccountRole role = userInfo.getRole();
         return userInfo.getStudent() == null
-                && (role == AccountRole.ADMIN || role == AccountRole.ROOT)
+                && (role == AccountRole.ADMIN || role == AccountRole.ROOT || isUnlinkedStaffAccount(userInfo))
                 && canReadStudentInfo(grantedScopes)
                 && !isRegisteredStudent(userInfo.getEmail());
+    }
+
+    // DataGSM 은 선생님 정보가 연결되지 않은 계정을 objectType=STUDENT, role=USER 로 내려준다.
+    // 학생 이메일은 s+숫자(예: s24001)이므로 그 외 교내 이메일만 선생님으로 본다.
+    private boolean isUnlinkedStaffAccount(UserInfo userInfo) {
+        if (userInfo.getObjectType() != AccountObjectType.STUDENT || userInfo.getEmail() == null) {
+            return false;
+        }
+        String email = userInfo.getEmail().trim().toLowerCase(Locale.ROOT);
+        return SCHOOL_EMAIL.matcher(email).matches() && !STUDENT_EMAIL.matcher(email).matches();
     }
 
     // 이 scope 가 없으면 학생 계정도 student 가 null 로 내려와 학생이 아니라고 판단할 수 없다
