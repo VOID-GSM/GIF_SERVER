@@ -130,6 +130,8 @@ public class SchemaPatchRunner implements ApplicationRunner {
             new ColumnSpec("project", "description_ja", "VARCHAR(2000) NULL"),
             new ColumnSpec("project", "description_ja_source_hash", "VARCHAR(64) NULL"),
             new ColumnSpec("project", "ai_summary_ja", "VARCHAR(1000) NULL"),
+            // 담당 교사 배정 요청자. 응답 알림을 받을 선생님 (#289)
+            new ColumnSpec("project_teacher_assignment", "requested_by", "BIGINT NULL"),
     };
 
     /**

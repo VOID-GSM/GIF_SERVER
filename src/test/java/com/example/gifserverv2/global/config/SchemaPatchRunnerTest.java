@@ -72,6 +72,17 @@ class SchemaPatchRunnerTest {
     }
 
     @Test
+    void 담당_교사_배정에_요청자_컬럼이_없으면_추가하고_기존_행은_null이다() {
+        jdbc.execute("CREATE TABLE project_teacher_assignment (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, status VARCHAR(20) NOT NULL)");
+        jdbc.update("INSERT INTO project_teacher_assignment (id, status) VALUES (1, 'PENDING')");
+
+        runner.run(null);
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM project_teacher_assignment WHERE requested_by IS NULL", Integer.class)).isEqualTo(1);
+        jdbc.update("INSERT INTO project_teacher_assignment (status, requested_by) VALUES ('PENDING', 3)");
+    }
+
+    @Test
     void 여러_번_실행해도_기존_데이터를_유지한다() {
         runner.run(null);
         jdbc.update("INSERT INTO users (id, email) VALUES (1, 'a@gsm.hs.kr')");

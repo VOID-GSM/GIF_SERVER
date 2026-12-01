@@ -24,6 +24,10 @@ public class ProjectTeacherAssignment {
     @JoinColumn(name = "teacher_id", nullable = false)
     private UserEntity teacher;
 
+    // 컬럼 추가(#289) 전에 만들어진 요청은 null
+    @Column(name = "requested_by")
+    private Long requestedBy;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private AssignmentStatus status;
