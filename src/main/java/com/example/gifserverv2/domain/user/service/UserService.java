@@ -123,6 +123,9 @@ public class UserService {
                     }
                 });
 
+        // 지급 기록은 사용자별이라, 이전 사용자가 나중에 이어서 집계하면 같은 커밋에 코인이 두 번 지급된다
+        userRepository.clearDisconnectedGithubOfOthers(user.getId(), githubUser.login());
+
         user.connectGithub(githubUser.login(), githubUser.avatarUrl(), githubAccessToken, Instant.now());
 
         return buildCurrentUserResponse(user);

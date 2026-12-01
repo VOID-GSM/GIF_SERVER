@@ -5,6 +5,7 @@ import com.example.gifserverv2.domain.user.entity.UserEntity;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -42,4 +43,10 @@ public interface UserRepository extends JpaRepository<UserEntity, Long> {
     List<Long> findUserIdsByAdminRole(@Param("adminRole") AdminRole adminRole);
 
     Optional<UserEntity> findByGithubUsername(String githubUsername);
+
+    /** 다른 사용자가 이 GitHub 계정을 연동했다가 해제하며 남긴 집계 시작 시각을 지운다. */
+    @Modifying(flushAutomatically = true)
+    @Query("UPDATE UserEntity u SET u.githubDisconnectedUsername = NULL, u.githubConnectedAt = NULL "
+            + "WHERE u.id <> :userId AND LOWER(u.githubDisconnectedUsername) = LOWER(:githubUsername)")
+    void clearDisconnectedGithubOfOthers(@Param("userId") Long userId, @Param("githubUsername") String githubUsername);
 } 

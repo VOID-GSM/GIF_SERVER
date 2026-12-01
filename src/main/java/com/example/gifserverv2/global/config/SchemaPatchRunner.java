@@ -125,6 +125,8 @@ public class SchemaPatchRunner implements ApplicationRunner {
             new ColumnSpec("users", "github_connected_at", "DATETIME(6) NULL",
                     "UPDATE users SET github_connected_at = CURRENT_TIMESTAMP(6) " +
                             "WHERE github_username IS NOT NULL AND github_connected_at IS NULL"),
+            // 같은 GitHub 계정으로 재연동하면 집계 시작 시각을 이어서 쓴다 (#295)
+            new ColumnSpec("users", "github_disconnected_username", "VARCHAR(255) NULL"),
             new ColumnSpec("coin_account", "last_commit_synced_at", "DATETIME(6) NULL"),
             // 프로젝트 소개·AI 요약 일본어 번역 (#257)
             new ColumnSpec("project", "description_ja", "VARCHAR(2000) NULL"),
