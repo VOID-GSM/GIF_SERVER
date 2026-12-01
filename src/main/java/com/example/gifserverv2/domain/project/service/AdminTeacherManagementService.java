@@ -33,6 +33,7 @@ public class AdminTeacherManagementService {
     private final ProjectRepository projectRepository;
     private final ScoreRepository scoreRepository;
     private final ProjectTeacherAssignmentRepository assignmentRepository;
+    private final TeacherAssignmentNotifier notifier;
 
     @Transactional(readOnly = true)
     public List<TeacherListResponse> getAllTeachers(AuthenticatedUser user, Long projectId) {
@@ -96,12 +97,17 @@ public class AdminTeacherManagementService {
             ProjectTeacherAssignment assignment = ProjectTeacherAssignment.builder()
                     .project(project)
                     .teacher(teacher)
+                    .requestedBy(user.userId())
                     .status(AssignmentStatus.ACCEPTED)
                     .build();
 
             assignmentRepository.save(assignment);
+            boolean advisorChanged = !teacher.getId().equals(project.getAdvisorTeacherId());
             project.assignAdvisorTeacher(teacher.getId());
             teacher.updateAdminTeam(project.getTeamName());
+            if (advisorChanged) {
+                notifier.notifyAdvisorAssigned(project, teacher);
+            }
             return;
         }
 
@@ -115,10 +121,12 @@ public class AdminTeacherManagementService {
         ProjectTeacherAssignment assignment = ProjectTeacherAssignment.builder()
                 .project(project)
                 .teacher(teacher)
+                .requestedBy(user.userId())
                 .status(AssignmentStatus.PENDING)
                 .build();
 
         assignmentRepository.save(assignment);
+        notifier.notifyRequested(assignment);
     }
 
     private void validateMasterRole(AuthenticatedUser user) {

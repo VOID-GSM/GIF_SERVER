@@ -44,8 +44,8 @@ public class AdminProjectTeacherController {
     }
 
     @Operation(summary = "프로젝트 담당 교사 지정 요청 (MASTER)", description = """
-            MASTER 선생님만 호출할 수 있다. 지정한 선생님에게 담당 교사 요청(PENDING)을 보낸다.
-            MASTER 본인을 지정하면 요청 없이 바로 담당 교사가 된다(ACCEPTED).""")
+            MASTER 선생님만 호출할 수 있다. 지정한 선생님에게 담당 교사 요청(PENDING)과 푸시 알림을 보낸다.
+            MASTER 본인을 지정하면 요청 없이 바로 담당 교사가 되고(ACCEPTED), 담당 교사가 바뀌었으면 팀원 전원에게 푸시 알림을 보낸다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "요청 성공"),
             @ApiResponse(responseCode = "400", description = "필수 값 누락, 대상이 선생님 권한이 없음"),
