@@ -85,6 +85,13 @@ public class SchemaPatchRunner implements ApplicationRunner {
                             "created_at DATETIME(6) NOT NULL, " +
                             "PRIMARY KEY (id), " +
                             "CONSTRAINT uk_name_translation_source_hash UNIQUE (source_hash))"),
+            // 공지 선생님 태그 (#293)
+            new TableSpec("notice_tagged_teacher",
+                    "CREATE TABLE IF NOT EXISTS notice_tagged_teacher (" +
+                            "notice_id BIGINT NOT NULL, " +
+                            "teacher_id BIGINT NOT NULL, " +
+                            "PRIMARY KEY (notice_id, teacher_id), " +
+                            "CONSTRAINT fk_notice_tagged_teacher_notice FOREIGN KEY (notice_id) REFERENCES notice (id))"),
     };
 
     /**

@@ -46,6 +46,13 @@ public class Notice {
     @Builder.Default
     private List<Long> targetProjectIds = new ArrayList<>();
 
+    @ElementCollection
+    @CollectionTable(name = "notice_tagged_teacher", joinColumns = @JoinColumn(name = "notice_id"))
+    @Column(name = "teacher_id", nullable = false)
+    @BatchSize(size = 100)
+    @Builder.Default
+    private List<Long> taggedTeacherIds = new ArrayList<>();
+
     @PrePersist
     public void prePersist() {
         this.createdAt = LocalDateTime.now();
