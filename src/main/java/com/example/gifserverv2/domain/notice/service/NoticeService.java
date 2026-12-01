@@ -12,6 +12,7 @@ import com.example.gifserverv2.domain.project.repository.ProjectRepository;
 import com.example.gifserverv2.domain.user.entity.AdminRole;
 import com.example.gifserverv2.domain.user.entity.UserEntity;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
+import com.example.gifserverv2.global.discord.DiscordMentionRoles;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
 import lombok.RequiredArgsConstructor;
 import net.dv8tion.jda.api.EmbedBuilder;
@@ -28,6 +29,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -39,6 +41,7 @@ public class NoticeService {
     private static final int TITLE_MAX_LENGTH = 100;
     private static final int CONTENT_MAX_LENGTH = 2000;
     private static final Color NOTICE_EMBED_COLOR = new Color(0xF3EC67);
+    private static final String ALL_TEACHERS_LABEL = "선생님 전체";
     private static final Comparator<GetNoticeTeacherResponse> TEACHER_ORDER =
             Comparator.comparing(GetNoticeTeacherResponse::name).thenComparing(GetNoticeTeacherResponse::userId);
 
@@ -46,11 +49,18 @@ public class NoticeService {
     private final ProjectRepository projectRepository;
     private final UserRepository userRepository;
     private final NoticeNotifier noticeNotifier;
+    private final DiscordMentionRoles discordMentionRoles;
 
     @Transactional
     public Long createNotice(AuthenticatedUser user, CreateNoticeRequest request) {
+        boolean tagAllTeachers = Boolean.TRUE.equals(request.tagAllTeachers());
         List<Long> taggedTeacherIds = request.taggedTeacherIds() != null ? request.taggedTeacherIds() : List.of();
-        List<UserEntity> taggedTeachers = loadTaggedTeachers(user.userId(), taggedTeacherIds);
+        if (tagAllTeachers && !taggedTeacherIds.isEmpty()) {
+            throw NoticeException.conflictingTeacherTags();
+        }
+        List<UserEntity> taggedTeachers = tagAllTeachers
+                ? findTaggableTeachers(user.userId())
+                : loadTaggedTeachers(user.userId(), taggedTeacherIds);
 
         Notice notice = Notice.builder()
                 .title(request.title())
@@ -59,12 +69,17 @@ public class NoticeService {
                 .targetGrades(request.targetGrades() != null ? request.targetGrades() : new ArrayList<>())
                 .targetProjectIds(request.targetProjectIds() != null ? request.targetProjectIds() : new ArrayList<>())
                 .taggedTeacherIds(new LinkedHashSet<>(taggedTeacherIds))
+                .taggedAllTeachers(tagAllTeachers)
                 .build();
 
         Notice saved = noticeRepository.save(notice);
 
-        noticeNotifier.sendDiscordAfterCommit(buildDiscordEmbed(saved, taggedTeachers.stream().map(UserEntity::getName).toList()));
-        noticeNotifier.notifyTaggedTeachers(saved, user.userId(), user.name());
+        List<String> taggedTeacherNames = tagAllTeachers
+                ? List.of()
+                : taggedTeachers.stream().map(UserEntity::getName).toList();
+        noticeNotifier.sendDiscordAfterCommit(buildDiscordEmbed(saved, taggedTeacherNames), resolveMentionRoleIds(saved));
+        noticeNotifier.notifyTaggedTeachers(saved, taggedTeachers.stream().map(UserEntity::getId).toList(),
+                user.userId(), user.name());
 
         return saved.getId();
     }
@@ -95,8 +110,7 @@ public class NoticeService {
 
     @Transactional(readOnly = true)
     public List<GetNoticeTeacherResponse> getTaggableTeachers(Long requesterId) {
-        return userRepository.findAllByAdminRoleIsNotNullAndAdminRoleNotOrderByNameAscIdAsc(AdminRole.VOID).stream()
-                .filter(teacher -> !Objects.equals(teacher.getId(), requesterId))
+        return findTaggableTeachers(requesterId).stream()
                 .map(GetNoticeTeacherResponse::from)
                 .toList();
     }
@@ -106,6 +120,12 @@ public class NoticeService {
         Notice notice = noticeRepository.findById(noticeId)
                 .orElseThrow(NoticeException::notFound);
         noticeRepository.delete(notice);
+    }
+
+    private List<UserEntity> findTaggableTeachers(Long requesterId) {
+        return userRepository.findAllByAdminRoleIsNotNullAndAdminRoleNotOrderByNameAscIdAsc(AdminRole.VOID).stream()
+                .filter(teacher -> !Objects.equals(teacher.getId(), requesterId))
+                .toList();
     }
 
     private List<UserEntity> loadTaggedTeachers(Long authorId, List<Long> taggedTeacherIds) {
@@ -175,6 +195,20 @@ public class NoticeService {
                 .toList();
     }
 
+    private List<String> resolveMentionRoleIds(Notice notice) {
+        List<String> roleIds = new ArrayList<>();
+        notice.getTargetGrades().stream()
+                .distinct()
+                .sorted()
+                .map(discordMentionRoles::gradeRoleId)
+                .flatMap(Optional::stream)
+                .forEach(roleIds::add);
+        if (notice.isTaggedAllTeachers() || !notice.getTaggedTeacherIds().isEmpty()) {
+            discordMentionRoles.teacherRoleId().ifPresent(roleIds::add);
+        }
+        return roleIds;
+    }
+
     private MessageEmbed buildDiscordEmbed(Notice notice, List<String> taggedTeacherNames) {
         Map<Long, String> teamNameMap = getTeamNameMap(List.of(notice));
         List<String> teamNames = resolveTeamNames(notice, teamNameMap);
@@ -195,7 +229,9 @@ public class NoticeService {
         if (!teamNames.isEmpty()) {
             embedBuilder.addField("대상 팀", String.join(" · ", teamNames), true);
         }
-        if (!taggedTeacherNames.isEmpty()) {
+        if (notice.isTaggedAllTeachers()) {
+            embedBuilder.addField("태그된 선생님", ALL_TEACHERS_LABEL, true);
+        } else if (!taggedTeacherNames.isEmpty()) {
             String teachers = taggedTeacherNames.stream()
                     .map(name -> name + " 선생님")
                     .collect(Collectors.joining(" · "));
