@@ -12,6 +12,7 @@ import com.example.gifserverv2.domain.user.entity.Role;
 import com.example.gifserverv2.domain.user.entity.UserEntity;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
 import com.example.gifserverv2.global.discord.DiscordBotService;
+import com.example.gifserverv2.global.discord.DiscordMentionRoles;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
 import net.dv8tion.jda.api.entities.MessageEmbed;
 import org.junit.jupiter.api.AfterEach;
@@ -46,7 +47,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
-@Import({NoticeService.class, NoticeNotifier.class, PushNotificationEventListener.class})
+@Import({NoticeService.class, NoticeNotifier.class, PushNotificationEventListener.class, DiscordMentionRoles.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class NoticeTeacherTagTest {
 
@@ -97,7 +98,7 @@ class NoticeTeacherTagTest {
         create(List.of(park.getId(), kim.getId()));
 
         ArgumentCaptor<MessageEmbed> captor = ArgumentCaptor.forClass(MessageEmbed.class);
-        verify(discordBotService).sendNoticeEmbed(captor.capture());
+        verify(discordBotService).sendNoticeEmbed(captor.capture(), any());
         assertThat(captor.getValue().getFields())
                 .anySatisfy(field -> {
                     assertThat(field.getName()).isEqualTo("태그된 선생님");
@@ -115,7 +116,7 @@ class NoticeTeacherTagTest {
         assertThat(detail(emptyId).taggedTeachers()).isEmpty();
 
         ArgumentCaptor<MessageEmbed> captor = ArgumentCaptor.forClass(MessageEmbed.class);
-        verify(discordBotService, times(2)).sendNoticeEmbed(captor.capture());
+        verify(discordBotService, times(2)).sendNoticeEmbed(captor.capture(), any());
         assertThat(captor.getAllValues()).allSatisfy(embed ->
                 assertThat(embed.getFields()).noneMatch(field -> "태그된 선생님".equals(field.getName())));
     }
@@ -184,12 +185,12 @@ class NoticeTeacherTagTest {
 
     @Test
     void 커밋_후_디스코드_전송이_실패해도_공지는_저장되고_예외가_나지_않는다() {
-        doThrow(new RuntimeException("discord down")).when(discordBotService).sendNoticeEmbed(any());
+        doThrow(new RuntimeException("discord down")).when(discordBotService).sendNoticeEmbed(any(), any());
 
         Long noticeId = create(List.of(park.getId()));
 
         assertThat(noticeRepository.findById(noticeId)).isPresent();
-        verify(discordBotService).sendNoticeEmbed(any());
+        verify(discordBotService).sendNoticeEmbed(any(), any());
         verify(pushSenderService).sendBulkNotificationsAsync(eq(List.of(park.getId())), any(), any(), any(), any());
     }
 
@@ -241,7 +242,7 @@ class NoticeTeacherTagTest {
                 .satisfies(n -> assertThat(n.taggedAllTeachers()).isTrue());
 
         ArgumentCaptor<MessageEmbed> captor = ArgumentCaptor.forClass(MessageEmbed.class);
-        verify(discordBotService).sendNoticeEmbed(captor.capture());
+        verify(discordBotService).sendNoticeEmbed(captor.capture(), any());
         assertThat(captor.getValue().getFields())
                 .anySatisfy(field -> {
                     assertThat(field.getName()).isEqualTo("태그된 선생님");
@@ -267,7 +268,30 @@ class NoticeTeacherTagTest {
                 });
         assertThat(noticeRepository.findAll()).isEmpty();
         verifyNoInteractions(pushSenderService);
-        verify(discordBotService, never()).sendNoticeEmbed(any());
+        verify(discordBotService, never()).sendNoticeEmbed(any(), any());
+    }
+
+    @Test
+    void 대상_학년과_태그된_선생님에_맞는_디스코드_역할을_멘션한다() {
+        noticeService.createNotice(auth(author),
+                new CreateNoticeRequest("공지 제목", "공지 내용", List.of(2, 1, 3), null, List.of(park.getId()), null));
+
+        verify(discordBotService).sendNoticeEmbed(any(),
+                eq(List.of("1079992043805360170", "1334466986419163187", "758630530261581834")));
+    }
+
+    @Test
+    void 선생님_전체_태그도_선생님_역할을_멘션한다() {
+        create(null, true);
+
+        verify(discordBotService).sendNoticeEmbed(any(), eq(List.of("758630530261581834")));
+    }
+
+    @Test
+    void 대상_학년과_태그가_없으면_역할을_멘션하지_않는다() {
+        create(null);
+
+        verify(discordBotService).sendNoticeEmbed(any(), eq(List.of()));
     }
 
     private void assertRejected(List<Long> taggedTeacherIds, String message) {
@@ -280,7 +304,7 @@ class NoticeTeacherTagTest {
                 });
         assertThat(noticeRepository.findAll()).isEmpty();
         verifyNoInteractions(pushSenderService);
-        verify(discordBotService, never()).sendNoticeEmbed(any());
+        verify(discordBotService, never()).sendNoticeEmbed(any(), any());
     }
 
     private Long create(List<Long> taggedTeacherIds) {
