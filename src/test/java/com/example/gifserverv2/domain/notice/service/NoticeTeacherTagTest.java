@@ -35,6 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -172,11 +173,24 @@ class NoticeTeacherTagTest {
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             create(List.of(park.getId()));
             verifyNoInteractions(pushSenderService);
+            verifyNoInteractions(discordBotService);
             status.setRollbackOnly();
         });
 
         verifyNoInteractions(pushSenderService);
+        verifyNoInteractions(discordBotService);
         assertThat(noticeRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    void 커밋_후_디스코드_전송이_실패해도_공지는_저장되고_예외가_나지_않는다() {
+        doThrow(new RuntimeException("discord down")).when(discordBotService).sendNoticeEmbed(any());
+
+        Long noticeId = create(List.of(park.getId()));
+
+        assertThat(noticeRepository.findById(noticeId)).isPresent();
+        verify(discordBotService).sendNoticeEmbed(any());
+        verify(pushSenderService).sendBulkNotificationsAsync(eq(List.of(park.getId())), any(), any(), any(), any());
     }
 
     @Test

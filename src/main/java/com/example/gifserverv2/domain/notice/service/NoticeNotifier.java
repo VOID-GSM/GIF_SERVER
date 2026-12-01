@@ -3,13 +3,19 @@ package com.example.gifserverv2.domain.notice.service;
 import com.example.gifserverv2.domain.notice.entity.Notice;
 import com.example.gifserverv2.domain.push.entity.PushMessageTemplate;
 import com.example.gifserverv2.domain.push.event.PushAfterCommitEvent;
+import com.example.gifserverv2.global.discord.DiscordBotService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import net.dv8tion.jda.api.entities.MessageEmbed;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
 import java.util.Objects;
 
+@Slf4j
 @Component
 @RequiredArgsConstructor
 class NoticeNotifier {
@@ -17,6 +23,7 @@ class NoticeNotifier {
     private static final String UNKNOWN_AUTHOR_NAME = "한";
 
     private final ApplicationEventPublisher eventPublisher;
+    private final DiscordBotService discordBotService;
 
     void notifyTaggedTeachers(Notice notice, Long authorId, String authorName) {
         List<Long> userIds = notice.getTaggedTeacherIds().stream()
@@ -29,5 +36,29 @@ class NoticeNotifier {
                 template.formatBody(authorName != null ? authorName : UNKNOWN_AUTHOR_NAME, notice.getTitle()),
                 template.formatTargetUrl(notice.getId()),
                 template.formatTag(notice.getId())));
+    }
+
+    // afterCommit 콜백의 예외는 이미 커밋된 요청을 500으로 만들므로 여기서 삼킨다.
+    void sendDiscordAfterCommit(MessageEmbed embed) {
+        afterCommit(() -> {
+            try {
+                discordBotService.sendNoticeEmbed(embed);
+            } catch (RuntimeException e) {
+                log.error("Failed to send notice embed to Discord after commit", e);
+            }
+        });
+    }
+
+    private static void afterCommit(Runnable action) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                action.run();
+            }
+        });
     }
 }

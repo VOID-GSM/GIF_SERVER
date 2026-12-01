@@ -11,7 +11,6 @@ import com.example.gifserverv2.domain.project.entity.Project;
 import com.example.gifserverv2.domain.project.repository.ProjectRepository;
 import com.example.gifserverv2.domain.user.entity.UserEntity;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
-import com.example.gifserverv2.global.discord.DiscordBotService;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
 import lombok.RequiredArgsConstructor;
 import net.dv8tion.jda.api.EmbedBuilder;
@@ -45,7 +44,6 @@ public class NoticeService {
     private final NoticeRepository noticeRepository;
     private final ProjectRepository projectRepository;
     private final UserRepository userRepository;
-    private final DiscordBotService discordBotService;
     private final NoticeNotifier noticeNotifier;
 
     @Transactional
@@ -64,7 +62,7 @@ public class NoticeService {
 
         Notice saved = noticeRepository.save(notice);
 
-        sendDiscordNotification(saved, taggedTeachers.stream().map(UserEntity::getName).toList());
+        noticeNotifier.sendDiscordAfterCommit(buildDiscordEmbed(saved, taggedTeachers.stream().map(UserEntity::getName).toList()));
         noticeNotifier.notifyTaggedTeachers(saved, user.userId(), user.name());
 
         return saved.getId();
@@ -172,7 +170,7 @@ public class NoticeService {
                 .toList();
     }
 
-    private void sendDiscordNotification(Notice notice, List<String> taggedTeacherNames) {
+    private MessageEmbed buildDiscordEmbed(Notice notice, List<String> taggedTeacherNames) {
         Map<Long, String> teamNameMap = getTeamNameMap(List.of(notice));
         List<String> teamNames = resolveTeamNames(notice, teamNameMap);
 
@@ -199,7 +197,7 @@ public class NoticeService {
             embedBuilder.addField("태그된 선생님", truncateFieldValue(teachers), true);
         }
 
-        discordBotService.sendNoticeEmbed(embedBuilder.build());
+        return embedBuilder.build();
     }
 
     private String truncateFieldValue(String value) {
