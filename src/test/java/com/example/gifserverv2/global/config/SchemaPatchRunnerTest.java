@@ -83,6 +83,14 @@ class SchemaPatchRunnerTest {
     }
 
     @Test
+    void 해제한_GitHub_아이디_컬럼이_없으면_추가한다() {
+        runner.run(null);
+
+        jdbc.update("INSERT INTO users (id, email, github_disconnected_username) VALUES (1, 'a@gsm.hs.kr', 'octocat')");
+        assertThat(jdbc.queryForObject("SELECT github_disconnected_username FROM users WHERE id = 1", String.class)).isEqualTo("octocat");
+    }
+
+    @Test
     void 여러_번_실행해도_기존_데이터를_유지한다() {
         runner.run(null);
         jdbc.update("INSERT INTO users (id, email) VALUES (1, 'a@gsm.hs.kr')");

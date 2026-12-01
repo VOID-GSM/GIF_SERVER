@@ -1,12 +1,12 @@
 package com.example.gifserverv2.domain.coin.service;
 
+import com.example.gifserverv2.domain.coin.exception.GithubException;
 import com.fasterxml.jackson.databind.JsonNode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestClientException;
@@ -22,6 +22,7 @@ import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -173,18 +174,32 @@ public class GithubFetchService {
                     .getBody();
         } catch (HttpStatusCodeException e) {
             log.warn("GitHub API 호출 실패 ({}): status={}, body={}", url, e.getStatusCode(), e.getResponseBodyAsString());
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, failureMessage(e.getStatusCode().value()), e);
+            throw toException(e);
         } catch (RestClientException e) {
             log.warn("GitHub API 호출 실패 ({}): {}", url, e.getMessage());
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub 서버와 통신에 실패했습니다. 잠시 후 다시 시도해 주세요.", e);
+            throw GithubException.connectionFailed(e);
         }
     }
 
-    private static String failureMessage(int status) {
-        return switch (status) {
-            case 401 -> "GitHub 연동이 만료되었습니다. GitHub 계정을 다시 연동해 주세요.";
-            case 403, 429 -> "GitHub API 호출 한도를 초과했습니다. 잠시 후 다시 시도해 주세요.";
-            default -> "GitHub에서 커밋 정보를 가져오지 못했습니다. 잠시 후 다시 시도해 주세요.";
+    /**
+     * 403 은 권한 부족·조직 SSO 미승인일 때도 온다.
+     * 2차 한도(secondary rate limit)는 남은 횟수가 0이 아닐 수 있어 Retry-After 와 본문도 함께 본다.
+     */
+    private static boolean isRateLimited(HttpStatusCodeException e) {
+        HttpHeaders headers = e.getResponseHeaders();
+        if (headers != null && ("0".equals(headers.getFirst("X-RateLimit-Remaining"))
+                || headers.containsKey(HttpHeaders.RETRY_AFTER))) {
+            return true;
+        }
+        return e.getResponseBodyAsString().toLowerCase(Locale.ROOT).contains("rate limit");
+    }
+
+    private static GithubException toException(HttpStatusCodeException e) {
+        return switch (e.getStatusCode().value()) {
+            case 401 -> GithubException.tokenExpired(e);
+            case 429 -> GithubException.rateLimited(e);
+            case 403 -> isRateLimited(e) ? GithubException.rateLimited(e) : GithubException.fetchFailed(e);
+            default -> GithubException.fetchFailed(e);
         };
     }
 }

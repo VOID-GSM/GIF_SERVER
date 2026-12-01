@@ -53,7 +53,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<Map<String, Object>> handleResponseStatus(ResponseStatusException e, HttpServletRequest request) {
         HttpStatus status = HttpStatus.valueOf(e.getStatusCode().value());
-        return buildResponse(status, e.getReason(), request);
+        ResponseEntity<Map<String, Object>> response = buildResponse(status, e.getReason(), request);
+        if (e instanceof ErrorCodeProvider provider) {
+            response.getBody().put("code", provider.getCode());
+        }
+        return response;
     }
 
     @ExceptionHandler(RoadMakingException.class)
