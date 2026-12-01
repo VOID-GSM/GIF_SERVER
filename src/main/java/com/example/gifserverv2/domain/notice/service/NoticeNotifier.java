@@ -25,8 +25,8 @@ class NoticeNotifier {
     private final ApplicationEventPublisher eventPublisher;
     private final DiscordBotService discordBotService;
 
-    void notifyTaggedTeachers(Notice notice, Long authorId, String authorName) {
-        List<Long> userIds = notice.getTaggedTeacherIds().stream()
+    void notifyTaggedTeachers(Notice notice, List<Long> teacherIds, Long authorId, String authorName) {
+        List<Long> userIds = teacherIds.stream()
                 .filter(id -> !Objects.equals(id, authorId))
                 .toList();
         if (userIds.isEmpty()) return;
