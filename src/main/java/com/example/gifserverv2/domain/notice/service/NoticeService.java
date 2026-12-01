@@ -2,6 +2,7 @@ package com.example.gifserverv2.domain.notice.service;
 
 import com.example.gifserverv2.domain.notice.dto.request.CreateNoticeRequest;
 import com.example.gifserverv2.domain.notice.dto.response.DetailNoticeResponse;
+import com.example.gifserverv2.domain.notice.dto.response.GetNoticeTeacherResponse;
 import com.example.gifserverv2.domain.notice.dto.response.ListNoticeResponse;
 import com.example.gifserverv2.domain.notice.entity.Notice;
 import com.example.gifserverv2.domain.notice.exception.NoticeException;
@@ -21,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.awt.Color;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +37,8 @@ public class NoticeService {
     private static final int TITLE_MAX_LENGTH = 100;
     private static final int CONTENT_MAX_LENGTH = 2000;
     private static final Color NOTICE_EMBED_COLOR = new Color(0xF3EC67);
+    private static final Comparator<GetNoticeTeacherResponse> TEACHER_ORDER =
+            Comparator.comparing(GetNoticeTeacherResponse::name).thenComparing(GetNoticeTeacherResponse::userId);
 
     private final NoticeRepository noticeRepository;
     private final ProjectRepository projectRepository;
@@ -68,9 +72,11 @@ public class NoticeService {
     public List<ListNoticeResponse> getAllNotices() {
         List<Notice> notices = noticeRepository.findAllByOrderByCreatedAtDesc();
         Map<Long, String> teamNameMap = getTeamNameMap(notices);
+        Map<Long, String> teacherNameMap = getTeacherNameMap(notices);
 
         return notices.stream()
-                .map(notice -> ListNoticeResponse.from(notice, resolveTeamNames(notice, teamNameMap)))
+                .map(notice -> ListNoticeResponse.from(notice, resolveTeamNames(notice, teamNameMap),
+                        resolveTaggedTeachers(notice, teacherNameMap)))
                 .toList();
     }
 
@@ -80,8 +86,10 @@ public class NoticeService {
                 .orElseThrow(NoticeException::notFound);
 
         Map<Long, String> teamNameMap = getTeamNameMap(List.of(notice));
+        Map<Long, String> teacherNameMap = getTeacherNameMap(List.of(notice));
 
-        return DetailNoticeResponse.from(notice, resolveTeamNames(notice, teamNameMap));
+        return DetailNoticeResponse.from(notice, resolveTeamNames(notice, teamNameMap),
+                resolveTaggedTeachers(notice, teacherNameMap));
     }
 
     @Transactional
@@ -130,6 +138,27 @@ public class NoticeService {
         return notice.getTargetProjectIds().stream()
                 .map(teamNameMap::get)
                 .filter(name -> name != null)
+                .toList();
+    }
+
+    private Map<Long, String> getTeacherNameMap(List<Notice> notices) {
+        Set<Long> teacherIds = notices.stream()
+                .flatMap(n -> n.getTaggedTeacherIds().stream())
+                .collect(Collectors.toSet());
+
+        if (teacherIds.isEmpty()) {
+            return Map.of();
+        }
+
+        return userRepository.findAllById(teacherIds).stream()
+                .collect(Collectors.toMap(UserEntity::getId, UserEntity::getName));
+    }
+
+    private List<GetNoticeTeacherResponse> resolveTaggedTeachers(Notice notice, Map<Long, String> teacherNameMap) {
+        return notice.getTaggedTeacherIds().stream()
+                .filter(teacherNameMap::containsKey)
+                .map(id -> new GetNoticeTeacherResponse(id, teacherNameMap.get(id)))
+                .sorted(TEACHER_ORDER)
                 .toList();
     }
 

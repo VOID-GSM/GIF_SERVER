@@ -41,7 +41,7 @@ public class NoticeController {
         return ResponseEntity.ok(noticeService.createNotice(user, request));
     }
 
-    @Operation(summary = "공지 목록", description = "모든 공지를 최신순으로 반환한다.")
+    @Operation(summary = "공지 목록", description = "모든 공지를 최신순으로 반환한다. 각 항목의 `taggedTeachers`는 태그된 선생님(`userId`, `name`)을 이름순으로 담으며, 태그가 없으면 빈 배열이다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공")
     })
@@ -50,7 +50,7 @@ public class NoticeController {
         return ResponseEntity.ok(noticeService.getAllNotices());
     }
 
-    @Operation(summary = "공지 상세")
+    @Operation(summary = "공지 상세", description = "공지 하나를 반환한다. `taggedTeachers`는 태그된 선생님(`userId`, `name`)을 이름순으로 담으며, 태그가 없으면 빈 배열이다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
             @ApiResponse(responseCode = "404", description = "공지 없음")
