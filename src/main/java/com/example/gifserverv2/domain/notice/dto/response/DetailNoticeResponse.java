@@ -18,16 +18,20 @@ public record DetailNoticeResponse(
         List<Integer> targetGrades,
         @Schema(description = "대상 팀 이름 (삭제된 프로젝트는 제외)", example = "[\"VOID\"]")
         List<String> targetTeamNames,
+        @Schema(description = "태그된 선생님 (이름 가나다순). 태그가 없거나 사용자 행이 사라진 경우 그 항목은 빠지며, null이 아니라 빈 배열이다")
+        List<GetNoticeTeacherResponse> taggedTeachers,
         @Schema(description = "작성 일시", example = "2026-11-09T10:00:00")
         LocalDateTime createdAt
 ) {
-    public static DetailNoticeResponse from(Notice notice, List<String> targetTeamNames) {
+    public static DetailNoticeResponse from(Notice notice, List<String> targetTeamNames,
+                                            List<GetNoticeTeacherResponse> taggedTeachers) {
         return new DetailNoticeResponse(
                 notice.getId(),
                 notice.getTitle(),
                 notice.getContent(),
                 notice.getTargetGrades(),
                 targetTeamNames,
+                taggedTeachers,
                 notice.getCreatedAt()
         );
     }

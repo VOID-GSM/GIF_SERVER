@@ -6,7 +6,9 @@ import org.hibernate.annotations.BatchSize;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 @Entity
 @Table(name = "notice")
@@ -45,6 +47,13 @@ public class Notice {
     @BatchSize(size = 100)
     @Builder.Default
     private List<Long> targetProjectIds = new ArrayList<>();
+
+    @ElementCollection
+    @CollectionTable(name = "notice_tagged_teacher", joinColumns = @JoinColumn(name = "notice_id"))
+    @Column(name = "teacher_id", nullable = false)
+    @BatchSize(size = 100)
+    @Builder.Default
+    private Set<Long> taggedTeacherIds = new LinkedHashSet<>();
 
     @PrePersist
     public void prePersist() {
