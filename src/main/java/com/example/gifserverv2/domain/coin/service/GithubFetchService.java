@@ -1,12 +1,12 @@
 package com.example.gifserverv2.domain.coin.service;
 
+import com.example.gifserverv2.domain.coin.exception.GithubException;
 import com.fasterxml.jackson.databind.JsonNode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestClientException;
@@ -173,18 +173,18 @@ public class GithubFetchService {
                     .getBody();
         } catch (HttpStatusCodeException e) {
             log.warn("GitHub API 호출 실패 ({}): status={}, body={}", url, e.getStatusCode(), e.getResponseBodyAsString());
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, failureMessage(e.getStatusCode().value()), e);
+            throw toException(e);
         } catch (RestClientException e) {
             log.warn("GitHub API 호출 실패 ({}): {}", url, e.getMessage());
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub 서버와 통신에 실패했습니다. 잠시 후 다시 시도해 주세요.", e);
+            throw GithubException.connectionFailed(e);
         }
     }
 
-    private static String failureMessage(int status) {
-        return switch (status) {
-            case 401 -> "GitHub 연동이 만료되었습니다. GitHub 계정을 다시 연동해 주세요.";
-            case 403, 429 -> "GitHub API 호출 한도를 초과했습니다. 잠시 후 다시 시도해 주세요.";
-            default -> "GitHub에서 커밋 정보를 가져오지 못했습니다. 잠시 후 다시 시도해 주세요.";
+    private static GithubException toException(HttpStatusCodeException e) {
+        return switch (e.getStatusCode().value()) {
+            case 401 -> GithubException.tokenExpired(e);
+            case 403, 429 -> GithubException.rateLimited(e);
+            default -> GithubException.fetchFailed(e);
         };
     }
 }
