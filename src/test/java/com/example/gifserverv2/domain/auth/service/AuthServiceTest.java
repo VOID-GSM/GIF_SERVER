@@ -11,6 +11,8 @@ import com.example.gifserverv2.global.config.OAuthProperties;
 import com.example.gifserverv2.global.security.JwtTokenProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -271,10 +273,72 @@ class AuthServiceTest {
     }
 
     @Test
-    void 학생_정보_없는_일반_USER_계정은_400() {
+    void 선생님_정보가_연결되지_않은_교직원_계정은_role이_USER여도_선생님으로_가입된다() {
+        tokenResponse.setScope("datagsm:self_read");
+        givenUserInfo(adminWithoutStudentInfo(AccountRole.USER));
+        when(userRepository.findByEmail(TEACHER_EMAIL)).thenReturn(Optional.empty());
+
+        OAuthSignInResponse response = signIn();
+
+        assertThat(response.role()).isEqualTo(Role.ADMIN.name());
+        assertThat(response.accountType()).isEqualTo(AccountType.TEACHER.name());
+        assertThat(response.adminRole()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"s24001@gsm.hs.kr", "S24001@GSM.HS.KR", "S24001@gsm.hs.kr", " s24001@gsm.hs.kr ", "s1203@gsm.hs.kr",
+            "teacher@gmail.com", "teacher@gsm.hs.kr.evil.com", "teacher@evil-gsm.hs.kr", "a@gmail.com@gsm.hs.kr"})
+    void 학생_정보_없는_학생_이메일과_교외_이메일은_400(String email) {
+        UserInfo userInfo = adminWithoutStudentInfo(AccountRole.USER);
+        userInfo.setEmail(email);
+        givenUserInfo(userInfo);
+
+        assertSignInFails(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void 학생_정보_조회_권한이_없으면_교직원_이메일이어도_400() {
+        tokenResponse.setScope("datagsm:account_read");
         givenUserInfo(adminWithoutStudentInfo(AccountRole.USER));
 
         assertSignInFails(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void 학생으로_가입된_계정은_교직원_이메일이어도_400() {
+        givenUserInfo(adminWithoutStudentInfo(AccountRole.USER));
+        when(userRepository.findByEmail(TEACHER_EMAIL))
+                .thenReturn(Optional.of(new UserEntity(TEACHER_EMAIL, "김학생", "2101", Role.USER, "2")));
+
+        assertSignInFails(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void 교직원_이메일이어도_학생_정보가_있으면_USER다() {
+        UserInfo userInfo = studentInfo(2, 2101);
+        userInfo.setEmail(TEACHER_EMAIL);
+        givenUserInfo(userInfo);
+        when(userRepository.findByEmail(TEACHER_EMAIL)).thenReturn(Optional.empty());
+
+        assertThat(signIn().role()).isEqualTo(Role.USER.name());
+    }
+
+    @Test
+    void objectType이_null인_교직원_이메일_계정은_403() {
+        UserInfo userInfo = adminWithoutStudentInfo(AccountRole.USER);
+        userInfo.setObjectType(null);
+        givenUserInfo(userInfo);
+
+        assertSignInFails(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void 교직원_이메일이어도_승인_대기면_403() {
+        UserInfo userInfo = adminWithoutStudentInfo(AccountRole.USER);
+        userInfo.setStatus(AccountStatus.PENDING);
+        givenUserInfo(userInfo);
+
+        assertSignInFails(HttpStatus.FORBIDDEN);
     }
 
     @Test

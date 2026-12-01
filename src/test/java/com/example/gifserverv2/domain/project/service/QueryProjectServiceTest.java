@@ -5,9 +5,14 @@ import com.example.gifserverv2.domain.engagement.repository.ProjectLikeRepositor
 import com.example.gifserverv2.domain.project.dto.response.DetailProjectResponse;
 import com.example.gifserverv2.domain.project.dto.response.ListProjectResponse;
 import com.example.gifserverv2.domain.project.dto.response.PublicDetailProjectResponse;
+import com.example.gifserverv2.domain.project.entity.NameTranslationJpaEntity;
+import com.example.gifserverv2.domain.project.entity.NameTranslationKind;
 import com.example.gifserverv2.domain.project.entity.Project;
 import com.example.gifserverv2.domain.project.entity.ProjectMember;
+import com.example.gifserverv2.domain.project.event.ProjectNameTranslationRequestedEvent;
+import com.example.gifserverv2.domain.project.event.ProjectNameTranslationRequestedEvent.Name;
 import com.example.gifserverv2.domain.project.event.ProjectTranslationRequestedEvent;
+import com.example.gifserverv2.domain.project.repository.NameTranslationJpaRepository;
 import com.example.gifserverv2.domain.project.repository.ProjectMemberRepository;
 import com.example.gifserverv2.domain.project.repository.ProjectRepository;
 import com.example.gifserverv2.domain.user.entity.AccountType;
@@ -28,6 +33,7 @@ import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -51,6 +57,7 @@ class QueryProjectServiceTest {
     @Autowired ProjectMemberRepository memberRepository;
     @Autowired UserRepository userRepository;
     @Autowired ApplicationEvents events;
+    @Autowired NameTranslationJpaRepository nameTranslationRepository;
 
     Long likedProjectId;
     Long otherProjectId;
@@ -69,6 +76,7 @@ class QueryProjectServiceTest {
         memberRepository.deleteAll();
         projectRepository.deleteAll();
         userRepository.deleteAll();
+        nameTranslationRepository.deleteAll();
     }
 
     @Test
@@ -207,5 +215,114 @@ class QueryProjectServiceTest {
         assertThat(detail.description()).isNull();
         assertThat(detail.descriptionTranslated()).isFalse();
         assertThat(translationRequests()).isZero();
+    }
+    private Long saveNamedProject(String name, String teamName, String... memberNames) {
+        Project project = projectRepository.save(Project.builder().name(name).teamName(teamName).build());
+        for (int i = 0; i < memberNames.length; i++) {
+            Long userId = userRepository.save(new UserEntity("s2400" + i + "@gsm.hs.kr", memberNames[i], "120" + i, Role.USER)).getId();
+            memberRepository.save(ProjectMember.builder().project(project).userId(userId)
+                    .role(i == 0 ? ClientRole.LEADER : ClientRole.MEMBER).part("백엔드").build());
+        }
+        return project.getId();
+    }
+
+    private void saveNameJa(NameTranslationKind kind, String source, String ja) {
+        nameTranslationRepository.save(new NameTranslationJpaEntity(kind, source, ja, Instant.parse("2026-11-30T00:00:00Z")));
+    }
+
+    private List<ProjectNameTranslationRequestedEvent> nameRequests() {
+        return events.stream(ProjectNameTranslationRequestedEvent.class).toList();
+    }
+
+    @Test
+    void 일본어로_조회하면_저장된_이름_표기를_준다() {
+        Long projectId = saveNamedProject("텍사스", "햇살", "이하경");
+        saveNameJa(NameTranslationKind.TITLE, "텍사스", "テキサス");
+        saveNameJa(NameTranslationKind.TITLE, "햇살", "ヘッサル");
+        saveNameJa(NameTranslationKind.PERSON, "이하경", "イ・ハギョン");
+
+        DetailProjectResponse detail = service.getProject(projectId, USER_ID, Language.JA);
+        PublicDetailProjectResponse publicDetail = service.getPublicProject(projectId, null, Language.JA);
+
+        assertThat(detail.name()).isEqualTo("テキサス");
+        assertThat(detail.teamName()).isEqualTo("ヘッサル");
+        assertThat(detail.members()).extracting(DetailProjectResponse.MemberInfo::name).containsExactly("イ・ハギョン");
+        assertThat(detail.members()).extracting(DetailProjectResponse.MemberInfo::studentNumber).containsExactly("1200");
+        assertThat(publicDetail.name()).isEqualTo("テキサス");
+        assertThat(publicDetail.teamName()).isEqualTo("ヘッサル");
+        assertThat(publicDetail.members()).extracting(PublicDetailProjectResponse.PublicMemberInfo::name)
+                .containsExactly("イ・ハギョン");
+        assertThat(nameRequests()).isEmpty();
+    }
+
+    @Test
+    void 한국어로_조회하면_이름_표기가_있어도_원문을_주고_요청하지_않는다() {
+        Long projectId = saveNamedProject("텍사스", "햇살", "이하경");
+        saveNameJa(NameTranslationKind.TITLE, "텍사스", "テキサス");
+        saveNameJa(NameTranslationKind.PERSON, "이하경", "イ・ハギョン");
+
+        DetailProjectResponse detail = service.getProject(projectId, USER_ID, Language.KO);
+        PublicDetailProjectResponse publicDetail = service.getPublicProject(projectId, null, Language.KO);
+
+        assertThat(detail.name()).isEqualTo("텍사스");
+        assertThat(detail.teamName()).isEqualTo("햇살");
+        assertThat(detail.members()).extracting(DetailProjectResponse.MemberInfo::name).containsExactly("이하경");
+        assertThat(publicDetail.members()).extracting(PublicDetailProjectResponse.PublicMemberInfo::name)
+                .containsExactly("이하경");
+        assertThat(nameRequests()).isEmpty();
+    }
+
+    @Test
+    void 표기가_없는_이름은_원문을_주고_없는_이름만_요청한다() {
+        Long projectId = saveNamedProject("텍사스", "포비", "이하경", "김학생");
+        saveNameJa(NameTranslationKind.TITLE, "텍사스", "テキサス");
+        saveNameJa(NameTranslationKind.PERSON, "이하경", "イ・ハギョン");
+
+        PublicDetailProjectResponse detail = service.getPublicProject(projectId, null, Language.JA);
+
+        assertThat(detail.name()).isEqualTo("テキサス");
+        assertThat(detail.teamName()).isEqualTo("포비");
+        assertThat(detail.members()).extracting(PublicDetailProjectResponse.PublicMemberInfo::name)
+                .containsExactly("イ・ハギョン", "김학생");
+        assertThat(nameRequests()).containsExactly(new ProjectNameTranslationRequestedEvent(projectId, List.of(
+                new Name(NameTranslationKind.TITLE, "포비"),
+                new Name(NameTranslationKind.PERSON, "김학생"))));
+    }
+
+    @Test
+    void 종류가_다르면_같은_원문의_표기를_쓰지_않는다() {
+        Long projectId = saveNamedProject("이하경", "VOID", "이하경");
+        saveNameJa(NameTranslationKind.PERSON, "이하경", "イ・ハギョン");
+
+        DetailProjectResponse detail = service.getProject(projectId, USER_ID, Language.JA);
+
+        assertThat(detail.name()).isEqualTo("이하경");
+        assertThat(detail.members()).extracting(DetailProjectResponse.MemberInfo::name).containsExactly("イ・ハギョン");
+        assertThat(nameRequests()).containsExactly(new ProjectNameTranslationRequestedEvent(projectId,
+                List.of(new Name(NameTranslationKind.TITLE, "이하경"))));
+    }
+
+    @Test
+    void 한글이_없는_이름은_원문_그대로_주고_요청하지_않는다() {
+        Long projectId = saveNamedProject("GIF", "VOID", "John");
+
+        DetailProjectResponse detail = service.getProject(projectId, USER_ID, Language.JA);
+
+        assertThat(detail.name()).isEqualTo("GIF");
+        assertThat(detail.teamName()).isEqualTo("VOID");
+        assertThat(detail.members()).extracting(DetailProjectResponse.MemberInfo::name).containsExactly("John");
+        assertThat(nameRequests()).isEmpty();
+    }
+
+    @Test
+    void 사용자를_찾을_수_없는_팀원의_이름은_일본어로_조회해도_null이다() {
+        Project project = projectRepository.findById(likedProjectId).orElseThrow();
+        memberRepository.save(ProjectMember.builder().project(project).userId(999L).role(ClientRole.MEMBER).part("백엔드").build());
+
+        PublicDetailProjectResponse detail = service.getPublicProject(likedProjectId, null, Language.JA);
+
+        assertThat(detail.members()).extracting(PublicDetailProjectResponse.PublicMemberInfo::name).containsExactly((String) null);
+        assertThat(nameRequests()).containsExactly(new ProjectNameTranslationRequestedEvent(likedProjectId,
+                List.of(new Name(NameTranslationKind.TITLE, "더모먼트"))));
     }
 }
