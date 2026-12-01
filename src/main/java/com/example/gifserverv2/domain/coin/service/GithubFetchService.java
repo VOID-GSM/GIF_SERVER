@@ -22,6 +22,7 @@ import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -180,10 +181,24 @@ public class GithubFetchService {
         }
     }
 
+    /**
+     * 403 은 권한 부족·조직 SSO 미승인일 때도 온다.
+     * 2차 한도(secondary rate limit)는 남은 횟수가 0이 아닐 수 있어 Retry-After 와 본문도 함께 본다.
+     */
+    private static boolean isRateLimited(HttpStatusCodeException e) {
+        HttpHeaders headers = e.getResponseHeaders();
+        if (headers != null && ("0".equals(headers.getFirst("X-RateLimit-Remaining"))
+                || headers.containsKey(HttpHeaders.RETRY_AFTER))) {
+            return true;
+        }
+        return e.getResponseBodyAsString().toLowerCase(Locale.ROOT).contains("rate limit");
+    }
+
     private static GithubException toException(HttpStatusCodeException e) {
         return switch (e.getStatusCode().value()) {
             case 401 -> GithubException.tokenExpired(e);
-            case 403, 429 -> GithubException.rateLimited(e);
+            case 429 -> GithubException.rateLimited(e);
+            case 403 -> isRateLimited(e) ? GithubException.rateLimited(e) : GithubException.fetchFailed(e);
             default -> GithubException.fetchFailed(e);
         };
     }

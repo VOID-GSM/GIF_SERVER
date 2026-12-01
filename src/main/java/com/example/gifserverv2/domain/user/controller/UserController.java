@@ -111,8 +111,8 @@ public class UserController {
             - GitHub Events API 기준이라 푸시가 반영되기까지 몇 분~몇 시간 걸릴 수 있다. 최근 90일·이벤트 300개까지만 조회되므로 오래 동기화하지 않으면 일부 커밋이 빠질 수 있다.
             - GitHub API 호출에 실패하면 0코인이 아니라 502 를 반환하며, 사유를 응답 본문의 `code`로 구분한다.
               - `GITHUB_TOKEN_EXPIRED`: 토큰 만료(GitHub 401). 다시 연동해야 한다.
-              - `GITHUB_RATE_LIMITED`: 호출 한도 초과(GitHub 403·429)
-              - `GITHUB_UNAVAILABLE`: 통신 실패, 그 외 GitHub 오류""")
+              - `GITHUB_RATE_LIMITED`: 호출 한도 초과(GitHub 429, 403 중 한도 초과인 것)
+              - `GITHUB_UNAVAILABLE`: 통신 실패, 권한 부족·조직 SSO 미승인(403)을 포함한 그 외 GitHub 오류""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "동기화 성공"),
             @ApiResponse(responseCode = "401", description = "로그인하지 않음"),
