@@ -194,6 +194,22 @@ class NoticeTeacherTagTest {
     }
 
     @Test
+    void VOID_운영_계정을_태그하면_400이고_저장하지_않는다() {
+        UserEntity voidAccount = saveTeacher("void", "운영팀", AdminRole.VOID);
+
+        assertRejected(List.of(park.getId(), voidAccount.getId()), "선생님만 태그할 수 있습니다.");
+    }
+
+    @Test
+    void 태그할_선생님_목록에서_VOID_운영_계정을_뺀다() {
+        saveTeacher("void", "가운영팀", AdminRole.VOID);
+
+        assertThat(noticeService.getTaggableTeachers(author.getId())).containsExactly(
+                new GetNoticeTeacherResponse(kim.getId(), "김선생"),
+                new GetNoticeTeacherResponse(park.getId(), "박선생"));
+    }
+
+    @Test
     void 태그할_선생님_목록은_본인을_빼고_이름순이다() {
         assertThat(noticeService.getTaggableTeachers(author.getId())).containsExactly(
                 new GetNoticeTeacherResponse(kim.getId(), "김선생"),

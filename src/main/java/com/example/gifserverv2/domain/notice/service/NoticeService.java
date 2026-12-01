@@ -9,6 +9,7 @@ import com.example.gifserverv2.domain.notice.exception.NoticeException;
 import com.example.gifserverv2.domain.notice.repository.NoticeRepository;
 import com.example.gifserverv2.domain.project.entity.Project;
 import com.example.gifserverv2.domain.project.repository.ProjectRepository;
+import com.example.gifserverv2.domain.user.entity.AdminRole;
 import com.example.gifserverv2.domain.user.entity.UserEntity;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
@@ -94,7 +95,7 @@ public class NoticeService {
 
     @Transactional(readOnly = true)
     public List<GetNoticeTeacherResponse> getTaggableTeachers(Long requesterId) {
-        return userRepository.findAllByAdminRoleIsNotNullOrderByNameAscIdAsc().stream()
+        return userRepository.findAllByAdminRoleIsNotNullAndAdminRoleNotOrderByNameAscIdAsc(AdminRole.VOID).stream()
                 .filter(teacher -> !Objects.equals(teacher.getId(), requesterId))
                 .map(GetNoticeTeacherResponse::from)
                 .toList();
@@ -123,10 +124,14 @@ public class NoticeService {
         if (userMap.size() < taggedTeacherIds.size()) {
             throw NoticeException.taggedTeacherNotFound();
         }
-        if (userMap.values().stream().anyMatch(u -> u.getAdminRole() == null)) {
+        if (userMap.values().stream().anyMatch(u -> !isTaggableTeacher(u))) {
             throw NoticeException.taggedUserNotTeacher();
         }
         return taggedTeacherIds.stream().map(userMap::get).toList();
+    }
+
+    private boolean isTaggableTeacher(UserEntity user) {
+        return user.getAdminRole() != null && user.getAdminRole() != AdminRole.VOID;
     }
 
     private Map<Long, String> getTeamNameMap(List<Notice> notices) {
