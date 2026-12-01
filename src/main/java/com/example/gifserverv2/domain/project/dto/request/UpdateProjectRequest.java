@@ -17,18 +17,16 @@ import java.util.List;
 public class UpdateProjectRequest {
     @Schema(description = "프로젝트 이름", example = "GIF")
     private String name;
-    @Schema(description = "팀 이름", example = "VOID")
-    private String teamName;
     @Schema(description = "프로젝트 설명", example = "수정된 설명")
     private String description;
-    @Schema(description = "추가할 팀원 userId 목록", example = "[21]")
+    @Schema(description = "추가할 팀원 userId 목록 (팀장만)", example = "[21]")
     private List<Long> addMemberIds;
-    @Schema(description = "제외할 팀원 userId 목록. 팀장은 제외할 수 없다", example = "[15]")
+    @Schema(description = "제외할 팀원 userId 목록 (팀장만). 팀장은 제외할 수 없다", example = "[15]")
     private List<Long> removeMemberIds;
     @Schema(description = "새 로고 이미지 (png/jpg/jpeg/webp, 최대 10MB)", type = "string", format = "binary")
     private MultipartFile logo;
 
-    @Schema(description = "학년 (1~2)", example = "2")
+    @Schema(description = "학년 (1~2). 기존과 다른 값은 팀장만 보낼 수 있다", example = "2")
     @Min(value = 1, message = "학년은 1 이상이어야 합니다.")
     @Max(value = 2, message = "학년은 2 이하여야 합니다.")
     private Integer grade;
