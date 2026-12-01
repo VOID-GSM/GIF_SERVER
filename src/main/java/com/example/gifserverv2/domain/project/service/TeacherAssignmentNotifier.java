@@ -38,7 +38,6 @@ class TeacherAssignmentNotifier {
                 template.formatBody(assignment.getTeacher().getName(), project.getName()),
                 template.formatTargetUrl(project.getId()),
                 template.formatTag(assignment.getId()));
-        notifyAdvisorAssigned(project, assignment.getTeacher());
     }
 
     void notifyRejected(ProjectTeacherAssignment assignment) {

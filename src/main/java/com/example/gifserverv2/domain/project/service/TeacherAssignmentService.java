@@ -2,6 +2,7 @@ package com.example.gifserverv2.domain.project.service;
 
 import com.example.gifserverv2.domain.project.dto.request.RespondAssignmentRequest;
 import com.example.gifserverv2.domain.project.dto.response.MyTeacherAssignmentResponse;
+import com.example.gifserverv2.domain.project.entity.Project;
 import com.example.gifserverv2.domain.project.entity.ProjectTeacherAssignment;
 import com.example.gifserverv2.domain.project.entity.ProjectTeacherAssignment.AssignmentStatus;
 import com.example.gifserverv2.domain.project.repository.ProjectTeacherAssignmentRepository;
@@ -53,13 +54,18 @@ public class TeacherAssignmentService {
         if (request.status() == AssignmentStatus.ACCEPTED) {
             assignment.accept();
 
-            assignment.getProject().assignAdvisorTeacher(currentUser.userId());
+            Project project = assignment.getProject();
+            boolean advisorChanged = !currentUser.userId().equals(project.getAdvisorTeacherId());
+            project.assignAdvisorTeacher(currentUser.userId());
 
             UserEntity teacher = assignment.getTeacher();
-            teacher.updateAdminTeam(assignment.getProject().getTeamName());
+            teacher.updateAdminTeam(project.getTeamName());
 
             if (statusChanged) {
                 notifier.notifyAccepted(assignment);
+            }
+            if (advisorChanged) {
+                notifier.notifyAdvisorAssigned(project, teacher);
             }
         } else if (request.status() == AssignmentStatus.REJECTED) {
             if (request.rejectReason() == null || request.rejectReason().isBlank()) {

@@ -121,6 +121,28 @@ class TeacherAssignmentPushTest {
     }
 
     @Test
+    void 이미_담당인_선생님이_다시_수락하면_요청한_MASTER에게만_알린다() {
+        accept(requestAndClear());
+        Long id = requestAndClear();
+
+        accept(id);
+
+        verifyPush(List.of(master.getId()), "배정 수락", "김교사 선생님이 '지프'", "/projects/" + project.getId(),
+                "teacher-assignment-accepted-" + id);
+        verifyNoMoreInteractions(pushSenderService);
+    }
+
+    @Test
+    void 담당_선생님이_다른_선생님으로_바뀌면_팀원_전원에게_알린다() {
+        assign(master);
+        Long id = requestAndClear();
+
+        accept(id);
+
+        verifyAdvisorAssigned("김교사");
+    }
+
+    @Test
     void 거절하면_요청한_MASTER에게만_사유와_함께_알린다() {
         Long id = requestAndClear();
 
