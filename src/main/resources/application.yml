@@ -65,6 +65,10 @@ app:
   discord:
     bot-token: ${DISCORD_BOT_TOKEN:}
     notice-channel-id: ${DISCORD_NOTICE_CHANNEL_ID:}
+    role:
+      grade1: ${DISCORD_GRADE1_ROLE_ID:1079992043805360170}
+      grade2: ${DISCORD_GRADE2_ROLE_ID:1334466986419163187}
+      teacher: ${DISCORD_TEACHER_ROLE_ID:758630530261581834}
 
 file:
   upload-dir: ${FILE_UPLOAD_DIR}
