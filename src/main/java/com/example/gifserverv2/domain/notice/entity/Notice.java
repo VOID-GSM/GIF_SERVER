@@ -55,7 +55,7 @@ public class Notice {
     @Builder.Default
     private Set<Long> taggedTeacherIds = new LinkedHashSet<>();
 
-    @Column(nullable = false)
+    @Column(nullable = false, columnDefinition = "boolean default false")
     @Builder.Default
     private boolean taggedAllTeachers = false;
 
