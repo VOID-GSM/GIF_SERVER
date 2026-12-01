@@ -39,10 +39,10 @@ class NoticeNotifier {
     }
 
     // afterCommit 콜백의 예외는 이미 커밋된 요청을 500으로 만들므로 여기서 삼킨다.
-    void sendDiscordAfterCommit(MessageEmbed embed) {
+    void sendDiscordAfterCommit(MessageEmbed embed, List<String> mentionRoleIds) {
         afterCommit(() -> {
             try {
-                discordBotService.sendNoticeEmbed(embed);
+                discordBotService.sendNoticeEmbed(embed, mentionRoleIds);
             } catch (RuntimeException e) {
                 log.error("Failed to send notice embed to Discord after commit", e);
             }

@@ -12,6 +12,7 @@ import com.example.gifserverv2.domain.project.repository.ProjectRepository;
 import com.example.gifserverv2.domain.user.entity.AdminRole;
 import com.example.gifserverv2.domain.user.entity.UserEntity;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
+import com.example.gifserverv2.global.discord.DiscordMentionRoles;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
 import lombok.RequiredArgsConstructor;
 import net.dv8tion.jda.api.EmbedBuilder;
@@ -28,6 +29,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -47,6 +49,7 @@ public class NoticeService {
     private final ProjectRepository projectRepository;
     private final UserRepository userRepository;
     private final NoticeNotifier noticeNotifier;
+    private final DiscordMentionRoles discordMentionRoles;
 
     @Transactional
     public Long createNotice(AuthenticatedUser user, CreateNoticeRequest request) {
@@ -71,9 +74,10 @@ public class NoticeService {
 
         Notice saved = noticeRepository.save(notice);
 
-        noticeNotifier.sendDiscordAfterCommit(buildDiscordEmbed(saved, tagAllTeachers
+        List<String> taggedTeacherNames = tagAllTeachers
                 ? List.of()
-                : taggedTeachers.stream().map(UserEntity::getName).toList()));
+                : taggedTeachers.stream().map(UserEntity::getName).toList();
+        noticeNotifier.sendDiscordAfterCommit(buildDiscordEmbed(saved, taggedTeacherNames), resolveMentionRoleIds(saved));
         noticeNotifier.notifyTaggedTeachers(saved, taggedTeachers.stream().map(UserEntity::getId).toList(),
                 user.userId(), user.name());
 
@@ -189,6 +193,20 @@ public class NoticeService {
                 .map(id -> new GetNoticeTeacherResponse(id, teacherNameMap.get(id)))
                 .sorted(TEACHER_ORDER)
                 .toList();
+    }
+
+    private List<String> resolveMentionRoleIds(Notice notice) {
+        List<String> roleIds = new ArrayList<>();
+        notice.getTargetGrades().stream()
+                .distinct()
+                .sorted()
+                .map(discordMentionRoles::gradeRoleId)
+                .flatMap(Optional::stream)
+                .forEach(roleIds::add);
+        if (notice.isTaggedAllTeachers() || !notice.getTaggedTeacherIds().isEmpty()) {
+            discordMentionRoles.teacherRoleId().ifPresent(roleIds::add);
+        }
+        return roleIds;
     }
 
     private MessageEmbed buildDiscordEmbed(Notice notice, List<String> taggedTeacherNames) {
