@@ -18,6 +18,8 @@ public record ListNoticeResponse(
         List<String> targetTeamNames,
         @Schema(description = "태그된 선생님 (이름 가나다순). 태그가 없거나 사용자 행이 사라진 경우 그 항목은 빠지며, null이 아니라 빈 배열이다")
         List<GetNoticeTeacherResponse> taggedTeachers,
+        @Schema(description = "선생님 전체 태그 여부. true면 taggedTeachers는 빈 배열이며 '선생님 전체'로 표시한다", example = "false")
+        boolean taggedAllTeachers,
         @Schema(description = "작성 일시", example = "2026-11-09T10:00:00")
         LocalDateTime createdAt
 ) {
@@ -29,6 +31,7 @@ public record ListNoticeResponse(
                 notice.getTargetGrades(),
                 targetTeamNames,
                 taggedTeachers,
+                notice.isTaggedAllTeachers(),
                 notice.getCreatedAt()
         );
     }
