@@ -136,7 +136,7 @@ public class NoticeService {
     }
 
     private static boolean isTeacher(AuthenticatedUser viewer) {
-        return viewer != null && viewer.role() == Role.ADMIN;
+        return viewer != null && viewer.role() == Role.ADMIN && viewer.adminRole() != AdminRole.VOID;
     }
 
     private static boolean isEmpty(List<?> values) {
