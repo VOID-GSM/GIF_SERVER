@@ -1,0 +1,60 @@
+name: Spring Boot CD (dev)
+
+on:
+  push:
+    branches: ['develop']
+  workflow_dispatch:
+
+concurrency:
+  group: cd-dev
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: SSH 키 설정
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.DEV_SERVER_SSH_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -p 24174 ssh.gsmsv.site >> ~/.ssh/known_hosts 2>/dev/null || true
+
+      - name: 개발 서버 배포 (SSH)
+        run: |
+          ssh -p 24174 -i ~/.ssh/id_ed25519 ubuntu@ssh.gsmsv.site << 'EOF'
+          set -e
+          cd ~/GIF_SERVER
+          git fetch origin develop
+          git checkout develop
+          git reset --hard origin/develop
+          docker compose up -d --build
+          docker image prune -f
+          EOF
+
+      - name: GIF_SERVER DEV CD Discord Notification (success)
+        if: ${{ success() }}
+        continue-on-error: true
+        uses: sarisia/actions-status-discord@v1
+        with:
+          webhook: ${{ secrets.DISCORD_GIF_SERVER }}
+          ack_no_webhook: true
+          title: '✅ 개발 서버 배포 성공 ✅'
+          status: ${{ job.status }}
+          description: 'develop → 개발 서버 배포 성공'
+          color: 65280
+          username: 'GIF-SERVER-bot'
+
+      - name: GIF_SERVER DEV CD Discord Notification (failure)
+        if: ${{ failure() }}
+        continue-on-error: true
+        uses: sarisia/actions-status-discord@v1
+        with:
+          webhook: ${{ secrets.DISCORD_GIF_SERVER }}
+          ack_no_webhook: true
+          title: '❗️ 개발 서버 배포 실패 ❗️'
+          status: ${{ job.status }}
+          description: 'develop → 개발 서버 배포 실패'
+          color: 16711680
+          username: 'GIF-SERVER-bot'
