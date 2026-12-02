@@ -110,6 +110,7 @@ public class ClientFormService {
         List<Long> fieldIds = request.answers().stream()
                 .map(SubmitFormRequest.AnswerRequest::fieldId)
                 .toList();
+        validateRequiredFieldsIncluded(form, fieldIds);
         Map<Long, FormField> fieldsById = formFieldRepository.findAllById(fieldIds).stream()
                 .collect(Collectors.toMap(FormField::getId, f -> f));
         if (fieldsById.size() != new HashSet<>(fieldIds).size()) {
@@ -173,6 +174,7 @@ public class ClientFormService {
         for (UpdateSubmitAnswerRequest answer : request.answers()) {
             answerMap.put(answer.fieldId(), answer);
         }
+        validateRequiredFieldsIncluded(submit.getForm(), answerMap.keySet());
 
         List<FormFieldAnswer> existing = formFieldAnswerRepository.findAllByFormSubmitId(request.submitId());
         formFieldAnswerRepository.deleteAll(existing);
@@ -241,6 +243,20 @@ public class ClientFormService {
         String submittedByStudentNumber = user != null ? user.getStudentNumber() : null;
 
         return SubmitDetailFormResponse.from(submit, teamName, submittedByName, submittedByStudentNumber);
+    }
+
+    /**
+     * 요청에 아예 빠진 필수 항목을 막는다. 포함된 답의 내용은 validateAnswerNotEmpty 가 검사한다.
+     * FILE 은 제출 후 업로드 API 로 따로 올리므로 여기서 검사하지 않고, 제출 조회의 missingRequiredFieldIds 로 드러낸다.
+     */
+    private void validateRequiredFieldsIncluded(Form form, Collection<Long> answeredFieldIds) {
+        for (FormField field : form.getFields()) {
+            if (field.isRequired()
+                    && field.getType() != FormField.FieldType.FILE
+                    && !answeredFieldIds.contains(field.getId())) {
+                throw FormException.requiredAnswerMissing(field.getTitle());
+            }
+        }
     }
 
     private void validateAnswerNotEmpty(FormField field, String textAnswer, String filePath, List<?> dateAnswer) {
