@@ -170,7 +170,7 @@ class FormSubmitCompletenessTest {
     }
 
     @Test
-    void 나중에_필수가_된_항목은_빈_텍스트면_미완료이고_링크만_있는_FILE은_완료다() {
+    void 나중에_필수가_된_항목은_빈_텍스트나_filePath_없는_FILE이면_미완료다() {
         Form form = saveForm(optional("비고", FormField.FieldType.TEXT), optional("시연 영상", FormField.FieldType.FILE));
         Long note = fieldId(form, "비고");
         Long video = fieldId(form, "시연 영상");
@@ -183,7 +183,7 @@ class FormSubmitCompletenessTest {
             formFieldRepository.save(field);
         }
 
-        assertThat(clientFormService.getMySubmit(form.getId(), projectId).missingRequiredFieldIds()).containsExactly(note);
+        assertThat(clientFormService.getMySubmit(form.getId(), projectId).missingRequiredFieldIds()).containsExactly(note, video);
     }
 
     @Test
