@@ -128,7 +128,7 @@ public class FormController {
         return ResponseEntity.ok(adminFormService.getAllFormsForAdmin(numericGrade));
     }
 
-    @Operation(summary = "양식별 제출 목록 (선생님)", description = "해당 양식에 제출한 모든 팀의 답변을 반환한다.")
+    @Operation(summary = "양식별 제출 목록 (선생님)", description = "해당 양식에 제출한 모든 팀의 답변을 반환한다. 파일 업로드 실패 등으로 필수 항목이 비어 있으면 `complete`가 false이고 `missingRequiredFieldIds`에 그 항목 ID가 담긴다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
             @ApiResponse(responseCode = "403", description = "선생님이 아님"),
@@ -167,7 +167,7 @@ public class FormController {
 
     @Operation(summary = "양식 제출 (팀원)", description = """
             해당 프로젝트 팀원만 제출할 수 있고, 한 양식에 팀당 한 번만 제출할 수 있다(이후는 `PATCH /api/form/submit`로 수정).
-            필수 항목은 항목 유형에 맞는 답(TEXT: `textAnswer`, FILE: `filePath`, CALENDAR: `dateAnswer`)이 있어야 한다. 텍스트 답변은 최대 10000자.
+            필수 항목은 항목 유형에 맞는 답(TEXT: `textAnswer`, FILE: `filePath`, CALENDAR: `dateAnswer`)이 있어야 한다. 필수 TEXT·CALENDAR 항목을 `answers`에서 빼도 400이다. FILE 항목은 제출 후 업로드 API로 올릴 수 있어 빠져도 제출되며, 제출 내역의 `complete`·`missingRequiredFieldIds`로 확인한다. 텍스트 답변은 최대 10000자.
             마감 이후에도 제출할 수 있으며, 이 경우 `deadlineComplied`가 false가 된다. 응답 본문은 제출 ID(숫자)다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "제출 성공. 제출 ID 반환"),
@@ -184,7 +184,7 @@ public class FormController {
         return ResponseEntity.ok(clientFormService.submitForm(user.userId(), request));
     }
 
-    @Operation(summary = "우리 팀 제출 내역", description = "프로젝트의 해당 양식 제출 내역과 답변을 반환한다.")
+    @Operation(summary = "우리 팀 제출 내역", description = "프로젝트의 해당 양식 제출 내역과 답변을 반환한다. 필수 항목이 비어 있으면 `complete`가 false이고 `missingRequiredFieldIds`에 그 항목 ID가 담긴다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
             @ApiResponse(responseCode = "404", description = "제출 내역 없음")
@@ -202,7 +202,8 @@ public class FormController {
             같은 항목에 이미 파일이 있으면 기존 파일을 지우고 교체한다. 반환된 `filePath`를 이후 제출 수정 시 그대로 보내면 된다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "업로드 성공"),
-            @ApiResponse(responseCode = "400", description = "확장자 없음·허용되지 않은 형식, FILE 항목이 아님, 10MB 초과"),
+            @ApiResponse(responseCode = "400", description = "확장자 없음·허용되지 않은 형식, FILE 항목이 아님"),
+            @ApiResponse(responseCode = "413", description = "파일이 10MB 초과"),
             @ApiResponse(responseCode = "403", description = "해당 프로젝트 팀원이 아님"),
             @ApiResponse(responseCode = "404", description = "제출 내역 또는 항목을 찾을 수 없음")
     })
