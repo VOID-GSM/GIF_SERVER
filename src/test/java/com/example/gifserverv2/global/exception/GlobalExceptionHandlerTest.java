@@ -7,6 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.Map;
@@ -41,6 +42,15 @@ class GlobalExceptionHandlerTest {
                 new MethodArgumentTypeMismatchException("abc", int.class, "questionCount", null, null), request);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void 업로드_용량을_넘으면_413과_안내_문구로_응답한다() {
+        ResponseEntity<Map<String, Object>> response = handler.handleMaxUploadSize(
+                new MaxUploadSizeExceededException(10 * 1024 * 1024), request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.PAYLOAD_TOO_LARGE);
+        assertThat(response.getBody()).containsEntry("message", "파일은 10MB 이하만 업로드할 수 있습니다.");
     }
 
     @Test
