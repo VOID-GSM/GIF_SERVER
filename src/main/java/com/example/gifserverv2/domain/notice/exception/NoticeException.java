@@ -37,6 +37,10 @@ public class NoticeException extends ResponseStatusException {
         return new NoticeException(HttpStatus.BAD_REQUEST, "선생님 전체 태그와 개별 선생님 태그는 함께 지정할 수 없습니다.");
     }
 
+    public static NoticeException teacherOnlyWithStudentTarget() {
+        return new NoticeException(HttpStatus.BAD_REQUEST, "선생님 전용 공지에는 대상 학년·팀을 지정할 수 없습니다.");
+    }
+
     public static NoticeException taggedUserNotTeacher() {
         return new NoticeException(HttpStatus.BAD_REQUEST, "선생님만 태그할 수 있습니다.");
     }
