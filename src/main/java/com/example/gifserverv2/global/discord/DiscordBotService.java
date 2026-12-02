@@ -1,6 +1,7 @@
 package com.example.gifserverv2.global.discord;
 
 import lombok.extern.slf4j.Slf4j;
+import net.dv8tion.jda.api.EmbedBuilder;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.MessageEmbed;
@@ -24,6 +25,9 @@ public class DiscordBotService {
     @Value("${app.discord.notice-channel-id:}")
     private String noticeChannelIds;
 
+    @Value("${app.discord.title-prefix:}")
+    private String titlePrefix;
+
     public void sendNoticeEmbed(MessageEmbed embed, List<String> mentionRoleIds) {
         if (jda == null) {
             log.warn("디스코드 봇이 초기화되지 않아 메시지를 보내지 않습니다.");
@@ -38,6 +42,7 @@ public class DiscordBotService {
                 .map(String::trim)
                 .filter(id -> !id.isBlank())
                 .toList();
+        MessageEmbed titledEmbed = withTitlePrefix(embed);
 
         for (String channelId : channelIds) {
             try {
@@ -51,10 +56,10 @@ public class DiscordBotService {
                         .map(roleId -> "<@&" + roleId + ">")
                         .collect(Collectors.joining(" "));
                 if (mentions.isEmpty()) {
-                    channel.sendMessageEmbeds(embed).queue();
+                    channel.sendMessageEmbeds(titledEmbed).queue();
                 } else {
                     channel.sendMessage(mentions)
-                            .setEmbeds(embed)
+                            .setEmbeds(titledEmbed)
                             .setAllowedMentions(EnumSet.of(Message.MentionType.ROLE))
                             .queue();
                 }
@@ -62,5 +67,18 @@ public class DiscordBotService {
                 log.error("디스코드 메시지 전송 실패. channelId={}", channelId, e);
             }
         }
+    }
+
+    private MessageEmbed withTitlePrefix(MessageEmbed embed) {
+        if (titlePrefix == null || titlePrefix.isBlank() || embed.getTitle() == null) {
+            return embed;
+        }
+        String title = titlePrefix.trim() + " " + embed.getTitle();
+        if (title.length() > MessageEmbed.TITLE_MAX_LENGTH) {
+            title = title.substring(0, MessageEmbed.TITLE_MAX_LENGTH - 1) + "…";
+        }
+        return new EmbedBuilder(embed)
+                .setTitle(title, embed.getUrl())
+                .build();
     }
 }

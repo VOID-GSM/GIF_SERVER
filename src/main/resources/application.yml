@@ -66,6 +66,8 @@ app:
   discord:
     bot-token: ${DISCORD_BOT_TOKEN:}
     notice-channel-id: ${DISCORD_NOTICE_CHANNEL_ID:}
+    # 개발 서버는 [개발]로 두어 공지 임베드 제목 앞에 붙인다. 운영은 비워 둔다.
+    title-prefix: ${DISCORD_TITLE_PREFIX:}
     role:
       grade1: ${DISCORD_GRADE1_ROLE_ID:1079992043805360170}
       grade2: ${DISCORD_GRADE2_ROLE_ID:1334466986419163187}
