@@ -151,7 +151,7 @@ class NoticeTeacherTagTest {
                 new GetNoticeTeacherResponse(park.getId(), "박선생"));
 
         assertThat(detail(noticeId).taggedTeachers()).containsExactlyElementsOf(expected);
-        List<ListNoticeResponse> list = noticeService.getAllNotices();
+        List<ListNoticeResponse> list = noticeService.getAllNotices(auth(author));
         assertThat(list).hasSize(2);
         assertThat(list).filteredOn(n -> n.id().equals(noticeId)).singleElement()
                 .satisfies(n -> assertThat(n.taggedTeachers()).containsExactlyElementsOf(expected));
@@ -238,7 +238,7 @@ class NoticeTeacherTagTest {
 
         assertThat(detail(noticeId).taggedAllTeachers()).isTrue();
         assertThat(detail(noticeId).taggedTeachers()).isEmpty();
-        assertThat(noticeService.getAllNotices()).singleElement()
+        assertThat(noticeService.getAllNotices(auth(author))).singleElement()
                 .satisfies(n -> assertThat(n.taggedAllTeachers()).isTrue());
 
         ArgumentCaptor<MessageEmbed> captor = ArgumentCaptor.forClass(MessageEmbed.class);
@@ -274,7 +274,7 @@ class NoticeTeacherTagTest {
     @Test
     void 대상_학년과_태그된_선생님에_맞는_디스코드_역할을_멘션한다() {
         noticeService.createNotice(auth(author),
-                new CreateNoticeRequest("공지 제목", "공지 내용", List.of(2, 1, 3), null, List.of(park.getId()), null));
+                new CreateNoticeRequest("공지 제목", "공지 내용", List.of(2, 1, 3), null, List.of(park.getId()), null, null));
 
         verify(discordBotService).sendNoticeEmbed(any(),
                 eq(List.of("1079992043805360170", "1334466986419163187", "758630530261581834")));
@@ -313,11 +313,11 @@ class NoticeTeacherTagTest {
 
     private Long create(List<Long> taggedTeacherIds, Boolean tagAllTeachers) {
         return noticeService.createNotice(auth(author),
-                new CreateNoticeRequest("공지 제목", "공지 내용", null, null, taggedTeacherIds, tagAllTeachers));
+                new CreateNoticeRequest("공지 제목", "공지 내용", null, null, taggedTeacherIds, tagAllTeachers, null));
     }
 
     private DetailNoticeResponse detail(Long noticeId) {
-        return noticeService.getNotice(noticeId);
+        return noticeService.getNotice(noticeId, auth(author));
     }
 
     private UserEntity saveTeacher(String id, String name, AdminRole adminRole) {
