@@ -59,7 +59,6 @@ public class Notice {
     @Builder.Default
     private boolean taggedAllTeachers = false;
 
-    // 선생님(ADMIN)에게만 보이는 공지. 학생 목록에서 빠지고 상세는 404 다
     @Column(nullable = false, columnDefinition = "boolean default false")
     @Builder.Default
     private boolean teacherOnly = false;
