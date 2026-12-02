@@ -29,5 +29,8 @@ public record CreateNoticeRequest(
         List<@NotNull(message = "태그할 선생님 ID에 빈 값이 있습니다.") Long> taggedTeacherIds,
 
         @Schema(description = "선생님 전체 태그 (선택). true면 본인·VOID 운영 계정을 뺀 선생님 전원에게 알림을 보낸다. taggedTeacherIds와 함께 지정하면 400", example = "false")
-        Boolean tagAllTeachers
+        Boolean tagAllTeachers,
+
+        @Schema(description = "선생님 전용 공지 (선택). true면 학생에게 보이지 않고 디스코드로 보내지 않는다. targetGrades·targetProjectIds와 함께 지정하면 400", example = "false")
+        Boolean teacherOnly
 ) {}

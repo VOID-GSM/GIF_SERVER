@@ -59,6 +59,10 @@ public class Notice {
     @Builder.Default
     private boolean taggedAllTeachers = false;
 
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    @Builder.Default
+    private boolean teacherOnly = false;
+
     @PrePersist
     public void prePersist() {
         this.createdAt = LocalDateTime.now();

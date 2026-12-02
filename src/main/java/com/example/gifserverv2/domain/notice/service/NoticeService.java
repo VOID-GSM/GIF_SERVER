@@ -10,6 +10,7 @@ import com.example.gifserverv2.domain.notice.repository.NoticeRepository;
 import com.example.gifserverv2.domain.project.entity.Project;
 import com.example.gifserverv2.domain.project.repository.ProjectRepository;
 import com.example.gifserverv2.domain.user.entity.AdminRole;
+import com.example.gifserverv2.domain.user.entity.Role;
 import com.example.gifserverv2.domain.user.entity.UserEntity;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
 import com.example.gifserverv2.global.discord.DiscordMentionRoles;
@@ -58,6 +59,10 @@ public class NoticeService {
         if (tagAllTeachers && !taggedTeacherIds.isEmpty()) {
             throw NoticeException.conflictingTeacherTags();
         }
+        boolean teacherOnly = Boolean.TRUE.equals(request.teacherOnly());
+        if (teacherOnly && (!isEmpty(request.targetGrades()) || !isEmpty(request.targetProjectIds()))) {
+            throw NoticeException.teacherOnlyWithStudentTarget();
+        }
         List<UserEntity> taggedTeachers = tagAllTeachers
                 ? findTaggableTeachers(user.userId())
                 : loadTaggedTeachers(user.userId(), taggedTeacherIds);
@@ -70,6 +75,7 @@ public class NoticeService {
                 .targetProjectIds(request.targetProjectIds() != null ? request.targetProjectIds() : new ArrayList<>())
                 .taggedTeacherIds(new LinkedHashSet<>(taggedTeacherIds))
                 .taggedAllTeachers(tagAllTeachers)
+                .teacherOnly(teacherOnly)
                 .build();
 
         Notice saved = noticeRepository.save(notice);
@@ -77,7 +83,10 @@ public class NoticeService {
         List<String> taggedTeacherNames = tagAllTeachers
                 ? List.of()
                 : taggedTeachers.stream().map(UserEntity::getName).toList();
-        noticeNotifier.sendDiscordAfterCommit(buildDiscordEmbed(saved, taggedTeacherNames), resolveMentionRoleIds(saved));
+        // 공지 채널에는 학생도 있어 선생님 전용 공지는 보내지 않는다
+        if (!teacherOnly) {
+            noticeNotifier.sendDiscordAfterCommit(buildDiscordEmbed(saved, taggedTeacherNames), resolveMentionRoleIds(saved));
+        }
         noticeNotifier.notifyTaggedTeachers(saved, taggedTeachers.stream().map(UserEntity::getId).toList(),
                 user.userId(), user.name());
 
@@ -85,8 +94,10 @@ public class NoticeService {
     }
 
     @Transactional(readOnly = true)
-    public List<ListNoticeResponse> getAllNotices() {
-        List<Notice> notices = noticeRepository.findAllByOrderByCreatedAtDesc();
+    public List<ListNoticeResponse> getAllNotices(AuthenticatedUser viewer) {
+        List<Notice> notices = isTeacher(viewer)
+                ? noticeRepository.findAllByOrderByCreatedAtDesc()
+                : noticeRepository.findAllByTeacherOnlyFalseOrderByCreatedAtDesc();
         Map<Long, String> teamNameMap = getTeamNameMap(notices);
         Map<Long, String> teacherNameMap = getTeacherNameMap(notices);
 
@@ -97,8 +108,10 @@ public class NoticeService {
     }
 
     @Transactional(readOnly = true)
-    public DetailNoticeResponse getNotice(Long noticeId) {
+    public DetailNoticeResponse getNotice(Long noticeId, AuthenticatedUser viewer) {
+        // 학생에게는 선생님 전용 공지가 있다는 사실도 알리지 않도록 없는 공지와 같게 응답한다
         Notice notice = noticeRepository.findById(noticeId)
+                .filter(n -> !n.isTeacherOnly() || isTeacher(viewer))
                 .orElseThrow(NoticeException::notFound);
 
         Map<Long, String> teamNameMap = getTeamNameMap(List.of(notice));
@@ -120,6 +133,14 @@ public class NoticeService {
         Notice notice = noticeRepository.findById(noticeId)
                 .orElseThrow(NoticeException::notFound);
         noticeRepository.delete(notice);
+    }
+
+    private static boolean isTeacher(AuthenticatedUser viewer) {
+        return viewer != null && viewer.role() == Role.ADMIN;
+    }
+
+    private static boolean isEmpty(List<?> values) {
+        return values == null || values.isEmpty();
     }
 
     private List<UserEntity> findTaggableTeachers(Long requesterId) {
