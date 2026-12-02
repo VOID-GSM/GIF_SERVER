@@ -125,8 +125,7 @@ public record SubmitDetailFormResponse(
     private static boolean hasAnswer(FormFieldAnswer answer) {
         return switch (answer.getFormField().getType()) {
             case TEXT -> isNotBlank(answer.getTextAnswer());
-            // 외부 링크로 낸 FILE 항목은 textAnswer 에도 링크가 들어 있다
-            case FILE -> isNotBlank(answer.getFilePath()) || isNotBlank(answer.getTextAnswer());
+            case FILE -> isNotBlank(answer.getFilePath());
             case CALENDAR -> !answer.getCalendarEvents().isEmpty();
         };
     }
