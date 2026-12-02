@@ -95,16 +95,14 @@ class NoticeTeacherOnlyTest {
     }
 
     @Test
-    void VOID_운영_계정에게는_선생님_전용_공지가_보이지_않는다() {
+    void VOID_운영_계정도_선생님_전용_공지를_볼_수_있다() {
         UserEntity operator = saveTeacher("void", "운영팀", AdminRole.VOID);
         Long publicId = create(null, null, null, null);
         Long teacherOnlyId = create(null, null, null, true);
 
         assertThat(noticeService.getAllNotices(auth(operator))).extracting(ListNoticeResponse::id)
-                .containsExactly(publicId);
-        assertThatThrownBy(() -> noticeService.getNotice(teacherOnlyId, auth(operator)))
-                .isInstanceOf(ResponseStatusException.class)
-                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+                .containsExactlyInAnyOrder(publicId, teacherOnlyId);
+        assertThat(noticeService.getNotice(teacherOnlyId, auth(operator)).teacherOnly()).isTrue();
     }
 
     @Test
