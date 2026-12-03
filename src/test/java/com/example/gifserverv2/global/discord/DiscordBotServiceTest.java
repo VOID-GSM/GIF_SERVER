@@ -1,8 +1,9 @@
 package com.example.gifserverv2.global.discord;
 
-import net.dv8tion.jda.api.EmbedBuilder;
 import net.dv8tion.jda.api.JDA;
-import net.dv8tion.jda.api.entities.MessageEmbed;
+import net.dv8tion.jda.api.entities.Guild;
+import net.dv8tion.jda.api.entities.Message;
+import net.dv8tion.jda.api.entities.Role;
 import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
 import net.dv8tion.jda.api.requests.restaction.MessageCreateAction;
 import org.junit.jupiter.api.BeforeEach;
@@ -10,25 +11,35 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.util.EnumSet;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class DiscordBotServiceTest {
 
+    private static final String GSM_ROLE = "111";
+    private static final String VOID_ROLE = "222";
+
     private DiscordBotService discordBotService;
+    private MessageCreateAction action;
     private TextChannel channel;
 
     @BeforeEach
     void setUp() {
         JDA jda = mock(JDA.class);
+        Guild guild = mock(Guild.class);
         channel = mock(TextChannel.class);
+        action = mock(MessageCreateAction.class, RETURNS_SELF);
         when(jda.getTextChannelById("1")).thenReturn(channel);
-        when(channel.sendMessageEmbeds(any(MessageEmbed.class))).thenReturn(mock(MessageCreateAction.class));
+        when(channel.getGuild()).thenReturn(guild);
+        when(guild.getRoleById(GSM_ROLE)).thenReturn(mock(Role.class));
+        when(channel.sendMessage(anyString())).thenReturn(action);
 
         discordBotService = new DiscordBotService();
         ReflectionTestUtils.setField(discordBotService, "jda", jda);
@@ -36,43 +47,50 @@ class DiscordBotServiceTest {
     }
 
     @Test
-    void 제목_접두어가_있으면_임베드_제목_앞에_붙인다() {
-        ReflectionTestUtils.setField(discordBotService, "titlePrefix", "[개발]");
+    void 멘션_제목_본문_순서의_일반_메시지로_보낸다() {
+        discordBotService.sendNotice("중간 발표 안내", "오후 2시에 진행합니다.", List.of(GSM_ROLE));
 
-        discordBotService.sendNoticeEmbed(embed("📢 공지"), List.of());
-
-        assertThat(sentEmbed().getTitle()).isEqualTo("[개발] 📢 공지");
-        assertThat(sentEmbed().getDescription()).isEqualTo("내용");
+        assertThat(sentMessage()).isEqualTo("<@&111>\n# 중간 발표 안내\n오후 2시에 진행합니다.");
     }
 
     @Test
-    void 제목_접두어가_비어_있으면_제목을_그대로_보낸다() {
-        ReflectionTestUtils.setField(discordBotService, "titlePrefix", "");
+    void 채널이_있는_서버의_역할만_멘션을_허용한다() {
+        discordBotService.sendNotice("제목", "내용", List.of(GSM_ROLE, VOID_ROLE));
 
-        discordBotService.sendNoticeEmbed(embed("📢 공지"), List.of());
-
-        assertThat(sentEmbed().getTitle()).isEqualTo("📢 공지");
+        assertThat(sentMessage()).startsWith("<@&111>\n#");
+        verify(action).setAllowedMentions(EnumSet.noneOf(Message.MentionType.class));
+        verify(action).mentionRoles(List.of(GSM_ROLE));
     }
 
     @Test
-    void 접두어를_붙여_제목_길이_제한을_넘으면_자른다() {
+    void 멘션할_역할이_없으면_제목부터_보낸다() {
+        discordBotService.sendNotice("제목", "내용", List.of(VOID_ROLE));
+
+        assertThat(sentMessage()).isEqualTo("# 제목\n내용");
+    }
+
+    @Test
+    void 제목_접두어가_있으면_제목_앞에_붙인다() {
         ReflectionTestUtils.setField(discordBotService, "titlePrefix", "[개발]");
 
-        discordBotService.sendNoticeEmbed(embed("가".repeat(MessageEmbed.TITLE_MAX_LENGTH)), List.of());
+        discordBotService.sendNotice("제목", "내용", List.of());
 
-        assertThat(sentEmbed().getTitle())
-                .hasSize(MessageEmbed.TITLE_MAX_LENGTH)
-                .startsWith("[개발] ")
+        assertThat(sentMessage()).isEqualTo("# [개발] 제목\n내용");
+    }
+
+    @Test
+    void 메시지_길이_제한을_넘으면_자른다() {
+        discordBotService.sendNotice("제목", "가".repeat(Message.MAX_CONTENT_LENGTH), List.of(GSM_ROLE));
+
+        assertThat(sentMessage())
+                .hasSize(Message.MAX_CONTENT_LENGTH)
+                .startsWith("<@&111>\n# 제목\n")
                 .endsWith("…");
     }
 
-    private MessageEmbed embed(String title) {
-        return new EmbedBuilder().setTitle(title).setDescription("내용").build();
-    }
-
-    private MessageEmbed sentEmbed() {
-        ArgumentCaptor<MessageEmbed> captor = ArgumentCaptor.forClass(MessageEmbed.class);
-        verify(channel).sendMessageEmbeds(captor.capture());
+    private String sentMessage() {
+        ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
+        verify(channel).sendMessage(captor.capture());
         return captor.getValue();
     }
 }
