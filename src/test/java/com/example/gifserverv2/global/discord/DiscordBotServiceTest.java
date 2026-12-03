@@ -48,14 +48,14 @@ class DiscordBotServiceTest {
 
     @Test
     void 멘션_제목_본문_순서의_일반_메시지로_보낸다() {
-        discordBotService.sendNotice("중간 발표 안내", "오후 2시에 진행합니다.", List.of(GSM_ROLE));
+        discordBotService.sendNotice("중간 발표 안내", "오후 2시에 진행합니다.", null, List.of(GSM_ROLE));
 
         assertThat(sentMessage()).isEqualTo("<@&111>\n# 중간 발표 안내\n오후 2시에 진행합니다.");
     }
 
     @Test
     void 채널이_있는_서버의_역할만_멘션을_허용한다() {
-        discordBotService.sendNotice("제목", "내용", List.of(GSM_ROLE, VOID_ROLE));
+        discordBotService.sendNotice("제목", "내용", null, List.of(GSM_ROLE, VOID_ROLE));
 
         assertThat(sentMessage()).startsWith("<@&111>\n#");
         verify(action).setAllowedMentions(EnumSet.noneOf(Message.MentionType.class));
@@ -64,7 +64,7 @@ class DiscordBotServiceTest {
 
     @Test
     void 멘션할_역할이_없으면_제목부터_보낸다() {
-        discordBotService.sendNotice("제목", "내용", List.of(VOID_ROLE));
+        discordBotService.sendNotice("제목", "내용", null, List.of(VOID_ROLE));
 
         assertThat(sentMessage()).isEqualTo("# 제목\n내용");
     }
@@ -73,14 +73,14 @@ class DiscordBotServiceTest {
     void 제목_접두어가_있으면_제목_앞에_붙인다() {
         ReflectionTestUtils.setField(discordBotService, "titlePrefix", "[개발]");
 
-        discordBotService.sendNotice("제목", "내용", List.of());
+        discordBotService.sendNotice("제목", "내용", null, List.of());
 
         assertThat(sentMessage()).isEqualTo("# [개발] 제목\n내용");
     }
 
     @Test
     void 메시지_길이_제한을_넘으면_자른다() {
-        discordBotService.sendNotice("제목", "가".repeat(Message.MAX_CONTENT_LENGTH), List.of(GSM_ROLE));
+        discordBotService.sendNotice("제목", "가".repeat(Message.MAX_CONTENT_LENGTH), null, List.of(GSM_ROLE));
 
         assertThat(sentMessage())
                 .hasSize(Message.MAX_CONTENT_LENGTH)
@@ -93,11 +93,30 @@ class DiscordBotServiceTest {
         String prefix = "# 제목\n";
         String content = "가".repeat(Message.MAX_CONTENT_LENGTH - 2 - prefix.length()) + "😀" + "가".repeat(10);
 
-        discordBotService.sendNotice("제목", content, List.of());
+        discordBotService.sendNotice("제목", content, null, List.of());
 
         String sent = sentMessage();
         assertThat(sent).hasSize(Message.MAX_CONTENT_LENGTH - 1).endsWith("가…");
         assertThat(Character.isHighSurrogate(sent.charAt(sent.length() - 2))).isFalse();
+    }
+
+    @Test
+    void 링크가_있으면_본문_아래에_바로가기를_붙인다() {
+        discordBotService.sendNotice("제목", "내용", "https://gif.io.kr/notice/1", List.of());
+
+        assertThat(sentMessage()).isEqualTo("# 제목\n내용\n\n[공지 보러 가기](<https://gif.io.kr/notice/1>)");
+    }
+
+    @Test
+    void 메시지_길이_제한을_넘어도_링크는_남기고_본문을_자른다() {
+        String link = "\n\n[공지 보러 가기](<https://gif.io.kr/notice/1>)";
+
+        discordBotService.sendNotice("제목", "가".repeat(Message.MAX_CONTENT_LENGTH), "https://gif.io.kr/notice/1", List.of());
+
+        assertThat(sentMessage())
+                .hasSize(Message.MAX_CONTENT_LENGTH)
+                .startsWith("# 제목\n")
+                .endsWith("…" + link);
     }
 
     private String sentMessage() {
