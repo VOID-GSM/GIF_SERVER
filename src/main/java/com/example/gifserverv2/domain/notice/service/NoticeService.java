@@ -208,12 +208,16 @@ public class NoticeService {
     }
 
     private List<String> resolveMentionRoleIds(Notice notice) {
-        List<Integer> grades = notice.getTargetGrades().isEmpty()
-                ? ALL_STUDENT_GRADES
-                : notice.getTargetGrades().stream().distinct().sorted().toList();
+        boolean tagsTeachers = notice.isTaggedAllTeachers() || !notice.getTaggedTeacherIds().isEmpty();
+        List<Integer> grades;
+        if (!notice.getTargetGrades().isEmpty()) {
+            grades = notice.getTargetGrades().stream().distinct().sorted().toList();
+        } else {
+            grades = tagsTeachers ? List.of() : ALL_STUDENT_GRADES;
+        }
         List<String> roleIds = new ArrayList<>();
         grades.forEach(grade -> roleIds.addAll(discordMentionRoles.gradeRoleIds(grade)));
-        if (notice.isTaggedAllTeachers() || !notice.getTaggedTeacherIds().isEmpty()) {
+        if (tagsTeachers) {
             roleIds.addAll(discordMentionRoles.teacherRoleIds());
         }
         return roleIds;
