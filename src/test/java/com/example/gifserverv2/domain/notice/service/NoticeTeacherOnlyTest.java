@@ -116,7 +116,7 @@ class NoticeTeacherOnlyTest {
     void 선생님_전용_공지는_디스코드로_보내지_않고_태그한_선생님에게는_알린다() {
         Long noticeId = create(null, null, List.of(park.getId()), true);
 
-        verify(discordBotService, never()).sendNotice(any(), any(), any());
+        verify(discordBotService, never()).sendNotice(any(), any(), any(), any());
         verify(pushSenderService).sendBulkNotificationsAsync(eq(List.of(park.getId())), any(), any(),
                 eq("/notice/" + noticeId), any());
     }
@@ -148,7 +148,7 @@ class NoticeTeacherOnlyTest {
                 });
         assertThat(noticeRepository.findAll()).isEmpty();
         verifyNoInteractions(pushSenderService);
-        verify(discordBotService, never()).sendNotice(any(), any(), any());
+        verify(discordBotService, never()).sendNotice(any(), any(), any(), any());
     }
 
     private Long create(List<Integer> grades, List<Long> projectIds, List<Long> taggedTeacherIds, Boolean teacherOnly) {

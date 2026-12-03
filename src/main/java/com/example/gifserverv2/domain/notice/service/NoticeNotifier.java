@@ -6,6 +6,7 @@ import com.example.gifserverv2.domain.push.event.PushAfterCommitEvent;
 import com.example.gifserverv2.global.discord.DiscordBotService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -24,6 +25,9 @@ class NoticeNotifier {
     private final ApplicationEventPublisher eventPublisher;
     private final DiscordBotService discordBotService;
 
+    @Value("${app.client-base-url:}")
+    private String clientBaseUrl;
+
     void notifyTaggedTeachers(Notice notice, List<Long> teacherIds, Long authorId, String authorName) {
         List<Long> userIds = teacherIds.stream()
                 .filter(id -> !Objects.equals(id, authorId))
@@ -41,13 +45,19 @@ class NoticeNotifier {
     void sendDiscordAfterCommit(Notice notice, List<String> mentionRoleIds) {
         String title = notice.getTitle();
         String content = notice.getContent();
+        String linkUrl = noticeUrl(notice.getId());
         afterCommit(() -> {
             try {
-                discordBotService.sendNotice(title, content, mentionRoleIds);
+                discordBotService.sendNotice(title, content, linkUrl, mentionRoleIds);
             } catch (RuntimeException e) {
                 log.error("Failed to send notice to Discord after commit", e);
             }
         });
+    }
+
+    private String noticeUrl(Long noticeId) {
+        if (clientBaseUrl == null || clientBaseUrl.isBlank()) return null;
+        return clientBaseUrl.trim().replaceAll("/+$", "") + "/notice/" + noticeId;
     }
 
     private static void afterCommit(Runnable action) {
