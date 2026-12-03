@@ -88,6 +88,18 @@ class DiscordBotServiceTest {
                 .endsWith("…");
     }
 
+    @Test
+    void 자르는_위치가_이모지_가운데면_이모지_앞에서_자른다() {
+        String prefix = "# 제목\n";
+        String content = "가".repeat(Message.MAX_CONTENT_LENGTH - 2 - prefix.length()) + "😀" + "가".repeat(10);
+
+        discordBotService.sendNotice("제목", content, List.of());
+
+        String sent = sentMessage();
+        assertThat(sent).hasSize(Message.MAX_CONTENT_LENGTH - 1).endsWith("가…");
+        assertThat(Character.isHighSurrogate(sent.charAt(sent.length() - 2))).isFalse();
+    }
+
     private String sentMessage() {
         ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
         verify(channel).sendMessage(captor.capture());

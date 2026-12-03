@@ -78,6 +78,10 @@ public class DiscordBotService {
         if (message.length() <= Message.MAX_CONTENT_LENGTH) {
             return message.toString();
         }
-        return message.substring(0, Message.MAX_CONTENT_LENGTH - 1) + "…";
+        int end = Message.MAX_CONTENT_LENGTH - 1;
+        if (Character.isHighSurrogate(message.charAt(end - 1))) {
+            end--;
+        }
+        return message.substring(0, end) + "…";
     }
 }
