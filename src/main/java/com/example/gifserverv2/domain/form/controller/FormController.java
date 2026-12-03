@@ -24,7 +24,7 @@ import java.util.List;
 
 @Tag(name = "양식·제출", description = """
         선생님이 제출 양식(항목: TEXT / FILE / CALENDAR)을 만들어 공지하면, 학생 팀이 양식마다 한 번 제출하고 이후 수정한다.
-        `/admin` 경로 및 양식 생성·수정·공지·삭제는 선생님만, 제출 관련 API는 해당 프로젝트 팀원만 호출할 수 있다.
+        `/admin` 경로 및 양식 생성·수정·공지·삭제는 선생님만, 제출·수정·파일 업로드는 해당 프로젝트 팀원만, `projectId`를 받는 조회는 그 팀 팀원이나 선생님만 호출할 수 있다.
         마감 준수 여부(`deadlineComplied`)는 제출 시각이 마감 이전인지로 계산되며, 선생님이 직접 덮어쓸 수 있다.""")
 @RestController
 @RequestMapping("/api/form")
@@ -140,29 +140,33 @@ public class FormController {
         return ResponseEntity.ok(adminFormService.getSubmitListByForm(formId));
     }
 
-    @Operation(summary = "공지된 양식 목록", description = "공지된 양식을 마감일 오름차순으로 반환한다. `projectId`를 주면 그 팀의 제출 여부(`submitted`)와 마감 준수 여부가 채워진다.")
+    @Operation(summary = "공지된 양식 목록", description = "공지된 양식을 마감일 오름차순으로 반환한다. `projectId`를 주면 그 팀의 제출 여부(`submitted`)와 마감 준수 여부가 채워진다. `projectId`는 그 팀 팀원이나 선생님만 줄 수 있다.")
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "조회 성공")
+            @ApiResponse(responseCode = "200", description = "조회 성공"),
+            @ApiResponse(responseCode = "403", description = "학생이 다른 팀의 `projectId`로 조회")
     })
     @GetMapping
     public ResponseEntity<List<ListFormResponse>> getAnnouncedForms(
+            @AuthenticationPrincipal AuthenticatedUser user,
             @Parameter(description = "제출 여부를 확인할 프로젝트 ID (선택)", example = "1") @RequestParam(required = false) Long projectId
     ) {
-        return ResponseEntity.ok(clientFormService.getAnnouncedForms(projectId));
+        return ResponseEntity.ok(clientFormService.getAnnouncedForms(user, projectId));
     }
 
-    @Operation(summary = "양식 상세", description = "공지된 양식만 조회할 수 있다(초안은 `/admin/draft/{formId}`). `projectId`를 주면 그 팀의 마감 준수 여부가 채워진다.")
+    @Operation(summary = "양식 상세", description = "공지된 양식만 조회할 수 있다(초안은 `/admin/draft/{formId}`). `projectId`를 주면 그 팀의 마감 준수 여부가 채워진다. `projectId`는 그 팀 팀원이나 선생님만 줄 수 있다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
             @ApiResponse(responseCode = "400", description = "공지되지 않은 양식"),
+            @ApiResponse(responseCode = "403", description = "학생이 다른 팀의 `projectId`로 조회"),
             @ApiResponse(responseCode = "404", description = "존재하지 않는 양식")
     })
     @GetMapping("/{formId}")
     public ResponseEntity<DetailFormResponse> getForm(
+            @AuthenticationPrincipal AuthenticatedUser user,
             @Parameter(description = "양식 ID", example = "3") @PathVariable Long formId,
             @Parameter(description = "마감 준수 여부를 확인할 프로젝트 ID (선택)", example = "1") @RequestParam(required = false) Long projectId
     ) {
-        return ResponseEntity.ok(clientFormService.getForm(formId, projectId));
+        return ResponseEntity.ok(clientFormService.getForm(user, formId, projectId));
     }
 
     @Operation(summary = "양식 제출 (팀원)", description = """
@@ -184,17 +188,19 @@ public class FormController {
         return ResponseEntity.ok(clientFormService.submitForm(user.userId(), request));
     }
 
-    @Operation(summary = "우리 팀 제출 내역", description = "프로젝트의 해당 양식 제출 내역과 답변을 반환한다. 필수 항목이 비어 있으면 `complete`가 false이고 `missingRequiredFieldIds`에 그 항목 ID가 담긴다.")
+    @Operation(summary = "우리 팀 제출 내역", description = "프로젝트의 해당 양식 제출 내역과 답변을 반환한다. 필수 항목이 비어 있으면 `complete`가 false이고 `missingRequiredFieldIds`에 그 항목 ID가 담긴다. 그 팀 팀원이나 선생님만 조회할 수 있고, 팀 소속을 제출 여부보다 먼저 확인한다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
+            @ApiResponse(responseCode = "403", description = "해당 프로젝트 팀원이 아님"),
             @ApiResponse(responseCode = "404", description = "제출 내역 없음")
     })
     @GetMapping("/my-submit")
     public ResponseEntity<SubmitDetailFormResponse> getMySubmit(
+            @AuthenticationPrincipal AuthenticatedUser user,
             @Parameter(description = "양식 ID", example = "3") @RequestParam Long formId,
             @Parameter(description = "프로젝트 ID", example = "1") @RequestParam Long projectId
     ) {
-        return ResponseEntity.ok(clientFormService.getMySubmit(formId, projectId));
+        return ResponseEntity.ok(clientFormService.getMySubmit(user, formId, projectId));
     }
 
     @Operation(summary = "제출 파일 업로드 (팀원)", description = """

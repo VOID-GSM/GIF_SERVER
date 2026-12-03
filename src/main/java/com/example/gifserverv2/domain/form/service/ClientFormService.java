@@ -22,8 +22,10 @@ import com.example.gifserverv2.domain.project.repository.ProjectMemberRepository
 import com.example.gifserverv2.domain.project.repository.ProjectRepository;
 import com.example.gifserverv2.domain.push.entity.PushMessageTemplate;
 import com.example.gifserverv2.domain.push.service.PushSenderService;
+import com.example.gifserverv2.domain.user.entity.Role;
 import com.example.gifserverv2.domain.user.entity.UserEntity;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
+import com.example.gifserverv2.global.security.AuthenticatedUser;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -47,7 +49,11 @@ public class ClientFormService {
     private final UserRepository userRepository;
     private final PushSenderService pushSenderService;
 
-    public List<ListFormResponse> getAnnouncedForms(Long projectId) {
+    public List<ListFormResponse> getAnnouncedForms(AuthenticatedUser viewer, Long projectId) {
+        if (projectId != null) {
+            validateCanViewProject(viewer, projectId);
+        }
+
         List<Form> forms = formRepository.findAllByAnnouncedTrueOrderByDeadlineAsc();
 
         if (projectId == null) {
@@ -71,7 +77,11 @@ public class ClientFormService {
                 .toList();
     }
 
-    public DetailFormResponse getForm(Long formId, Long projectId) {
+    public DetailFormResponse getForm(AuthenticatedUser viewer, Long formId, Long projectId) {
+        if (projectId != null) {
+            validateCanViewProject(viewer, projectId);
+        }
+
         Form form = queryFormService.getFormOrThrow(formId);
         if (!form.isAnnounced()) throw FormException.notAnnounced();
 
@@ -229,7 +239,9 @@ public class ClientFormService {
         submit.clearAiSummary();
     }
 
-    public SubmitDetailFormResponse getMySubmit(Long formId, Long projectId) {
+    public SubmitDetailFormResponse getMySubmit(AuthenticatedUser viewer, Long formId, Long projectId) {
+        validateCanViewProject(viewer, projectId);
+
         FormSubmit submit = formSubmitRepository
                 .findByFormIdAndProjectIdWithAnswersAndFields(formId, projectId)
                 .orElseThrow(FormException::notSubmitted);
@@ -243,6 +255,16 @@ public class ClientFormService {
         String submittedByStudentNumber = user != null ? user.getStudentNumber() : null;
 
         return SubmitDetailFormResponse.from(submit, teamName, submittedByName, submittedByStudentNumber);
+    }
+
+    // 선생님은 모든 팀의 제출 현황을 본다(관리자 화면이 GET /api/form?projectId= 로 조회).
+    private void validateCanViewProject(AuthenticatedUser viewer, Long projectId) {
+        if (viewer.role() == Role.ADMIN) {
+            return;
+        }
+        if (!projectMemberRepository.existsByProjectIdAndUserId(projectId, viewer.userId())) {
+            throw ProjectException.notMember();
+        }
     }
 
     /**
