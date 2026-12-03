@@ -261,7 +261,21 @@ class NoticeTeacherTagTest {
     }
 
     @Test
-    void 대상_학년이_없으면_1_2학년_역할을_멘션한다() {
+    void 대상_학년_없이_선생님_전체만_태그하면_선생님_역할만_멘션한다() {
+        create(null, true);
+
+        verify(discordBotService).sendNotice(any(), any(), eq(List.of("758630530261581834")));
+    }
+
+    @Test
+    void 대상_학년_없이_선생님을_개별_태그하면_선생님_역할만_멘션한다() {
+        create(List.of(park.getId()));
+
+        verify(discordBotService).sendNotice(any(), any(), eq(List.of("758630530261581834")));
+    }
+
+    @Test
+    void 대상_학년과_태그가_없으면_1_2학년_역할을_멘션한다() {
         create(null);
 
         verify(discordBotService).sendNotice(any(), any(),
