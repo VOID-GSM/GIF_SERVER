@@ -202,7 +202,7 @@ public class FormController {
             같은 항목에 이미 파일이 있으면 기존 파일을 지우고 교체한다. 반환된 `filePath`를 이후 제출 수정 시 그대로 보내면 된다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "업로드 성공"),
-            @ApiResponse(responseCode = "400", description = "확장자 없음·허용되지 않은 형식, FILE 항목이 아님"),
+            @ApiResponse(responseCode = "400", description = "확장자 없음·허용되지 않은 형식, FILE 항목이 아님, 제출한 양식의 항목이 아님"),
             @ApiResponse(responseCode = "413", description = "파일이 10MB 초과"),
             @ApiResponse(responseCode = "403", description = "해당 프로젝트 팀원이 아님"),
             @ApiResponse(responseCode = "404", description = "제출 내역 또는 항목을 찾을 수 없음")
