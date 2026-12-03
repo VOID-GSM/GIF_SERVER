@@ -6,7 +6,6 @@ import com.example.gifserverv2.domain.push.event.PushAfterCommitEvent;
 import com.example.gifserverv2.global.discord.DiscordBotService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import net.dv8tion.jda.api.entities.MessageEmbed;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -39,12 +38,14 @@ class NoticeNotifier {
     }
 
     // afterCommit 콜백의 예외는 이미 커밋된 요청을 500으로 만들므로 여기서 삼킨다.
-    void sendDiscordAfterCommit(MessageEmbed embed, List<String> mentionRoleIds) {
+    void sendDiscordAfterCommit(Notice notice, List<String> mentionRoleIds) {
+        String title = notice.getTitle();
+        String content = notice.getContent();
         afterCommit(() -> {
             try {
-                discordBotService.sendNoticeEmbed(embed, mentionRoleIds);
+                discordBotService.sendNotice(title, content, mentionRoleIds);
             } catch (RuntimeException e) {
-                log.error("Failed to send notice embed to Discord after commit", e);
+                log.error("Failed to send notice to Discord after commit", e);
             }
         });
     }
