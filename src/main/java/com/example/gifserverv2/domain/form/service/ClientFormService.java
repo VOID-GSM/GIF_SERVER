@@ -197,7 +197,7 @@ public class ClientFormService {
         List<FormFieldAnswer> newAnswers = new ArrayList<>();
         for (FormField field : fields) {
             if (!field.getForm().getId().equals(submit.getForm().getId())) {
-                throw new FormException(HttpStatus.BAD_REQUEST, "해당 양식에 존재하지 않는 항목입니다.");
+                throw FormException.fieldNotInForm();
             }
 
             UpdateSubmitAnswerRequest answerReq = answerMap.get(field.getId());
