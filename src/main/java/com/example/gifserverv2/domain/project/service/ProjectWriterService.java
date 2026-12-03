@@ -19,6 +19,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.CollectionUtils;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -121,23 +122,22 @@ public class ProjectWriterService {
     @Transactional(readOnly = true)
     public String prepareLogoUpload(Long projectId, Long userId) {
         Project project = projectRepository.findById(projectId).orElseThrow(ProjectException::notFound);
-        validateLeader(projectId, userId);
+        validateMember(projectId, userId);
         return project.getLogo();
     }
 
     @Transactional
     public ProjectMutationResult updateCoreFields(Long projectId, Long userId, UpdateProjectRequest request) {
         Project project = projectRepository.findById(projectId).orElseThrow(ProjectException::notFound);
-        validateLeader(projectId, userId);
+        ProjectMember member = validateMember(projectId, userId);
+        if (changesLeaderOnlyFields(project, request) && member.getRole() != ClientRole.LEADER) {
+            throw ProjectException.notLeader();
+        }
 
         boolean summaryAffected = false;
 
         if (request.getName() != null) {
             project.updateName(request.getName());
-            summaryAffected = true;
-        }
-        if (request.getTeamName() != null) {
-            project.updateTeamName(request.getTeamName());
             summaryAffected = true;
         }
         if (request.getDescription() != null) {
@@ -250,12 +250,16 @@ public class ProjectWriterService {
         return new LeaderTransferResult(memberUserIds, teacherIds, project.getName(), newLeaderName, masterUser.getName());
     }
 
-    private void validateLeader(Long projectId, Long userId) {
-        ProjectMember member = projectMemberRepository.findByProjectIdAndUserId(projectId, userId)
+    private ProjectMember validateMember(Long projectId, Long userId) {
+        return projectMemberRepository.findByProjectIdAndUserId(projectId, userId)
                 .orElseThrow(ProjectException::notMember);
+    }
 
-        if (member.getRole() != ClientRole.LEADER) {
-            throw ProjectException.notLeader();
-        }
+    // 프론트는 학년을 바꾸지 않아도 기존 값을 함께 보내므로, 학년은 값이 달라질 때만 팀장인지 확인한다.
+    private boolean changesLeaderOnlyFields(Project project, UpdateProjectRequest request) {
+        boolean changesMembers = !CollectionUtils.isEmpty(request.getAddMemberIds())
+                || !CollectionUtils.isEmpty(request.getRemoveMemberIds());
+        boolean changesGrade = request.getGrade() != null && !request.getGrade().equals(project.getGrade());
+        return changesMembers || changesGrade;
     }
 }

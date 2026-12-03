@@ -2,14 +2,16 @@ package com.example.gifserverv2.global.discord;
 
 import lombok.extern.slf4j.Slf4j;
 import net.dv8tion.jda.api.JDA;
-import net.dv8tion.jda.api.entities.MessageEmbed;
+import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -21,7 +23,10 @@ public class DiscordBotService {
     @Value("${app.discord.notice-channel-id:}")
     private String noticeChannelIds;
 
-    public void sendNoticeEmbed(MessageEmbed embed) {
+    @Value("${app.discord.title-prefix:}")
+    private String titlePrefix;
+
+    public void sendNotice(String title, String content, List<String> mentionRoleIds) {
         if (jda == null) {
             log.warn("디스코드 봇이 초기화되지 않아 메시지를 보내지 않습니다.");
             return;
@@ -43,10 +48,40 @@ public class DiscordBotService {
                     log.error("채널을 찾을 수 없습니다. channelId={}", channelId);
                     continue;
                 }
-                channel.sendMessageEmbeds(embed).queue();
+                List<String> guildRoleIds = mentionRoleIds.stream()
+                        .filter(roleId -> channel.getGuild().getRoleById(roleId) != null)
+                        .toList();
+                channel.sendMessage(buildMessage(title, content, guildRoleIds))
+                        .setAllowedMentions(EnumSet.noneOf(Message.MentionType.class))
+                        .mentionRoles(guildRoleIds)
+                        .queue();
             } catch (Exception e) {
                 log.error("디스코드 메시지 전송 실패. channelId={}", channelId, e);
             }
         }
+    }
+
+    private String buildMessage(String title, String content, List<String> roleIds) {
+        StringBuilder message = new StringBuilder();
+        if (!roleIds.isEmpty()) {
+            message.append(roleIds.stream()
+                    .map(roleId -> "<@&" + roleId + ">")
+                    .collect(Collectors.joining(" ")))
+                    .append('\n');
+        }
+        message.append("# ");
+        if (titlePrefix != null && !titlePrefix.isBlank()) {
+            message.append(titlePrefix.trim()).append(' ');
+        }
+        message.append(title.replace('\n', ' ')).append('\n').append(content);
+
+        if (message.length() <= Message.MAX_CONTENT_LENGTH) {
+            return message.toString();
+        }
+        int end = Message.MAX_CONTENT_LENGTH - 1;
+        if (Character.isHighSurrogate(message.charAt(end - 1))) {
+            end--;
+        }
+        return message.substring(0, end) + "…";
     }
 }

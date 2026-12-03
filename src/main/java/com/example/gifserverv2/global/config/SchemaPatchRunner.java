@@ -85,6 +85,13 @@ public class SchemaPatchRunner implements ApplicationRunner {
                             "created_at DATETIME(6) NOT NULL, " +
                             "PRIMARY KEY (id), " +
                             "CONSTRAINT uk_name_translation_source_hash UNIQUE (source_hash))"),
+            // 공지 선생님 태그 (#293)
+            new TableSpec("notice_tagged_teacher",
+                    "CREATE TABLE IF NOT EXISTS notice_tagged_teacher (" +
+                            "notice_id BIGINT NOT NULL, " +
+                            "teacher_id BIGINT NOT NULL, " +
+                            "PRIMARY KEY (notice_id, teacher_id), " +
+                            "CONSTRAINT fk_notice_tagged_teacher_notice FOREIGN KEY (notice_id) REFERENCES notice (id))"),
     };
 
     /**
@@ -118,6 +125,8 @@ public class SchemaPatchRunner implements ApplicationRunner {
                             "SET ce.project_id = ffa.project_id " +
                             "WHERE ce.project_id IS NULL"),
             new ColumnSpec("project_comment", "hidden", "TINYINT(1) NOT NULL DEFAULT 0"),
+            new ColumnSpec("notice", "tagged_all_teachers", "TINYINT(1) NOT NULL DEFAULT 0"),
+            new ColumnSpec("notice", "teacher_only", "TINYINT(1) NOT NULL DEFAULT 0"),
             new ColumnSpec("project_comment", "deleted_at", "DATETIME(6) NULL"),
             new ColumnSpec("users", "major", "VARCHAR(50) NULL"),
             new ColumnSpec("users", "profile_image_url", "VARCHAR(500) NULL"),
@@ -125,6 +134,8 @@ public class SchemaPatchRunner implements ApplicationRunner {
             new ColumnSpec("users", "github_connected_at", "DATETIME(6) NULL",
                     "UPDATE users SET github_connected_at = CURRENT_TIMESTAMP(6) " +
                             "WHERE github_username IS NOT NULL AND github_connected_at IS NULL"),
+            // 같은 GitHub 계정으로 재연동하면 집계 시작 시각을 이어서 쓴다 (#295)
+            new ColumnSpec("users", "github_disconnected_username", "VARCHAR(255) NULL"),
             new ColumnSpec("coin_account", "last_commit_synced_at", "DATETIME(6) NULL"),
             // 프로젝트 소개·AI 요약 일본어 번역 (#257)
             new ColumnSpec("project", "description_ja", "VARCHAR(2000) NULL"),

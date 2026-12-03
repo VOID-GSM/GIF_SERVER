@@ -1,8 +1,12 @@
 package com.example.gifserverv2.domain.coin.service;
 
+import com.example.gifserverv2.domain.coin.exception.GithubException;
 import com.example.gifserverv2.domain.coin.service.GithubFetchService.PushedCommit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -10,6 +14,7 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.net.SocketTimeoutException;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
@@ -19,6 +24,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
@@ -124,12 +130,78 @@ class GithubFetchServiceTest {
 
     @Test
     void 호출_한도를_넘으면_한도_초과_안내와_함께_502를_던진다() {
-        server.expect(requestTo(EVENTS)).andRespond(withStatus(HttpStatus.FORBIDDEN));
+        expectForbidden("X-RateLimit-Remaining", "0", "{}");
 
         assertThatThrownBy(() -> service.fetchPushedCommits("octocat", "token", SINCE))
                 .isInstanceOfSatisfying(ResponseStatusException.class, e -> {
                     assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY);
                     assertThat(e.getReason()).contains("한도");
+                });
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "401, GITHUB_TOKEN_EXPIRED",
+            "403, GITHUB_UNAVAILABLE",
+            "429, GITHUB_RATE_LIMITED",
+            "404, GITHUB_UNAVAILABLE",
+            "500, GITHUB_UNAVAILABLE"
+    })
+    void GitHub_응답_상태에_맞는_에러_코드를_준다(int status, String code) {
+        server.expect(requestTo(EVENTS)).andRespond(withStatus(HttpStatus.valueOf(status)));
+
+        assertErrorCode(code);
+    }
+
+    @Test
+    void 남은_호출_횟수가_0인_403은_한도_초과다() {
+        expectForbidden("X-RateLimit-Remaining", "0", "{}");
+
+        assertErrorCode("GITHUB_RATE_LIMITED");
+    }
+
+    @Test
+    void Retry_After가_있는_403은_한도_초과다() {
+        expectForbidden("Retry-After", "60", "{}");
+
+        assertErrorCode("GITHUB_RATE_LIMITED");
+    }
+
+    @Test
+    void 남은_횟수가_있어도_본문이_2차_한도_초과인_403은_한도_초과다() {
+        expectForbidden("X-RateLimit-Remaining", "4999",
+                "{\"message\": \"You have exceeded a secondary Rate Limit. Please wait a few minutes.\"}");
+
+        assertErrorCode("GITHUB_RATE_LIMITED");
+    }
+
+    @Test
+    void 권한이_없거나_조직_SSO_승인이_안_된_403은_한도_초과가_아니다() {
+        expectForbidden("X-RateLimit-Remaining", "4999",
+                "{\"message\": \"Resource protected by organization SAML enforcement.\"}");
+
+        assertErrorCode("GITHUB_UNAVAILABLE");
+    }
+
+    private void expectForbidden(String header, String value, String body) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(header, value);
+        server.expect(requestTo(EVENTS)).andRespond(withStatus(HttpStatus.FORBIDDEN)
+                .headers(headers).contentType(MediaType.APPLICATION_JSON).body(body));
+    }
+
+    @Test
+    void 통신에_실패하면_GITHUB_UNAVAILABLE이다() {
+        server.expect(requestTo(EVENTS)).andRespond(withException(new SocketTimeoutException("timeout")));
+
+        assertErrorCode("GITHUB_UNAVAILABLE");
+    }
+
+    private void assertErrorCode(String code) {
+        assertThatThrownBy(() -> service.fetchPushedCommits("octocat", "token", SINCE))
+                .isInstanceOfSatisfying(GithubException.class, e -> {
+                    assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY);
+                    assertThat(e.getCode()).isEqualTo(code);
                 });
     }
 

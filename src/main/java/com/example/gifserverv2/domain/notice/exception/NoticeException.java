@@ -20,4 +20,28 @@ public class NoticeException extends ResponseStatusException {
     public static NoticeException contentTooLong() {
         return new NoticeException(HttpStatus.BAD_REQUEST, "내용은 2000자를 초과할 수 없습니다.");
     }
+
+    public static NoticeException duplicateTaggedTeacher() {
+        return new NoticeException(HttpStatus.BAD_REQUEST, "같은 선생님을 중복으로 태그할 수 없습니다.");
+    }
+
+    public static NoticeException cannotTagSelf() {
+        return new NoticeException(HttpStatus.BAD_REQUEST, "본인은 태그할 수 없습니다.");
+    }
+
+    public static NoticeException taggedTeacherNotFound() {
+        return new NoticeException(HttpStatus.BAD_REQUEST, "존재하지 않는 사용자는 태그할 수 없습니다.");
+    }
+
+    public static NoticeException conflictingTeacherTags() {
+        return new NoticeException(HttpStatus.BAD_REQUEST, "선생님 전체 태그와 개별 선생님 태그는 함께 지정할 수 없습니다.");
+    }
+
+    public static NoticeException teacherOnlyWithStudentTarget() {
+        return new NoticeException(HttpStatus.BAD_REQUEST, "선생님 전용 공지에는 대상 학년·팀을 지정할 수 없습니다.");
+    }
+
+    public static NoticeException taggedUserNotTeacher() {
+        return new NoticeException(HttpStatus.BAD_REQUEST, "선생님만 태그할 수 있습니다.");
+    }
 }

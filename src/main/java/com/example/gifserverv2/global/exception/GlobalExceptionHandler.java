@@ -14,6 +14,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
@@ -50,10 +51,20 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.BAD_REQUEST, "요청 값 '" + e.getName() + "'의 형식이 올바르지 않습니다.", request);
     }
 
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<Map<String, Object>> handleMaxUploadSize(MaxUploadSizeExceededException e, HttpServletRequest request) {
+        log.warn("Upload too large on {} {}: {}", request.getMethod(), request.getRequestURI(), e.getMessage());
+        return buildResponse(HttpStatus.PAYLOAD_TOO_LARGE, "파일은 10MB 이하만 업로드할 수 있습니다.", request);
+    }
+
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<Map<String, Object>> handleResponseStatus(ResponseStatusException e, HttpServletRequest request) {
         HttpStatus status = HttpStatus.valueOf(e.getStatusCode().value());
-        return buildResponse(status, e.getReason(), request);
+        ResponseEntity<Map<String, Object>> response = buildResponse(status, e.getReason(), request);
+        if (e instanceof ErrorCodeProvider provider) {
+            response.getBody().put("code", provider.getCode());
+        }
+        return response;
     }
 
     @ExceptionHandler(RoadMakingException.class)

@@ -63,6 +63,10 @@ public class UserEntity {
     @Column(name = "github_connected_at")
     private Instant githubConnectedAt;
 
+    /** 연동을 해제한 GitHub 아이디. 같은 계정으로 다시 연동하면 githubConnectedAt 을 이어서 쓴다. */
+    @Column(name = "github_disconnected_username")
+    private String githubDisconnectedUsername;
+
     @Column(name = "coin_balance", nullable = false, columnDefinition = "int default 0")
     private int coinBalance = 0;
 
@@ -250,10 +254,15 @@ public class UserEntity {
     }
 
     public void connectGithub(String githubUsername, String githubAvatarUrl, String githubAccessToken, Instant connectedAt) {
+        String previousUsername = this.githubUsername != null ? this.githubUsername : this.githubDisconnectedUsername;
+        boolean sameAccount = githubUsername != null && githubUsername.equalsIgnoreCase(previousUsername);
+        if (!sameAccount || this.githubConnectedAt == null) {
+            this.githubConnectedAt = connectedAt;
+        }
+        this.githubDisconnectedUsername = null;
         this.githubUsername = githubUsername;
         this.githubAvatarUrl = githubAvatarUrl;
         this.githubAccessToken = githubAccessToken;
-        this.githubConnectedAt = connectedAt;
     }
 
     public void markGithubConnectedAt(Instant connectedAt) {
@@ -261,10 +270,12 @@ public class UserEntity {
     }
 
     public void disconnectGithub() {
+        if (this.githubUsername != null) {
+            this.githubDisconnectedUsername = this.githubUsername;
+        }
         this.githubUsername = null;
         this.githubAvatarUrl = null;
         this.githubAccessToken = null;
-        this.githubConnectedAt = null;
     }
 
     public void updateCoinBalance(int newCoinBalance) {

@@ -64,7 +64,12 @@ public class UserController {
         return userService.updateCurrentUser(currentUser, request);
     }
 
-    @Operation(summary = "GitHub 계정 연동", description = "GitHub OAuth로 받은 인가 코드로 계정을 연동한다. 연동한 시각 이후에 푸시한 커밋만 코인으로 적립된다.")
+    @Operation(summary = "GitHub 계정 연동", description = """
+            GitHub OAuth로 받은 인가 코드로 계정을 연동한다. 처음 연동한 시각 이후에 푸시한 커밋만 코인으로 적립된다.
+
+            - 같은 GitHub 계정이면 해제 후 다시 연동해도 처음 연동한 시각부터 이어서 집계한다.
+            - 이미 연동된 상태에서 같은 계정으로 다시 호출하면 토큰만 갱신된다. 토큰이 만료됐을 때 연동을 해제할 필요가 없다.
+            - 다른 GitHub 계정으로 바꾸거나, 그사이 다른 사용자가 그 GitHub 계정을 연동했다면 새로 연동한 시각부터 집계한다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "연동 성공"),
             @ApiResponse(responseCode = "400", description = "잘못되었거나 만료된 code"),
@@ -83,7 +88,7 @@ public class UserController {
         return userService.connectGithub(currentUser, request.code());
     }
 
-    @Operation(summary = "GitHub 연동 해제")
+    @Operation(summary = "GitHub 연동 해제", description = "같은 GitHub 계정으로 다시 연동하면 아직 동기화하지 않은 커밋도 이어서 집계된다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "해제 성공"),
             @ApiResponse(responseCode = "401", description = "로그인하지 않았거나 사용자를 찾을 수 없음")
@@ -104,12 +109,15 @@ public class UserController {
             - 같은 커밋은 여러 브랜치에 푸시하거나 리베이스·다시 동기화해도 한 번만 지급한다. 머지 커밋은 지급하지 않는다.
             - GitHub 계정과 연결된 이메일로 만든 내 커밋만 집계한다. 다른 사람·포크 저장소에 푸시한 내 커밋도 포함한다.
             - GitHub Events API 기준이라 푸시가 반영되기까지 몇 분~몇 시간 걸릴 수 있다. 최근 90일·이벤트 300개까지만 조회되므로 오래 동기화하지 않으면 일부 커밋이 빠질 수 있다.
-            - GitHub API 호출에 실패하면 0코인이 아니라 502 를 반환한다. (토큰 만료 시 다시 연동 안내)""")
+            - GitHub API 호출에 실패하면 0코인이 아니라 502 를 반환하며, 사유를 응답 본문의 `code`로 구분한다.
+              - `GITHUB_TOKEN_EXPIRED`: 토큰 만료(GitHub 401). 다시 연동해야 한다.
+              - `GITHUB_RATE_LIMITED`: 호출 한도 초과(GitHub 429, 403 중 한도 초과인 것)
+              - `GITHUB_UNAVAILABLE`: 통신 실패, 권한 부족·조직 SSO 미승인(403)을 포함한 그 외 GitHub 오류""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "동기화 성공"),
             @ApiResponse(responseCode = "401", description = "로그인하지 않음"),
             @ApiResponse(responseCode = "500", description = "GitHub 계정이 연동되지 않음"),
-            @ApiResponse(responseCode = "502", description = "GitHub API 호출 실패 (토큰 만료, 호출 한도 초과, 통신 실패)")
+            @ApiResponse(responseCode = "502", description = "GitHub API 호출 실패 (`code`: GITHUB_TOKEN_EXPIRED, GITHUB_RATE_LIMITED, GITHUB_UNAVAILABLE)")
     })
     @PostMapping("/me/github/sync")
     public GithubSyncResponse syncGithubCoins(@AuthenticationPrincipal AuthenticatedUser currentUser) {

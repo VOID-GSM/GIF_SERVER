@@ -69,7 +69,6 @@ public class Project {
     private List<ProjectMember> members = new ArrayList<>();
 
     public void updateName(String name) { this.name = name; }
-    public void updateTeamName(String teamName) { this.teamName = teamName; }
     public void updateDescription(String description) { this.description = description; }
     public void updateLogo(String logo) { this.logo = logo; }
     public void updateGrade(Integer grade) { this.grade = grade; }

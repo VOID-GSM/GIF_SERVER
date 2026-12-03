@@ -23,7 +23,8 @@ spring:
   servlet:
     multipart:
       max-file-size: 10MB
-      max-request-size: 10MB
+      # 요청 전체 크기라 multipart 경계·헤더만큼 파일 크기보다 여유를 둔다
+      max-request-size: 12MB
   jackson:
     time-zone: Asia/Seoul
     serialization:
@@ -65,6 +66,12 @@ app:
   discord:
     bot-token: ${DISCORD_BOT_TOKEN:}
     notice-channel-id: ${DISCORD_NOTICE_CHANNEL_ID:}
+    # 개발 서버는 [개발]로 두어 공지 임베드 제목 앞에 붙인다. 운영은 비워 둔다.
+    title-prefix: ${DISCORD_TITLE_PREFIX:}
+    role:
+      grade1: ${DISCORD_GRADE1_ROLE_ID:1079992043805360170}
+      grade2: ${DISCORD_GRADE2_ROLE_ID:1334466986419163187}
+      teacher: ${DISCORD_TEACHER_ROLE_ID:758630530261581834}
 
 file:
   upload-dir: ${FILE_UPLOAD_DIR}

@@ -1,0 +1,92 @@
+name: Spring Boot CD (dev)
+
+on:
+  push:
+    branches: ['develop']
+  workflow_dispatch:
+
+concurrency:
+  group: cd-dev
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 배포 시작 시각 기록
+        run: echo "DEPLOY_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: SSH 키 설정
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.DEV_SERVER_SSH_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -p 24174 ssh.gsmsv.site >> ~/.ssh/known_hosts 2>/dev/null || true
+
+      - name: 개발 서버 배포 (SSH)
+        id: deploy
+        run: |
+          ssh -p 24174 -i ~/.ssh/id_ed25519 ubuntu@ssh.gsmsv.site << 'EOF'
+          set -e
+          cd ~/GIF_SERVER
+          git fetch origin develop
+          git checkout develop
+          git reset --hard origin/develop
+          docker compose up -d --build
+          docker image prune -f
+          EOF
+
+      - name: 알림 내용 준비
+        id: meta
+        if: ${{ always() }}
+        env:
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+          COMMIT_AUTHOR: ${{ github.event.head_commit.author.name }}
+        run: |
+          SHA="${GITHUB_SHA::7}"
+          TITLE="$(printf '%s' "${COMMIT_MESSAGE:-수동 실행}" | head -n 1 | cut -c1-100)"
+          AUTHOR="${COMMIT_AUTHOR:-$GITHUB_ACTOR}"
+          ELAPSED=$(( $(date +%s) - ${DEPLOY_STARTED_AT:-$(date +%s)} ))
+          {
+            echo "description<<DESC_EOF"
+            echo "**커밋**  [\`${SHA}\`](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}) ${TITLE}"
+            echo "**작성자**  ${AUTHOR}"
+            echo "**브랜치**  \`${GITHUB_REF_NAME}\` → 개발 서버"
+            echo "**소요 시간**  $((ELAPSED / 60))분 $((ELAPSED % 60))초"
+            echo "DESC_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: GIF_SERVER DEV CD Discord Notification (success)
+        if: ${{ success() }}
+        continue-on-error: true
+        uses: sarisia/actions-status-discord@v1
+        with:
+          webhook: ${{ secrets.DISCORD_GIF_SERVER }}
+          ack_no_webhook: true
+          status: ${{ job.status }}
+          noprefix: true
+          nocontext: true
+          title: '✅ 개발 서버 배포 완료'
+          description: ${{ steps.meta.outputs.description }}
+          url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          color: 5763719
+          username: 'GIF-SERVER-bot'
+
+      - name: GIF_SERVER DEV CD Discord Notification (failure)
+        if: ${{ failure() }}
+        continue-on-error: true
+        uses: sarisia/actions-status-discord@v1
+        with:
+          webhook: ${{ secrets.DISCORD_GIF_SERVER }}
+          ack_no_webhook: true
+          status: ${{ job.status }}
+          noprefix: true
+          nocontext: true
+          title: '❌ 개발 서버 배포 실패'
+          description: |
+            ${{ steps.meta.outputs.description }}
+            **로그**  [Actions에서 실패 단계 확인](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
+          url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          color: 15548997
+          username: 'GIF-SERVER-bot'

@@ -2,6 +2,7 @@ package com.example.gifserverv2.domain.notice.dto.request;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import java.util.List;
@@ -21,5 +22,15 @@ public record CreateNoticeRequest(
         @Schema(description = "대상 학년 (선택, 표시용)", example = "[1, 2]")
         List<Integer> targetGrades,
         @Schema(description = "대상 프로젝트 ID (선택, 표시용)", example = "[1, 4]")
-        List<Long> targetProjectIds
+        List<Long> targetProjectIds,
+
+        @Schema(description = "태그할 선생님 사용자 ID (선택, 최대 20명). 태그된 선생님에게 알림을 보낸다. 생략·null·빈 배열이면 태그 없음. 본인·중복·선생님이 아닌 ID는 400", example = "[3, 7]")
+        @Size(max = 20, message = "선생님은 최대 20명까지 태그할 수 있습니다.")
+        List<@NotNull(message = "태그할 선생님 ID에 빈 값이 있습니다.") Long> taggedTeacherIds,
+
+        @Schema(description = "선생님 전체 태그 (선택). true면 본인·VOID 운영 계정을 뺀 선생님 전원에게 알림을 보낸다. taggedTeacherIds와 함께 지정하면 400", example = "false")
+        Boolean tagAllTeachers,
+
+        @Schema(description = "선생님 전용 공지 (선택). true면 학생에게 보이지 않고 디스코드로 보내지 않는다. targetGrades·targetProjectIds와 함께 지정하면 400", example = "false")
+        Boolean teacherOnly
 ) {}

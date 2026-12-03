@@ -1,0 +1,108 @@
+package com.example.gifserverv2.global.discord;
+
+import net.dv8tion.jda.api.JDA;
+import net.dv8tion.jda.api.entities.Guild;
+import net.dv8tion.jda.api.entities.Message;
+import net.dv8tion.jda.api.entities.Role;
+import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
+import net.dv8tion.jda.api.requests.restaction.MessageCreateAction;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.util.EnumSet;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.RETURNS_SELF;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class DiscordBotServiceTest {
+
+    private static final String GSM_ROLE = "111";
+    private static final String VOID_ROLE = "222";
+
+    private DiscordBotService discordBotService;
+    private MessageCreateAction action;
+    private TextChannel channel;
+
+    @BeforeEach
+    void setUp() {
+        JDA jda = mock(JDA.class);
+        Guild guild = mock(Guild.class);
+        channel = mock(TextChannel.class);
+        action = mock(MessageCreateAction.class, RETURNS_SELF);
+        when(jda.getTextChannelById("1")).thenReturn(channel);
+        when(channel.getGuild()).thenReturn(guild);
+        when(guild.getRoleById(GSM_ROLE)).thenReturn(mock(Role.class));
+        when(channel.sendMessage(anyString())).thenReturn(action);
+
+        discordBotService = new DiscordBotService();
+        ReflectionTestUtils.setField(discordBotService, "jda", jda);
+        ReflectionTestUtils.setField(discordBotService, "noticeChannelIds", "1");
+    }
+
+    @Test
+    void 멘션_제목_본문_순서의_일반_메시지로_보낸다() {
+        discordBotService.sendNotice("중간 발표 안내", "오후 2시에 진행합니다.", List.of(GSM_ROLE));
+
+        assertThat(sentMessage()).isEqualTo("<@&111>\n# 중간 발표 안내\n오후 2시에 진행합니다.");
+    }
+
+    @Test
+    void 채널이_있는_서버의_역할만_멘션을_허용한다() {
+        discordBotService.sendNotice("제목", "내용", List.of(GSM_ROLE, VOID_ROLE));
+
+        assertThat(sentMessage()).startsWith("<@&111>\n#");
+        verify(action).setAllowedMentions(EnumSet.noneOf(Message.MentionType.class));
+        verify(action).mentionRoles(List.of(GSM_ROLE));
+    }
+
+    @Test
+    void 멘션할_역할이_없으면_제목부터_보낸다() {
+        discordBotService.sendNotice("제목", "내용", List.of(VOID_ROLE));
+
+        assertThat(sentMessage()).isEqualTo("# 제목\n내용");
+    }
+
+    @Test
+    void 제목_접두어가_있으면_제목_앞에_붙인다() {
+        ReflectionTestUtils.setField(discordBotService, "titlePrefix", "[개발]");
+
+        discordBotService.sendNotice("제목", "내용", List.of());
+
+        assertThat(sentMessage()).isEqualTo("# [개발] 제목\n내용");
+    }
+
+    @Test
+    void 메시지_길이_제한을_넘으면_자른다() {
+        discordBotService.sendNotice("제목", "가".repeat(Message.MAX_CONTENT_LENGTH), List.of(GSM_ROLE));
+
+        assertThat(sentMessage())
+                .hasSize(Message.MAX_CONTENT_LENGTH)
+                .startsWith("<@&111>\n# 제목\n")
+                .endsWith("…");
+    }
+
+    @Test
+    void 자르는_위치가_이모지_가운데면_이모지_앞에서_자른다() {
+        String prefix = "# 제목\n";
+        String content = "가".repeat(Message.MAX_CONTENT_LENGTH - 2 - prefix.length()) + "😀" + "가".repeat(10);
+
+        discordBotService.sendNotice("제목", content, List.of());
+
+        String sent = sentMessage();
+        assertThat(sent).hasSize(Message.MAX_CONTENT_LENGTH - 1).endsWith("가…");
+        assertThat(Character.isHighSurrogate(sent.charAt(sent.length() - 2))).isFalse();
+    }
+
+    private String sentMessage() {
+        ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
+        verify(channel).sendMessage(captor.capture());
+        return captor.getValue();
+    }
+}

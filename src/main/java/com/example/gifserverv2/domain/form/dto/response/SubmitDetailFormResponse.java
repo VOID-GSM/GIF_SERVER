@@ -1,10 +1,14 @@
 package com.example.gifserverv2.domain.form.dto.response;
 
+import com.example.gifserverv2.domain.form.entity.FormField;
+import com.example.gifserverv2.domain.form.entity.FormFieldAnswer;
 import com.example.gifserverv2.domain.form.entity.FormSubmit;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Schema(description = "제출 내역")
 public record SubmitDetailFormResponse(
@@ -24,6 +28,10 @@ public record SubmitDetailFormResponse(
         LocalDateTime submittedAt,
         @Schema(description = "마감 준수 여부. 선생님이 지정했으면 그 값, 아니면 제출 시각 기준", example = "true")
         boolean deadlineComplied,
+        @Schema(description = "필수 항목을 모두 채웠는지 여부. 파일 업로드가 실패하면 false일 수 있다", example = "true")
+        boolean complete,
+        @Schema(description = "답이 비어 있는 필수 항목 ID (항목 순서대로). 모두 채웠으면 빈 배열", example = "[22]")
+        List<Long> missingRequiredFieldIds,
         @Schema(description = "답변 목록")
         List<AnswerResponse> answers
 ) {
@@ -61,6 +69,7 @@ public record SubmitDetailFormResponse(
 
     public static SubmitDetailFormResponse from(FormSubmit submit, String teamName, String submittedByName, String submittedByStudentNumber) {
         boolean deadlineComplied = submit.isDeadlineComplied();
+        List<Long> missingRequiredFieldIds = missingRequiredFieldIds(submit);
 
         List<AnswerResponse> answerResponses = submit.getAnswers().stream()
                 .map(a -> {
@@ -95,7 +104,33 @@ public record SubmitDetailFormResponse(
                 submittedByStudentNumber,
                 submit.getSubmittedAt(),
                 deadlineComplied,
+                missingRequiredFieldIds.isEmpty(),
+                missingRequiredFieldIds,
                 answerResponses
         );
+    }
+
+    private static List<Long> missingRequiredFieldIds(FormSubmit submit) {
+        Set<Long> answeredFieldIds = submit.getAnswers().stream()
+                .filter(SubmitDetailFormResponse::hasAnswer)
+                .map(a -> a.getFormField().getId())
+                .collect(Collectors.toSet());
+        return submit.getForm().getFields().stream()
+                .filter(FormField::isRequired)
+                .map(FormField::getId)
+                .filter(id -> !answeredFieldIds.contains(id))
+                .toList();
+    }
+
+    private static boolean hasAnswer(FormFieldAnswer answer) {
+        return switch (answer.getFormField().getType()) {
+            case TEXT -> isNotBlank(answer.getTextAnswer());
+            case FILE -> isNotBlank(answer.getFilePath());
+            case CALENDAR -> !answer.getCalendarEvents().isEmpty();
+        };
+    }
+
+    private static boolean isNotBlank(String value) {
+        return value != null && !value.isBlank();
     }
 }

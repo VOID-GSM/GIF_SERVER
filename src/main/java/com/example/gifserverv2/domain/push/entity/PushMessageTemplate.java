@@ -40,6 +40,8 @@ public enum PushMessageTemplate {
     TEACHER_ASSIGNMENT_REJECTED("🙅 담당 교사 배정 거절", "%s 선생님이 '%s' 프로젝트의 담당 교사 요청을 거절했습니다. (사유: %s)", "/teachers/assign"),
     ADVISOR_TEACHER_ASSIGNED("🧑‍🏫 담당 선생님 배정", "'%s' 프로젝트의 담당 선생님으로 %s 선생님이 배정되었습니다.", "/projects/%d"),
 
+    NOTICE_TEACHER_TAGGED("📢 공지에 태그되었습니다", "%s 선생님이 '%s' 공지에 선생님을 태그했습니다.", "/notice/%d"),
+
     SCHEDULE_CURRENT_PERIOD("📅 [현재 일정 안내]", "'%s' 프로젝트의 '%s' 기간(%s ~ %s)입니다. 일정에 맞춰 진행해 주세요!", "/projects/%d");
 
     private final String title;
