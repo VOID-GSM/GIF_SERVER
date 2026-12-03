@@ -16,13 +16,9 @@ import com.example.gifserverv2.domain.user.repository.UserRepository;
 import com.example.gifserverv2.global.discord.DiscordMentionRoles;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
 import lombok.RequiredArgsConstructor;
-import net.dv8tion.jda.api.EmbedBuilder;
-import net.dv8tion.jda.api.entities.MessageEmbed;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.awt.Color;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -30,7 +26,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -41,8 +36,7 @@ public class NoticeService {
 
     private static final int TITLE_MAX_LENGTH = 100;
     private static final int CONTENT_MAX_LENGTH = 2000;
-    private static final Color NOTICE_EMBED_COLOR = new Color(0xF3EC67);
-    private static final String ALL_TEACHERS_LABEL = "선생님 전체";
+    private static final List<Integer> ALL_STUDENT_GRADES = List.of(1, 2);
     private static final Comparator<GetNoticeTeacherResponse> TEACHER_ORDER =
             Comparator.comparing(GetNoticeTeacherResponse::name).thenComparing(GetNoticeTeacherResponse::userId);
 
@@ -80,12 +74,9 @@ public class NoticeService {
 
         Notice saved = noticeRepository.save(notice);
 
-        List<String> taggedTeacherNames = tagAllTeachers
-                ? List.of()
-                : taggedTeachers.stream().map(UserEntity::getName).toList();
-        // 공지 채널에는 학생도 있어 선생님 전용 공지는 보내지 않는다
-        if (!teacherOnly) {
-            noticeNotifier.sendDiscordAfterCommit(buildDiscordEmbed(saved, taggedTeacherNames), resolveMentionRoleIds(saved));
+        // 공지 채널에는 학생 전체가 있어 선생님 전용 공지와 팀 공지는 보내지 않는다
+        if (!teacherOnly && saved.getTargetProjectIds().isEmpty()) {
+            noticeNotifier.sendDiscordAfterCommit(saved, resolveMentionRoleIds(saved));
         }
         noticeNotifier.notifyTaggedTeachers(saved, taggedTeachers.stream().map(UserEntity::getId).toList(),
                 user.userId(), user.name());
@@ -217,55 +208,14 @@ public class NoticeService {
     }
 
     private List<String> resolveMentionRoleIds(Notice notice) {
+        List<Integer> grades = notice.getTargetGrades().isEmpty()
+                ? ALL_STUDENT_GRADES
+                : notice.getTargetGrades().stream().distinct().sorted().toList();
         List<String> roleIds = new ArrayList<>();
-        notice.getTargetGrades().stream()
-                .distinct()
-                .sorted()
-                .map(discordMentionRoles::gradeRoleId)
-                .flatMap(Optional::stream)
-                .forEach(roleIds::add);
+        grades.forEach(grade -> roleIds.addAll(discordMentionRoles.gradeRoleIds(grade)));
         if (notice.isTaggedAllTeachers() || !notice.getTaggedTeacherIds().isEmpty()) {
-            discordMentionRoles.teacherRoleId().ifPresent(roleIds::add);
+            roleIds.addAll(discordMentionRoles.teacherRoleIds());
         }
         return roleIds;
-    }
-
-    private MessageEmbed buildDiscordEmbed(Notice notice, List<String> taggedTeacherNames) {
-        Map<Long, String> teamNameMap = getTeamNameMap(List.of(notice));
-        List<String> teamNames = resolveTeamNames(notice, teamNameMap);
-
-        EmbedBuilder embedBuilder = new EmbedBuilder()
-                .setColor(NOTICE_EMBED_COLOR)
-                .setTitle("📢 " + notice.getTitle())
-                .setDescription(notice.getContent())
-                .setFooter("GIF 공지")
-                .setTimestamp(notice.getCreatedAt().atZone(ZoneId.systemDefault()));
-
-        if (!notice.getTargetGrades().isEmpty()) {
-            String grades = notice.getTargetGrades().stream()
-                    .map(grade -> grade + "학년")
-                    .collect(Collectors.joining(" · "));
-            embedBuilder.addField("대상 학년", grades, true);
-        }
-        if (!teamNames.isEmpty()) {
-            embedBuilder.addField("대상 팀", String.join(" · ", teamNames), true);
-        }
-        if (notice.isTaggedAllTeachers()) {
-            embedBuilder.addField("태그된 선생님", ALL_TEACHERS_LABEL, true);
-        } else if (!taggedTeacherNames.isEmpty()) {
-            String teachers = taggedTeacherNames.stream()
-                    .map(name -> name + " 선생님")
-                    .collect(Collectors.joining(" · "));
-            embedBuilder.addField("태그된 선생님", truncateFieldValue(teachers), true);
-        }
-
-        return embedBuilder.build();
-    }
-
-    private String truncateFieldValue(String value) {
-        if (value.length() <= MessageEmbed.VALUE_MAX_LENGTH) {
-            return value;
-        }
-        return value.substring(0, MessageEmbed.VALUE_MAX_LENGTH - 1) + "…";
     }
 }
