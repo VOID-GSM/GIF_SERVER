@@ -20,7 +20,7 @@ public record ListNoticeResponse(
         List<GetNoticeTeacherResponse> taggedTeachers,
         @Schema(description = "선생님 전체 태그 여부. true면 taggedTeachers는 빈 배열이며 '선생님 전체'로 표시한다", example = "false")
         boolean taggedAllTeachers,
-        @Schema(description = "선생님 전용 공지 여부. 학생에게는 true인 공지가 내려가지 않는다", example = "false")
+        @Schema(description = "선생님 전용 공지 여부. 학생회가 아닌 학생에게는 true인 공지가 내려가지 않는다", example = "false")
         boolean teacherOnly,
         @Schema(description = "작성 일시", example = "2026-11-09T10:00:00")
         LocalDateTime createdAt
