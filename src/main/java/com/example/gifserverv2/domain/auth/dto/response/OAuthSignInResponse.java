@@ -26,6 +26,8 @@ public record OAuthSignInResponse(
         String adminTeam,
         @Schema(description = "학년부장 여부", example = "false")
         boolean gradeHead,
+        @Schema(description = "학생회 여부. 학생(USER)이 아니면 항상 false", example = "false")
+        boolean studentCouncil,
         @Schema(description = "학생 팀 내 역할. LEADER / MEMBER. 학생이 아니거나 추가 정보 미입력이면 null", example = "LEADER")
         String clientRole,
         @Schema(description = "로그인 시작 시 넘긴 복귀 경로. 없거나 허용되지 않은 경로면 null", example = "/project/1")
@@ -36,6 +38,6 @@ public record OAuthSignInResponse(
      */
     public OAuthSignInResponse withReturnTo(String returnTo) {
         return new OAuthSignInResponse(accessToken, userId, email, name, studentNumber, grade, role,
-                accountType, adminRole, adminTeam, gradeHead, clientRole, returnTo);
+                accountType, adminRole, adminTeam, gradeHead, studentCouncil, clientRole, returnTo);
     }
 }

@@ -22,6 +22,7 @@ import team.themoment.datagsm.sdk.oauth.model.AccountObjectType;
 import team.themoment.datagsm.sdk.oauth.model.AccountRole;
 import team.themoment.datagsm.sdk.oauth.model.AccountStatus;
 import team.themoment.datagsm.sdk.oauth.model.Student;
+import team.themoment.datagsm.sdk.oauth.model.StudentRole;
 import team.themoment.datagsm.sdk.oauth.model.Teacher;
 import team.themoment.datagsm.sdk.oauth.model.TokenResponse;
 import team.themoment.datagsm.sdk.oauth.model.UserInfo;
@@ -94,6 +95,7 @@ public class AuthService {
             String studentNumber = null;
             String grade = null;
             Role assignedRole = Role.USER;
+            boolean studentCouncil = false;
             boolean adminTestAccount = isAdminTestEmail(email);
 
             if (adminTestAccount && objectType == AccountObjectType.STUDENT && userInfo.getStudent() != null) {
@@ -150,12 +152,14 @@ public class AuthService {
                     log.warn("Grade 3 student login blocked: email='{}', name='{}'", email, name);
                     throw new ResponseStatusException(HttpStatus.FORBIDDEN, "3학년은 로그인할 수 없습니다.");
                 }
+
+                studentCouncil = student.getRole() == StudentRole.STUDENT_COUNCIL;
             } else {
                 log.warn("Unsupported DataGSM account type login blocked: email='{}', objectType={}", email, objectType);
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "로그인할 수 없는 계정 유형입니다.");
             }
 
-            UserEntity user = findOrCreateUser(email, name, studentNumber, assignedRole, grade);
+            UserEntity user = findOrCreateUser(email, name, studentNumber, assignedRole, grade, studentCouncil);
             String accessToken = jwtTokenProvider.createToken(user);
 
             return new OAuthSignInResponse(
@@ -170,6 +174,7 @@ public class AuthService {
                     user.getAdminRole() != null ? user.getAdminRole().name() : null,
                     user.getAdminTeam(),
                     user.isGradeHead(),
+                    user.isStudentCouncil(),
                     user.getClientRole() != null ? user.getClientRole().name() : null,
                     null);
         } catch (DataGsmException e) {
@@ -206,6 +211,7 @@ public class AuthService {
                 user.getAdminRole() != null ? user.getAdminRole().name() : null,
                 user.getAdminTeam(),
                 user.isGradeHead(),
+                user.isStudentCouncil(),
                 user.getClientRole() != null ? user.getClientRole().name() : null,
                 null);
     }
@@ -331,10 +337,13 @@ public class AuthService {
                 .anyMatch(candidate -> candidate.trim().toLowerCase(Locale.ROOT).equals(normalized));
     }
 
-    private UserEntity findOrCreateUser(String email, String name, String studentNumber, Role role, String grade) {
+    private UserEntity findOrCreateUser(String email, String name, String studentNumber, Role role, String grade,
+                                        boolean studentCouncil) {
         boolean isVoidUser = isVoidEmail(email);
+        // 학생회는 학생(USER)에게만 의미가 있다. 선생님·VOID 로 저장되는 계정에는 남기지 않는다
+        boolean syncedStudentCouncil = studentCouncil && role == Role.USER && !isVoidUser;
 
-        return userRepository.findByEmail(email)
+        UserEntity user = userRepository.findByEmail(email)
                 .map(existing -> {
                     existing.updateProfile(name, studentNumber, grade);
                     if (existing.getRole() != role) {
@@ -358,5 +367,7 @@ public class AuthService {
                     }
                     return userRepository.save(newUser);
                 });
+        user.updateStudentCouncil(syncedStudentCouncil);
+        return user;
     }
 }

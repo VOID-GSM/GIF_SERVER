@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -26,6 +27,7 @@ import team.themoment.datagsm.sdk.oauth.model.AccountObjectType;
 import team.themoment.datagsm.sdk.oauth.model.AccountRole;
 import team.themoment.datagsm.sdk.oauth.model.AccountStatus;
 import team.themoment.datagsm.sdk.oauth.model.Student;
+import team.themoment.datagsm.sdk.oauth.model.StudentRole;
 import team.themoment.datagsm.sdk.oauth.model.Teacher;
 import team.themoment.datagsm.sdk.oauth.model.TokenResponse;
 import team.themoment.datagsm.sdk.oauth.model.UserInfo;
@@ -385,6 +387,111 @@ class AuthServiceTest {
     }
 
     @Test
+    void DataGSM_학생회_학생은_학생회로_가입되고_토큰에_실린다() {
+        givenUserInfo(studentInfo(2, 2101, StudentRole.STUDENT_COUNCIL));
+        when(userRepository.findByEmail("student@gsm.hs.kr")).thenReturn(Optional.empty());
+
+        OAuthSignInResponse response = signIn();
+
+        assertThat(response.role()).isEqualTo(Role.USER.name());
+        assertThat(tokenUser().isStudentCouncil()).isTrue();
+    }
+
+    @Test
+    void 학생회가_해제되면_다음_로그인에서_해제된다() {
+        UserEntity existing = new UserEntity("student@gsm.hs.kr", "김학생", "2101", Role.USER, "2");
+        existing.updateStudentCouncil(true);
+        givenUserInfo(studentInfo(2, 2101, StudentRole.GENERAL_STUDENT));
+        when(userRepository.findByEmail("student@gsm.hs.kr")).thenReturn(Optional.of(existing));
+
+        signIn();
+
+        assertThat(existing.isStudentCouncil()).isFalse();
+    }
+
+    @Test
+    void 기존_학생이_학생회가_되면_다음_로그인에서_부여된다() {
+        UserEntity existing = new UserEntity("student@gsm.hs.kr", "김학생", "2101", Role.USER, "2");
+        existing.updateClientAdditionalInfo(ClientRole.LEADER);
+        givenUserInfo(studentInfo(2, 2101, StudentRole.STUDENT_COUNCIL));
+        when(userRepository.findByEmail("student@gsm.hs.kr")).thenReturn(Optional.of(existing));
+
+        signIn();
+
+        assertThat(existing.isStudentCouncil()).isTrue();
+        assertThat(existing.getClientRole()).isEqualTo(ClientRole.LEADER);
+        assertThat(existing.getEffectiveRole()).isEqualTo(Role.USER);
+    }
+
+    @Test
+    void 학생_역할이_없으면_학생회가_아니다() {
+        UserEntity existing = new UserEntity("student@gsm.hs.kr", "김학생", "2101", Role.USER, "2");
+        existing.updateStudentCouncil(true);
+        givenUserInfo(studentInfo(2, 2101, null));
+        when(userRepository.findByEmail("student@gsm.hs.kr")).thenReturn(Optional.of(existing));
+
+        signIn();
+
+        assertThat(existing.isStudentCouncil()).isFalse();
+    }
+
+    @Test
+    void 관리자_테스트_이메일의_학생회_학생은_학생회로_저장하지_않는다() {
+        ReflectionTestUtils.setField(authService, "adminEmails", List.of("student@gsm.hs.kr"));
+        UserEntity existing = new UserEntity("student@gsm.hs.kr", "김학생", "2101", Role.USER, "2");
+        existing.updateStudentCouncil(true);
+        givenUserInfo(studentInfo(2, 2101, StudentRole.STUDENT_COUNCIL));
+        when(userRepository.findByEmail("student@gsm.hs.kr")).thenReturn(Optional.of(existing));
+
+        signIn();
+
+        assertThat(existing.getEffectiveRole()).isEqualTo(Role.ADMIN);
+        assertThat(existing.isStudentCouncil()).isFalse();
+    }
+
+    @Test
+    void VOID_이메일의_학생회_학생은_학생회로_저장하지_않는다() {
+        ReflectionTestUtils.setField(authService, "voidEmails", List.of("student@gsm.hs.kr"));
+        givenUserInfo(studentInfo(2, 2101, StudentRole.STUDENT_COUNCIL));
+        when(userRepository.findByEmail("student@gsm.hs.kr")).thenReturn(Optional.empty());
+
+        signIn();
+
+        UserEntity saved = tokenUser();
+        assertThat(saved.getAdminRole()).isEqualTo(AdminRole.VOID);
+        assertThat(saved.isStudentCouncil()).isFalse();
+    }
+
+    @Test
+    void 선생님_로그인은_남아_있던_학생회_값을_지운다() {
+        UserEntity existing = new UserEntity(TEACHER_EMAIL, "김선생", null, Role.ADMIN);
+        existing.updateAdminAdditionalInfo(AdminRole.GENERAL_TEACHER, "김선생", null, false);
+        existing.updateStudentCouncil(true);
+        givenUserInfo(teacherInfo("김선생"));
+        when(userRepository.findByEmail(TEACHER_EMAIL)).thenReturn(Optional.of(existing));
+
+        signIn();
+
+        assertThat(existing.isStudentCouncil()).isFalse();
+    }
+
+    @Test
+    void Google_로그인은_학생회_값을_건드리지_않는다() {
+        UserEntity existing = new UserEntity("visitor@gmail.com", "방문객", null, Role.EXTERNAL);
+        when(userRepository.findByEmail("visitor@gmail.com")).thenReturn(Optional.of(existing));
+
+        authService.signInWithGoogle("google-token", googleInfo("visitor@gmail.com", "방문객"));
+
+        assertThat(existing.isStudentCouncil()).isFalse();
+    }
+
+    private UserEntity tokenUser() {
+        ArgumentCaptor<UserEntity> captor = ArgumentCaptor.forClass(UserEntity.class);
+        verify(jwtTokenProvider).createToken(captor.capture());
+        return captor.getValue();
+    }
+
+    @Test
     void Google_신규_로그인은_EXTERNAL_권한으로_가입된다() {
         when(userRepository.findByEmail("visitor@gmail.com")).thenReturn(Optional.empty());
 
@@ -606,6 +713,12 @@ class AuthServiceTest {
         userInfo.setObjectType(AccountObjectType.STUDENT);
         userInfo.setRole(role);
         userInfo.setIsStudent(false);
+        return userInfo;
+    }
+
+    private UserInfo studentInfo(int grade, int studentNumber, StudentRole role) {
+        UserInfo userInfo = studentInfo(grade, studentNumber);
+        userInfo.getStudent().setRole(role);
         return userInfo;
     }
 

@@ -28,13 +28,16 @@ class NoticeNotifier {
     @Value("${app.client-base-url:}")
     private String clientBaseUrl;
 
-    void notifyTaggedTeachers(Notice notice, List<Long> teacherIds, Long authorId, String authorName) {
+    void notifyTaggedTeachers(Notice notice, List<Long> teacherIds, Long authorId, String authorName,
+                              boolean byStudentCouncil) {
         List<Long> userIds = teacherIds.stream()
                 .filter(id -> !Objects.equals(id, authorId))
                 .toList();
         if (userIds.isEmpty()) return;
 
-        PushMessageTemplate template = PushMessageTemplate.NOTICE_TEACHER_TAGGED;
+        PushMessageTemplate template = byStudentCouncil
+                ? PushMessageTemplate.NOTICE_TEACHER_TAGGED_BY_STUDENT_COUNCIL
+                : PushMessageTemplate.NOTICE_TEACHER_TAGGED;
         eventPublisher.publishEvent(new PushAfterCommitEvent(userIds, template,
                 template.formatBody(authorName != null ? authorName : UNKNOWN_AUTHOR_NAME, notice.getTitle()),
                 template.formatTargetUrl(notice.getId()),
