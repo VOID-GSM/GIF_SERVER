@@ -118,6 +118,6 @@ class UserControllerGithubSyncTest {
 
     private static CurrentUserResponse currentUserResponse(int coinBalance) {
         return new CurrentUserResponse(1L, "student@gsm.hs.kr", "홍길동", "2101", "2", "USER", "STUDENT",
-                null, null, false, null, null, null, "octocat", null, coinBalance, null);
+                null, null, false, false, null, null, null, "octocat", null, coinBalance, null);
     }
 }

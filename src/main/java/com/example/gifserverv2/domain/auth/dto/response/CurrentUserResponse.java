@@ -24,6 +24,8 @@ public record CurrentUserResponse(
         String adminTeam,
         @Schema(description = "학년부장 여부", example = "false")
         boolean isGradeHead,
+        @Schema(description = "학생회 여부. 학생(USER)이 아니면 항상 false", example = "false")
+        boolean studentCouncil,
         @Schema(description = "학생 팀 내 역할 LEADER / MEMBER. 없으면 null", example = "LEADER")
         String clientRole,
         @Schema(description = "소속 프로젝트 ID (팀장인 프로젝트 우선). 없으면 null", example = "1")
