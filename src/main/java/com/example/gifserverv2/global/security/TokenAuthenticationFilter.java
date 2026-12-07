@@ -55,8 +55,10 @@ public class TokenAuthenticationFilter extends OncePerRequestFilter {
                 Boolean gradeHeadClaim = claims.get("gradeHead", Boolean.class);
                 boolean gradeHead = gradeHeadClaim != null && gradeHeadClaim;
                 ClientRole clientRole = parseClientRole(claims.get("clientRole", String.class));
+                Boolean studentCouncilClaim = claims.get("studentCouncil", Boolean.class);
+                boolean studentCouncil = studentCouncilClaim != null && studentCouncilClaim;
 
-                AuthenticatedUser principal = new AuthenticatedUser(userId, email, name, studentNumber, role, adminRole, adminTeam, gradeHead, clientRole);
+                AuthenticatedUser principal = new AuthenticatedUser(userId, email, name, studentNumber, role, adminRole, adminTeam, gradeHead, clientRole, studentCouncil);
                 UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                         principal,
                         null,
