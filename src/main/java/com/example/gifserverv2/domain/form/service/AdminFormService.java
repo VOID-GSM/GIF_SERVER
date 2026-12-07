@@ -13,14 +13,17 @@ import com.example.gifserverv2.domain.form.exception.FormException;
 import com.example.gifserverv2.domain.form.repository.FormRepository;
 import com.example.gifserverv2.domain.form.repository.FormSubmitRepository;
 import com.example.gifserverv2.domain.project.entity.Project;
+import com.example.gifserverv2.domain.project.repository.ProjectMemberRepository;
 import com.example.gifserverv2.domain.project.repository.ProjectRepository;
 import com.example.gifserverv2.domain.push.entity.PushMessageTemplate;
 import com.example.gifserverv2.domain.push.service.PushSenderService;
 import com.example.gifserverv2.domain.user.entity.AdminRole;
+import com.example.gifserverv2.domain.user.entity.Role;
 import com.example.gifserverv2.domain.user.entity.UserEntity;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
 import com.example.gifserverv2.global.file.AllowedFileExtensions;
 import com.example.gifserverv2.global.file.FileStorageService;
+import com.example.gifserverv2.global.security.AuthenticatedUser;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -42,6 +45,7 @@ public class AdminFormService {
     private final FormSubmitRepository formSubmitRepository;
     private final QueryFormService queryFormService;
     private final ProjectRepository projectRepository;
+    private final ProjectMemberRepository projectMemberRepository;
     private final UserRepository userRepository;
     private final PushSenderService pushSenderService;
     private final FileStorageService fileStorageService;
@@ -254,9 +258,15 @@ public class AdminFormService {
     }
 
     @Transactional
-    public void updateSubmitDeadlineCompliance(Long submitId, Boolean deadlineComplied) {
+    public void updateSubmitDeadlineCompliance(AuthenticatedUser user, Long submitId, Boolean deadlineComplied) {
         FormSubmit submit = formSubmitRepository.findById(submitId)
                 .orElseThrow(FormException::notSubmitted);
+
+        // 학생회는 자기 팀 제출을 바꿀 수 없다. 선생님(ADMIN)은 팀에 속하지 않으므로 검사하지 않는다
+        if (user.role() == Role.USER
+                && projectMemberRepository.existsByProjectIdAndUserId(submit.getProjectId(), user.userId())) {
+            throw FormException.ownTeamSubmitForbidden();
+        }
 
         submit.overrideDeadlineComplied(deadlineComplied);
     }

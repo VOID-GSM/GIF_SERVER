@@ -25,7 +25,8 @@ import java.util.List;
 @Tag(name = "양식·제출", description = """
         선생님이 제출 양식(항목: TEXT / FILE / CALENDAR)을 만들어 공지하면, 학생 팀이 양식마다 한 번 제출하고 이후 수정한다.
         `/admin` 경로 및 양식 생성·수정·공지·삭제는 선생님만, 제출·수정·파일 업로드는 해당 프로젝트 팀원만, `projectId`를 받는 조회는 그 팀 팀원이나 선생님만 호출할 수 있다.
-        마감 준수 여부(`deadlineComplied`)는 제출 시각이 마감 이전인지로 계산되며, 선생님이 직접 덮어쓸 수 있다.""")
+        제출 목록 조회(`GET /admin/submit`)와 마감 준수 여부 수정은 학생회도 호출할 수 있다(학생회는 자기 팀 제출 수정 불가).
+        마감 준수 여부(`deadlineComplied`)는 제출 시각이 마감 이전인지로 계산되며, 선생님 또는 학생회가 직접 덮어쓸 수 있다.""")
 @RestController
 @RequestMapping("/api/form")
 @RequiredArgsConstructor
@@ -128,14 +129,14 @@ public class FormController {
         return ResponseEntity.ok(adminFormService.getAllFormsForAdmin(numericGrade));
     }
 
-    @Operation(summary = "양식별 제출 목록 (선생님)", description = "해당 양식에 제출한 모든 팀의 답변을 반환한다. 파일 업로드 실패 등으로 필수 항목이 비어 있으면 `complete`가 false이고 `missingRequiredFieldIds`에 그 항목 ID가 담긴다.")
+    @Operation(summary = "양식별 제출 목록 (선생님·학생회)", description = "해당 양식에 제출한 모든 팀의 답변을 반환한다. 파일 업로드 실패 등으로 필수 항목이 비어 있으면 `complete`가 false이고 `missingRequiredFieldIds`에 그 항목 ID가 담긴다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
-            @ApiResponse(responseCode = "403", description = "선생님이 아님"),
+            @ApiResponse(responseCode = "403", description = "선생님 또는 학생회가 아님"),
             @ApiResponse(responseCode = "404", description = "존재하지 않는 양식")
     })
     @GetMapping("/admin/submit")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or (hasRole('USER') and principal.studentCouncil())")
     public ResponseEntity<List<SubmitDetailFormResponse>> getSubmitList(@Parameter(description = "양식 ID", example = "3") @RequestParam Long formId) {
         return ResponseEntity.ok(adminFormService.getSubmitListByForm(formId));
     }
@@ -288,19 +289,20 @@ public class FormController {
 //        return ResponseEntity.ok(aiSummaryService.summarizeFormSubmit(submitId));
 //    }
 
-    @Operation(summary = "마감 준수 여부 수정 (선생님)", description = "제출의 마감 준수 여부를 직접 지정한다. `deadlineComplied`를 null로 보내면 지정을 해제하고 제출 시각 기준 자동 계산으로 돌아간다.")
+    @Operation(summary = "마감 준수 여부 수정 (선생님·학생회)", description = "제출의 마감 준수 여부를 직접 지정한다. 학생회는 자기 팀(프로젝트 팀원인 팀) 제출은 변경할 수 없다(403). `deadlineComplied`를 null로 보내면 지정을 해제하고 제출 시각 기준 자동 계산으로 돌아간다.")
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "수정 성공"),
-            @ApiResponse(responseCode = "403", description = "선생님이 아님"),
+            @ApiResponse(responseCode = "403", description = "선생님 또는 학생회가 아님, 학생회가 자기 팀 제출을 변경"),
             @ApiResponse(responseCode = "404", description = "제출 내역 없음")
     })
     @PatchMapping("/admin/submit/{submitId}/deadline-compliance")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or (hasRole('USER') and principal.studentCouncil())")
     public ResponseEntity<Void> updateSubmitDeadlineCompliance(
             @Parameter(description = "제출 ID", example = "8") @PathVariable Long submitId,
-            @RequestBody DeadlineComplianceRequest request
+            @RequestBody DeadlineComplianceRequest request,
+            @AuthenticationPrincipal AuthenticatedUser user
     ) {
-        adminFormService.updateSubmitDeadlineCompliance(submitId, request.deadlineComplied());
+        adminFormService.updateSubmitDeadlineCompliance(user, submitId, request.deadlineComplied());
         return ResponseEntity.noContent().build();
     }
 }

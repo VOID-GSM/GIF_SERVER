@@ -50,6 +50,10 @@ public class FormException extends ResponseStatusException {
         return new FormException(HttpStatus.NOT_FOUND, "제출한 양식이 없습니다.");
     }
 
+    public static FormException ownTeamSubmitForbidden() {
+        return new FormException(HttpStatus.FORBIDDEN, "자기 팀 제출의 마감 준수 여부는 변경할 수 없습니다.");
+    }
+
     public static FormException incompleteForm() {
         return new FormException(HttpStatus.BAD_REQUEST, "제목, 마감일, 양식 제목, 설명 중 공백이 있습니다.");
     }
