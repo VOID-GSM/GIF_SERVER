@@ -78,8 +78,9 @@ public class NoticeService {
         if (!teacherOnly && saved.getTargetProjectIds().isEmpty()) {
             noticeNotifier.sendDiscordAfterCommit(saved, resolveMentionRoleIds(saved));
         }
+        // 공지 작성은 선생님(ADMIN)과 학생회(USER)만 할 수 있으므로 USER 작성자는 학생회다
         noticeNotifier.notifyTaggedTeachers(saved, taggedTeachers.stream().map(UserEntity::getId).toList(),
-                user.userId(), user.name());
+                user.userId(), user.name(), user.role() == Role.USER && user.studentCouncil());
 
         return saved.getId();
     }
