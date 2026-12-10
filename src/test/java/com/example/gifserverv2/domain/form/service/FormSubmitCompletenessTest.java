@@ -15,7 +15,9 @@ import com.example.gifserverv2.domain.project.repository.ProjectMemberRepository
 import com.example.gifserverv2.domain.project.repository.ProjectRepository;
 import com.example.gifserverv2.domain.push.service.PushSenderService;
 import com.example.gifserverv2.domain.user.entity.ClientRole;
+import com.example.gifserverv2.domain.user.entity.Role;
 import com.example.gifserverv2.global.file.FileStorageService;
+import com.example.gifserverv2.global.security.AuthenticatedUser;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -79,7 +81,7 @@ class FormSubmitCompletenessTest {
 
         Long submitId = clientFormService.submitForm(USER_ID, submitRequest(form, text(form, "소개")));
 
-        SubmitDetailFormResponse mySubmit = clientFormService.getMySubmit(form.getId(), projectId);
+        SubmitDetailFormResponse mySubmit = clientFormService.getMySubmit(member(), form.getId(), projectId);
         assertThat(mySubmit.complete()).isFalse();
         assertThat(mySubmit.missingRequiredFieldIds()).containsExactly(logo, banner);
         assertThat(adminFormService.getSubmitListByForm(form.getId())).singleElement()
@@ -88,7 +90,7 @@ class FormSubmitCompletenessTest {
         formFileWriterService.persistUpload(submitId, logo, "/files/form/logo.png", 10L, "logo.png");
         formFileWriterService.persistUpload(submitId, banner, "/files/form/banner.png", 10L, "banner.png");
 
-        SubmitDetailFormResponse uploaded = clientFormService.getMySubmit(form.getId(), projectId);
+        SubmitDetailFormResponse uploaded = clientFormService.getMySubmit(member(), form.getId(), projectId);
         assertThat(uploaded.complete()).isTrue();
         assertThat(uploaded.missingRequiredFieldIds()).isEmpty();
     }
@@ -99,7 +101,7 @@ class FormSubmitCompletenessTest {
 
         Long submitId = clientFormService.submitForm(USER_ID, submitRequest(form));
 
-        SubmitDetailFormResponse mySubmit = clientFormService.getMySubmit(form.getId(), projectId);
+        SubmitDetailFormResponse mySubmit = clientFormService.getMySubmit(member(), form.getId(), projectId);
         assertThat(mySubmit.submitId()).isEqualTo(submitId);
         assertThat(mySubmit.answers()).isEmpty();
         assertThat(mySubmit.missingRequiredFieldIds()).containsExactly(fieldId(form, "로고"));
@@ -116,7 +118,7 @@ class FormSubmitCompletenessTest {
 
         formFileWriterService.removeAnswer(USER_ID, submitId, logo);
 
-        assertThat(clientFormService.getMySubmit(form.getId(), projectId).missingRequiredFieldIds()).containsExactly(logo);
+        assertThat(clientFormService.getMySubmit(member(), form.getId(), projectId).missingRequiredFieldIds()).containsExactly(logo);
     }
 
     @Test
@@ -127,7 +129,7 @@ class FormSubmitCompletenessTest {
         clientFormService.submitForm(USER_ID, submitRequest(form,
                 new SubmitFormRequest.AnswerRequest(video, "https://youtu.be/x", null, "https://youtu.be/x", null)));
 
-        assertThat(clientFormService.getMySubmit(form.getId(), projectId).complete()).isTrue();
+        assertThat(clientFormService.getMySubmit(member(), form.getId(), projectId).complete()).isTrue();
     }
 
     @Test
@@ -153,7 +155,7 @@ class FormSubmitCompletenessTest {
         assertBadRequest(() -> clientFormService.updateSubmit(USER_ID, new UpdateSubmitRequest(submitId,
                         List.of(new UpdateSubmitAnswerRequest(fieldId(form, "비고"), "비고", null, null, null, null)))),
                 "'소개' 항목은 필수 입력입니다.");
-        assertThat(clientFormService.getMySubmit(form.getId(), projectId).complete()).isTrue();
+        assertThat(clientFormService.getMySubmit(member(), form.getId(), projectId).complete()).isTrue();
     }
 
     @Test
@@ -166,7 +168,7 @@ class FormSubmitCompletenessTest {
         clientFormService.updateSubmit(USER_ID, new UpdateSubmitRequest(submitId,
                 List.of(new UpdateSubmitAnswerRequest(fieldId(form, "소개"), "고친 소개", null, null, null, null))));
 
-        assertThat(clientFormService.getMySubmit(form.getId(), projectId).missingRequiredFieldIds()).containsExactly(logo);
+        assertThat(clientFormService.getMySubmit(member(), form.getId(), projectId).missingRequiredFieldIds()).containsExactly(logo);
     }
 
     @Test
@@ -183,7 +185,7 @@ class FormSubmitCompletenessTest {
             formFieldRepository.save(field);
         }
 
-        assertThat(clientFormService.getMySubmit(form.getId(), projectId).missingRequiredFieldIds()).containsExactly(note, video);
+        assertThat(clientFormService.getMySubmit(member(), form.getId(), projectId).missingRequiredFieldIds()).containsExactly(note, video);
     }
 
     @Test
@@ -195,7 +197,7 @@ class FormSubmitCompletenessTest {
                 List.of(new SubmitFormRequest.CalendarEventRequest("기획", LocalDate.now().toString(),
                         LocalDate.now().toString(), "#FF8A00")), null, null)));
 
-        assertThat(clientFormService.getMySubmit(form.getId(), projectId).complete()).isTrue();
+        assertThat(clientFormService.getMySubmit(member(), form.getId(), projectId).complete()).isTrue();
     }
 
     private void assertBadRequest(Runnable action, String message) {
@@ -206,6 +208,10 @@ class FormSubmitCompletenessTest {
                     assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
                     assertThat(ex.getReason()).isEqualTo(message);
                 });
+    }
+
+    private static AuthenticatedUser member() {
+        return new AuthenticatedUser(USER_ID, "leader@gsm.hs.kr", "팀장", "2101", Role.USER, null, null, false, ClientRole.LEADER);
     }
 
     private SubmitFormRequest submitRequest(Form form, SubmitFormRequest.AnswerRequest... answers) {

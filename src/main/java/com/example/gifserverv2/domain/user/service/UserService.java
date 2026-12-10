@@ -175,6 +175,7 @@ public class UserService {
                 user.getAdminRole() != null ? user.getAdminRole().name() : null,
                 user.getAdminTeam(),
                 user.isGradeHead(),
+                user.isStudentCouncil(),
                 user.getClientRole() != null ? user.getClientRole().name() : null,
                 projectId,
                 clientTeam,

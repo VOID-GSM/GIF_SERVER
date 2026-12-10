@@ -33,6 +33,7 @@ public class JwtTokenProvider {
                 .claim("studentNumber", user.getStudentNumber())
                 .claim("role", user.getEffectiveRole().name())
                 .claim("gradeHead", user.isGradeHead())
+                .claim("studentCouncil", user.isStudentCouncil())
                 .issuedAt(now)
                 .expiration(expiration)
                 .signWith(secretKey);

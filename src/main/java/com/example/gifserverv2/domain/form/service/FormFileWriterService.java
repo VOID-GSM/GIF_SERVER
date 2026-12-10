@@ -36,6 +36,7 @@ public class FormFileWriterService {
 
         FormField field = formFieldRepository.findById(fieldId)
                 .orElseThrow(FormException::fieldNotFound);
+        validateFieldInSubmitForm(submit, field);
 
         if (field.getType() != FormField.FieldType.FILE) {
             throw new FormException(HttpStatus.BAD_REQUEST, "파일 업로드 항목이 아닙니다.");
@@ -58,6 +59,7 @@ public class FormFileWriterService {
                 .orElseThrow(() -> new FormException(HttpStatus.NOT_FOUND, "제출 내역을 찾을 수 없습니다."));
         FormField field = formFieldRepository.findById(fieldId)
                 .orElseThrow(FormException::fieldNotFound);
+        validateFieldInSubmitForm(submit, field);
 
         formFieldAnswerRepository.findByFormSubmitIdAndFormFieldId(submitId, fieldId)
                 .ifPresent(formFieldAnswerRepository::delete);
@@ -91,5 +93,11 @@ public class FormFileWriterService {
         submit.clearAiSummary();
 
         return filePath;
+    }
+
+    private void validateFieldInSubmitForm(FormSubmit submit, FormField field) {
+        if (!field.getForm().getId().equals(submit.getForm().getId())) {
+            throw FormException.fieldNotInForm();
+        }
     }
 }

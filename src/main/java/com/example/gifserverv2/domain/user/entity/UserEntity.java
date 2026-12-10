@@ -46,6 +46,9 @@ public class UserEntity {
     @Column(name = "grade_head", nullable = false, columnDefinition = "boolean default false")
     private boolean gradeHead = false;
 
+    @Column(name = "student_council", nullable = false, columnDefinition = "boolean default false")
+    private boolean studentCouncil = false;
+
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(name = "client_role", length = 20)
@@ -135,6 +138,10 @@ public class UserEntity {
 
     public boolean isGradeHead() {
         return gradeHead;
+    }
+
+    public boolean isStudentCouncil() {
+        return studentCouncil;
     }
 
     public ClientRole getClientRole() {
@@ -238,6 +245,10 @@ public class UserEntity {
         } else {
             this.role = Role.USER;
         }
+    }
+
+    public void updateStudentCouncil(boolean studentCouncil) {
+        this.studentCouncil = studentCouncil;
     }
 
     public void updateAdminTeam(String adminTeam) {

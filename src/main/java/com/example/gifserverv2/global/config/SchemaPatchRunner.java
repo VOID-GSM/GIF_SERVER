@@ -143,6 +143,8 @@ public class SchemaPatchRunner implements ApplicationRunner {
             new ColumnSpec("project", "ai_summary_ja", "VARCHAR(1000) NULL"),
             // 담당 교사 배정 요청자. 응답 알림을 받을 선생님 (#289)
             new ColumnSpec("project_teacher_assignment", "requested_by", "BIGINT NULL"),
+            // 학생회 여부. DataGSM 학생 로그인 때마다 갱신한다
+            new ColumnSpec("users", "student_council", "TINYINT(1) NOT NULL DEFAULT 0"),
     };
 
     /**

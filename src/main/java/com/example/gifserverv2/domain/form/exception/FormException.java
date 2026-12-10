@@ -19,6 +19,10 @@ public class FormException extends ResponseStatusException {
         return new FormException(HttpStatus.NOT_FOUND, "양식 항목을 찾을 수 없습니다.");
     }
 
+    public static FormException fieldNotInForm() {
+        return new FormException(HttpStatus.BAD_REQUEST, "해당 양식에 존재하지 않는 항목입니다.");
+    }
+
     public static FormException deadlinePassed() {
         return new FormException(HttpStatus.BAD_REQUEST, "마감일이 지난 양식은 수정할 수 없습니다.");
     }
@@ -44,6 +48,10 @@ public class FormException extends ResponseStatusException {
     public static FormException notSubmitted() {
 
         return new FormException(HttpStatus.NOT_FOUND, "제출한 양식이 없습니다.");
+    }
+
+    public static FormException ownTeamSubmitForbidden() {
+        return new FormException(HttpStatus.FORBIDDEN, "자기 팀 제출의 마감 준수 여부는 변경할 수 없습니다.");
     }
 
     public static FormException incompleteForm() {

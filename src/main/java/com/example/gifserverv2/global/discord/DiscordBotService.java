@@ -26,7 +26,7 @@ public class DiscordBotService {
     @Value("${app.discord.title-prefix:}")
     private String titlePrefix;
 
-    public void sendNotice(String title, String content, List<String> mentionRoleIds) {
+    public void sendNotice(String title, String content, String linkUrl, List<String> mentionRoleIds) {
         if (jda == null) {
             log.warn("디스코드 봇이 초기화되지 않아 메시지를 보내지 않습니다.");
             return;
@@ -51,7 +51,7 @@ public class DiscordBotService {
                 List<String> guildRoleIds = mentionRoleIds.stream()
                         .filter(roleId -> channel.getGuild().getRoleById(roleId) != null)
                         .toList();
-                channel.sendMessage(buildMessage(title, content, guildRoleIds))
+                channel.sendMessage(buildMessage(title, content, linkUrl, guildRoleIds))
                         .setAllowedMentions(EnumSet.noneOf(Message.MentionType.class))
                         .mentionRoles(guildRoleIds)
                         .queue();
@@ -61,7 +61,7 @@ public class DiscordBotService {
         }
     }
 
-    private String buildMessage(String title, String content, List<String> roleIds) {
+    private String buildMessage(String title, String content, String linkUrl, List<String> roleIds) {
         StringBuilder message = new StringBuilder();
         if (!roleIds.isEmpty()) {
             message.append(roleIds.stream()
@@ -75,13 +75,15 @@ public class DiscordBotService {
         }
         message.append(title.replace('\n', ' ')).append('\n').append(content);
 
-        if (message.length() <= Message.MAX_CONTENT_LENGTH) {
-            return message.toString();
+        String link = linkUrl == null ? "" : "\n\n[공지 보러 가기](<" + linkUrl + ">)";
+        int limit = Message.MAX_CONTENT_LENGTH - link.length();
+        if (message.length() <= limit) {
+            return message + link;
         }
-        int end = Message.MAX_CONTENT_LENGTH - 1;
+        int end = limit - 1;
         if (Character.isHighSurrogate(message.charAt(end - 1))) {
             end--;
         }
-        return message.substring(0, end) + "…";
+        return message.substring(0, end) + "…" + link;
     }
 }

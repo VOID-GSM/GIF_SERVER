@@ -78,15 +78,16 @@ public class NoticeService {
         if (!teacherOnly && saved.getTargetProjectIds().isEmpty()) {
             noticeNotifier.sendDiscordAfterCommit(saved, resolveMentionRoleIds(saved));
         }
+        // 공지 작성은 선생님(ADMIN)과 학생회(USER)만 할 수 있으므로 USER 작성자는 학생회다
         noticeNotifier.notifyTaggedTeachers(saved, taggedTeachers.stream().map(UserEntity::getId).toList(),
-                user.userId(), user.name());
+                user.userId(), user.name(), user.role() == Role.USER && user.studentCouncil());
 
         return saved.getId();
     }
 
     @Transactional(readOnly = true)
     public List<ListNoticeResponse> getAllNotices(AuthenticatedUser viewer) {
-        List<Notice> notices = isTeacher(viewer)
+        List<Notice> notices = canViewTeacherOnly(viewer)
                 ? noticeRepository.findAllByOrderByCreatedAtDesc()
                 : noticeRepository.findAllByTeacherOnlyFalseOrderByCreatedAtDesc();
         Map<Long, String> teamNameMap = getTeamNameMap(notices);
@@ -100,9 +101,9 @@ public class NoticeService {
 
     @Transactional(readOnly = true)
     public DetailNoticeResponse getNotice(Long noticeId, AuthenticatedUser viewer) {
-        // 학생에게는 선생님 전용 공지가 있다는 사실도 알리지 않도록 없는 공지와 같게 응답한다
+        // 학생회가 아닌 학생에게는 선생님 전용 공지가 있다는 사실도 알리지 않도록 없는 공지와 같게 응답한다
         Notice notice = noticeRepository.findById(noticeId)
-                .filter(n -> !n.isTeacherOnly() || isTeacher(viewer))
+                .filter(n -> !n.isTeacherOnly() || canViewTeacherOnly(viewer))
                 .orElseThrow(NoticeException::notFound);
 
         Map<Long, String> teamNameMap = getTeamNameMap(List.of(notice));
@@ -126,8 +127,9 @@ public class NoticeService {
         noticeRepository.delete(notice);
     }
 
-    private static boolean isTeacher(AuthenticatedUser viewer) {
-        return viewer != null && viewer.role() == Role.ADMIN;
+    private static boolean canViewTeacherOnly(AuthenticatedUser viewer) {
+        return viewer != null && (viewer.role() == Role.ADMIN
+                || (viewer.role() == Role.USER && viewer.studentCouncil()));
     }
 
     private static boolean isEmpty(List<?> values) {
