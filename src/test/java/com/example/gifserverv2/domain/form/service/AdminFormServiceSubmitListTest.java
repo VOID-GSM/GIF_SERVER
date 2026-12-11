@@ -1,6 +1,7 @@
 package com.example.gifserverv2.domain.form.service;
 
 import com.example.gifserverv2.domain.form.dto.response.SubmitDetailFormResponse;
+import com.example.gifserverv2.domain.form.repository.FormFieldAnswerRepository;
 import com.example.gifserverv2.domain.form.repository.FormRepository;
 import com.example.gifserverv2.domain.form.repository.FormSubmitRepository;
 import com.example.gifserverv2.domain.project.repository.ProjectMemberRepository;
@@ -13,6 +14,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.transaction.AfterTransaction;
 
 import java.util.List;
 
@@ -26,8 +29,10 @@ import static org.mockito.Mockito.mock;
 class AdminFormServiceSubmitListTest {
 
     @Autowired EntityManager em;
+    @Autowired JdbcTemplate jdbcTemplate;
     @Autowired FormRepository formRepository;
     @Autowired FormSubmitRepository formSubmitRepository;
+    @Autowired FormFieldAnswerRepository formFieldAnswerRepository;
     @Autowired ProjectRepository projectRepository;
     @Autowired ProjectMemberRepository projectMemberRepository;
     @Autowired UserRepository userRepository;
@@ -36,7 +41,7 @@ class AdminFormServiceSubmitListTest {
 
     @BeforeEach
     void setUp() {
-        adminFormService = new AdminFormService(formRepository, formSubmitRepository,
+        adminFormService = new AdminFormService(formRepository, formSubmitRepository, formFieldAnswerRepository,
                 new QueryFormService(formRepository), projectRepository, projectMemberRepository, userRepository,
                 mock(PushSenderService.class), mock(FileStorageService.class));
     }
@@ -60,6 +65,15 @@ class AdminFormServiceSubmitListTest {
                         SubmitDetailFormResponse.AnswerResponse::textAnswer)
                 .containsExactly(org.assertj.core.groups.Tuple.tuple(1L, "아이디어"));
         assertThat(submits.get(0).complete()).isTrue();
+    }
+
+    // H2의 SET REFERENTIAL_INTEGRITY는 트랜잭션을 커밋하므로 테스트 롤백으로 지워지지 않는다
+    @AfterTransaction
+    void cleanUp() {
+        jdbcTemplate.execute("SET REFERENTIAL_INTEGRITY FALSE");
+        List.of("form_field_answer", "form_submit", "form_field", "form")
+                .forEach(table -> jdbcTemplate.execute("delete from " + table));
+        jdbcTemplate.execute("SET REFERENTIAL_INTEGRITY TRUE");
     }
 
     private void insert(String sql) {
