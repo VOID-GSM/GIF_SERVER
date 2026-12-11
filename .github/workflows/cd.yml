@@ -14,11 +14,23 @@ jobs:
           mkdir -p ~/.ssh
           echo "${{ secrets.SERVER_SSH_KEY }}" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
-          ssh-keyscan -p 24105 ssh.gsmsv.site >> ~/.ssh/known_hosts 2>/dev/null || true
+          for attempt in 1 2 3 4 5 6; do
+            keys="$(ssh-keyscan -T 10 -p 24105 ssh.gsmsv.site 2>/dev/null || true)"
+            if [ -n "$keys" ]; then
+              echo "$keys" >> ~/.ssh/known_hosts
+              exit 0
+            fi
+            echo "호스트 키 조회 실패 (시도 $attempt/6), 10초 후 재시도"
+            sleep 10
+          done
+          echo "호스트 키를 가져오지 못했습니다"
+          exit 1
 
       - name: 서버 배포 (SSH)
         run: |
-          ssh -p 24105 -i ~/.ssh/id_ed25519 ubuntu@ssh.gsmsv.site << 'EOF'
+          for attempt in 1 2 3 4 5 6; do
+            set +e
+          ssh -o ConnectTimeout=15 -o ServerAliveInterval=30 -p 24105 -i ~/.ssh/id_ed25519 ubuntu@ssh.gsmsv.site << 'EOF'
           set -e
           cd ~/GIF_SERVER
           git fetch origin main
@@ -27,6 +39,15 @@ jobs:
           docker compose up -d --build
           docker image prune -f
           EOF
+            status=$?
+            set -e
+            if [ "$status" -ne 255 ]; then
+              exit "$status"
+            fi
+            echo "SSH 연결 실패 (시도 $attempt/6), 10초 후 재시도"
+            sleep 10
+          done
+          exit 255
 
       - name: GIF_SERVER CD Discord Notification (success)
         if: ${{ success() }}
