@@ -243,7 +243,7 @@ public class ClientFormService {
         validateCanViewProject(viewer, projectId);
 
         FormSubmit submit = formSubmitRepository
-                .findByFormIdAndProjectIdWithAnswersAndFields(formId, projectId)
+                .findByFormIdAndProjectIdWithAnswers(formId, projectId)
                 .orElseThrow(FormException::notSubmitted);
 
         String teamName = projectRepository.findById(projectId)

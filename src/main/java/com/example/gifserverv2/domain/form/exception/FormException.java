@@ -98,4 +98,8 @@ public class FormException extends ResponseStatusException {
     public static FormException cannotChangeRequiredToOptional(String fieldTitle) {
         return new FormException(HttpStatus.BAD_REQUEST, "'" + fieldTitle + "' 항목은 필수 항목에서 선택 항목으로 변경할 수 없습니다.");
     }
+
+    public static FormException cannotDeleteAnsweredField(String fieldTitle) {
+        return new FormException(HttpStatus.CONFLICT, "'" + fieldTitle + "' 항목은 제출된 답변이 있어 삭제할 수 없습니다.");
+    }
 }

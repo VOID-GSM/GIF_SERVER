@@ -58,13 +58,15 @@ public class FormController {
     @Operation(summary = "양식 수정 (MASTER·VOID)", description = """
             양식 전체를 요청 내용으로 **덮어쓴다**. 생략한(null) 값은 null로 저장되므로 바꾸지 않을 값도 함께 보내야 한다.
             - `fields`: 기존 항목은 `id`를 넣어 보내고, 새 항목은 `id` 없이 보낸다. 요청에 없는 기존 항목은 삭제된다.
+            - 제출된 답변이 있는 항목은 삭제할 수 없다.
             - 필수 항목을 선택 항목으로 바꿀 수는 없다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "수정 성공"),
             @ApiResponse(responseCode = "400", description = "마감일이 과거, 필수→선택 변경, 지원하지 않는 확장자"),
             @ApiResponse(responseCode = "401", description = "사용자를 찾을 수 없음"),
             @ApiResponse(responseCode = "403", description = "선생님이 아니거나 MASTER·VOID가 아님"),
-            @ApiResponse(responseCode = "404", description = "존재하지 않는 양식")
+            @ApiResponse(responseCode = "404", description = "존재하지 않는 양식"),
+            @ApiResponse(responseCode = "409", description = "제출된 답변이 있는 항목을 삭제")
     })
     @PatchMapping("/update")
     @PreAuthorize("hasRole('ADMIN')")

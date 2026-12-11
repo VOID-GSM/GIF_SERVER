@@ -71,7 +71,7 @@ public record SubmitDetailFormResponse(
         boolean deadlineComplied = submit.isDeadlineComplied();
         List<Long> missingRequiredFieldIds = missingRequiredFieldIds(submit);
 
-        List<AnswerResponse> answerResponses = submit.getAnswers().stream()
+        List<AnswerResponse> answerResponses = submit.getAnswersOfCurrentFields().stream()
                 .map(a -> {
                     List<CalendarEventResponse> events = a.getCalendarEvents().stream()
                             .map(e -> new CalendarEventResponse(
@@ -111,7 +111,7 @@ public record SubmitDetailFormResponse(
     }
 
     private static List<Long> missingRequiredFieldIds(FormSubmit submit) {
-        Set<Long> answeredFieldIds = submit.getAnswers().stream()
+        Set<Long> answeredFieldIds = submit.getAnswersOfCurrentFields().stream()
                 .filter(SubmitDetailFormResponse::hasAnswer)
                 .map(a -> a.getFormField().getId())
                 .collect(Collectors.toSet());
