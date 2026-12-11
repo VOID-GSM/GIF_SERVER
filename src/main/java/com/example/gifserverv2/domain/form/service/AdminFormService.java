@@ -10,6 +10,7 @@ import com.example.gifserverv2.domain.form.entity.FormField;
 import com.example.gifserverv2.domain.form.entity.FormFieldAnswer;
 import com.example.gifserverv2.domain.form.entity.FormSubmit;
 import com.example.gifserverv2.domain.form.exception.FormException;
+import com.example.gifserverv2.domain.form.repository.FormFieldAnswerRepository;
 import com.example.gifserverv2.domain.form.repository.FormRepository;
 import com.example.gifserverv2.domain.form.repository.FormSubmitRepository;
 import com.example.gifserverv2.domain.project.entity.Project;
@@ -32,6 +33,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -43,6 +45,7 @@ public class AdminFormService {
 
     private final FormRepository formRepository;
     private final FormSubmitRepository formSubmitRepository;
+    private final FormFieldAnswerRepository formFieldAnswerRepository;
     private final QueryFormService queryFormService;
     private final ProjectRepository projectRepository;
     private final ProjectMemberRepository projectMemberRepository;
@@ -124,7 +127,26 @@ public class AdminFormService {
             }
         }
 
+        validateRemovedFieldsHaveNoAnswers(form.getFields(), reconciledFields);
         form.update(request.title(), request.description(), request.deadline(), request.targetGrade(), reconciledFields);
+    }
+
+    private void validateRemovedFieldsHaveNoAnswers(List<FormField> currentFields, List<FormField> keptFields) {
+        List<FormField> removedFields = currentFields.stream()
+                .filter(field -> !keptFields.contains(field))
+                .toList();
+        if (removedFields.isEmpty()) {
+            return;
+        }
+
+        Set<Long> answeredFieldIds = new HashSet<>(formFieldAnswerRepository.findAnsweredFieldIds(
+                removedFields.stream().map(FormField::getId).toList()));
+        removedFields.stream()
+                .filter(field -> answeredFieldIds.contains(field.getId()))
+                .findFirst()
+                .ifPresent(field -> {
+                    throw FormException.cannotDeleteAnsweredField(field.getTitle());
+                });
     }
 
     private String normalizeExtensions(FormField.FieldType type, List<String> extensions) {
