@@ -6,6 +6,8 @@ import lombok.*;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Entity
 @Table(name = "form_submit")
@@ -45,6 +47,15 @@ public class FormSubmit {
     @PrePersist
     public void prePersist() {
         this.submittedAt = LocalDateTime.now();
+    }
+
+    public List<FormFieldAnswer> getAnswersOfCurrentFields() {
+        Set<Long> fieldIds = form.getFields().stream()
+                .map(FormField::getId)
+                .collect(Collectors.toSet());
+        return answers.stream()
+                .filter(answer -> fieldIds.contains(answer.getFormField().getId()))
+                .toList();
     }
 
     public void updateAiSummary(String aiSummary) {

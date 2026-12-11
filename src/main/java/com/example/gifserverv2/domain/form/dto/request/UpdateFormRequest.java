@@ -16,7 +16,7 @@ public record UpdateFormRequest(
         LocalDateTime deadline,
         @Schema(description = "대상 학년. null이면 전체 학년", example = "2")
         Integer targetGrade,
-        @Schema(description = "항목 목록. 요청에 없는 기존 항목은 삭제된다")
+        @Schema(description = "항목 목록. 요청에 없는 기존 항목은 삭제된다. 제출된 답변이 있는 항목은 삭제할 수 없다")
         List<FieldRequest> fields
 ) {
     @Schema(description = "양식 항목")
