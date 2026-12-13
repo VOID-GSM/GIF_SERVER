@@ -1,14 +1,21 @@
 package com.example.gifserverv2.global.discord;
 
 import net.dv8tion.jda.api.JDA;
+import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.Guild;
+import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.Role;
-import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
+import net.dv8tion.jda.api.entities.channel.concrete.ThreadChannel;
+import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel;
+import net.dv8tion.jda.api.entities.channel.middleman.StandardGuildMessageChannel;
 import net.dv8tion.jda.api.requests.restaction.MessageCreateAction;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.EnumSet;
@@ -17,7 +24,9 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.RETURNS_SELF;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -28,17 +37,26 @@ class DiscordBotServiceTest {
 
     private DiscordBotService discordBotService;
     private MessageCreateAction action;
-    private TextChannel channel;
+    private JDA jda;
+    private StandardGuildMessageChannel channel;
+    private Member selfMember;
+    private Role gsmRole;
 
     @BeforeEach
     void setUp() {
-        JDA jda = mock(JDA.class);
+        jda = mock(JDA.class);
         Guild guild = mock(Guild.class);
-        channel = mock(TextChannel.class);
+        channel = mock(StandardGuildMessageChannel.class);
+        selfMember = mock(Member.class);
         action = mock(MessageCreateAction.class, RETURNS_SELF);
-        when(jda.getTextChannelById("1")).thenReturn(channel);
+        when(jda.getStatus()).thenReturn(JDA.Status.CONNECTED);
+        when(jda.getChannelById(StandardGuildMessageChannel.class, "1")).thenReturn(channel);
         when(channel.getGuild()).thenReturn(guild);
-        when(guild.getRoleById(GSM_ROLE)).thenReturn(mock(Role.class));
+        when(guild.getSelfMember()).thenReturn(selfMember);
+        when(selfMember.getPermissions(channel)).thenReturn(EnumSet.of(Permission.VIEW_CHANNEL, Permission.MESSAGE_SEND));
+        gsmRole = mock(Role.class);
+        when(gsmRole.isMentionable()).thenReturn(true);
+        when(guild.getRoleById(GSM_ROLE)).thenReturn(gsmRole);
         when(channel.sendMessage(anyString())).thenReturn(action);
 
         discordBotService = new DiscordBotService();
@@ -117,6 +135,72 @@ class DiscordBotServiceTest {
                 .hasSize(Message.MAX_CONTENT_LENGTH)
                 .startsWith("# 제목\n")
                 .endsWith("…" + link);
+    }
+
+    @Test
+    void 메시지_보내기_권한이_없으면_보내지_않는다() {
+        when(selfMember.getPermissions(channel)).thenReturn(EnumSet.of(Permission.VIEW_CHANNEL));
+
+        discordBotService.sendNotice("제목", "내용", null, List.of());
+
+        verify(channel, never()).sendMessage(anyString());
+    }
+
+    @Test
+    void 채널을_찾지_못하면_다음_채널로_보낸다() {
+        ReflectionTestUtils.setField(discordBotService, "noticeChannelIds", "999,1");
+
+        discordBotService.sendNotice("제목", "내용", null, List.of());
+
+        assertThat(sentMessage()).isEqualTo("# 제목\n내용");
+    }
+
+    @Test
+    void 전송_결과를_성공_실패_콜백으로_받는다() {
+        discordBotService.sendNotice("제목", "내용", null, List.of());
+
+        verify(action).queue(any(), any());
+        verify(action, never()).queue();
+    }
+
+    @Test
+    void 스레드_채널_ID면_보내지_않는다() {
+        ThreadChannel thread = mock(ThreadChannel.class);
+        when(jda.getChannelById(GuildMessageChannel.class, "2")).thenReturn(thread);
+        Guild guild = channel.getGuild();
+        when(thread.getGuild()).thenReturn(guild);
+        when(selfMember.getPermissions(thread)).thenReturn(EnumSet.of(Permission.VIEW_CHANNEL, Permission.MESSAGE_SEND));
+        when(thread.sendMessage(anyString())).thenReturn(action);
+        ReflectionTestUtils.setField(discordBotService, "noticeChannelIds", "2");
+
+        discordBotService.sendNotice("제목", "내용", null, List.of());
+
+        verify(thread, never()).sendMessage(anyString());
+        verify(channel, never()).sendMessage(anyString());
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void 멘션_허용이_아닌_역할이면_경고를_남기고_그대로_보낸다(CapturedOutput output) {
+        when(gsmRole.isMentionable()).thenReturn(false);
+
+        discordBotService.sendNotice("제목", "내용", null, List.of(GSM_ROLE));
+
+        assertThat(sentMessage()).isEqualTo("<@&111>\n# 제목\n내용");
+        verify(action).mentionRoles(List.of(GSM_ROLE));
+        assertThat(output).contains("멘션 허용이 아닌 역할이라 알림이 울리지 않습니다", "roleIds=[" + GSM_ROLE + "]");
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void 봇에게_전체_멘션_권한이_있으면_멘션_경고를_남기지_않는다(CapturedOutput output) {
+        when(gsmRole.isMentionable()).thenReturn(false);
+        when(selfMember.getPermissions(channel)).thenReturn(EnumSet.of(Permission.VIEW_CHANNEL, Permission.MESSAGE_SEND, Permission.MESSAGE_MENTION_EVERYONE));
+
+        discordBotService.sendNotice("제목", "내용", null, List.of(GSM_ROLE));
+
+        assertThat(sentMessage()).isEqualTo("<@&111>\n# 제목\n내용");
+        assertThat(output).doesNotContain("멘션 허용이 아닌 역할이라");
     }
 
     private String sentMessage() {
