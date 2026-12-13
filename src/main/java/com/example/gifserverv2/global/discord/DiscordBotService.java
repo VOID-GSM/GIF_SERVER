@@ -39,6 +39,9 @@ public class DiscordBotService {
             log.warn("공지 채널 ID가 설정되지 않아 메시지를 보내지 않습니다.");
             return;
         }
+        if (jda.getStatus() != JDA.Status.CONNECTED) {
+            log.warn("디스코드 봇이 연결되지 않은 상태에서 전송을 시도합니다. status={}", jda.getStatus());
+        }
 
         List<String> channelIds = Arrays.stream(noticeChannelIds.split(","))
                 .map(String::trim)
@@ -66,7 +69,10 @@ public class DiscordBotService {
                 channel.sendMessage(buildMessage(title, content, linkUrl, guildRoleIds))
                         .setAllowedMentions(EnumSet.noneOf(Message.MentionType.class))
                         .mentionRoles(guildRoleIds)
-                        .queue();
+                        .queue(
+                                message -> log.info("디스코드 메시지 전송 완료. channelId={}, messageId={}", channelId, message.getId()),
+                                error -> log.error("디스코드 메시지 전송 실패. channelId={}", channelId, error)
+                        );
             } catch (Exception e) {
                 log.error("디스코드 메시지 전송 실패. channelId={}", channelId, e);
             }

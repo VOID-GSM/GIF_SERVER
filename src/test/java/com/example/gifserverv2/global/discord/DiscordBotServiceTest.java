@@ -19,6 +19,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.RETURNS_SELF;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -31,16 +32,18 @@ class DiscordBotServiceTest {
 
     private DiscordBotService discordBotService;
     private MessageCreateAction action;
+    private JDA jda;
     private GuildMessageChannel channel;
     private Member selfMember;
 
     @BeforeEach
     void setUp() {
-        JDA jda = mock(JDA.class);
+        jda = mock(JDA.class);
         Guild guild = mock(Guild.class);
         channel = mock(GuildMessageChannel.class);
         selfMember = mock(Member.class);
         action = mock(MessageCreateAction.class, RETURNS_SELF);
+        when(jda.getStatus()).thenReturn(JDA.Status.CONNECTED);
         when(jda.getChannelById(GuildMessageChannel.class, "1")).thenReturn(channel);
         when(channel.getGuild()).thenReturn(guild);
         when(guild.getSelfMember()).thenReturn(selfMember);
@@ -142,6 +145,14 @@ class DiscordBotServiceTest {
         discordBotService.sendNotice("제목", "내용", null, List.of());
 
         assertThat(sentMessage()).isEqualTo("# 제목\n내용");
+    }
+
+    @Test
+    void 전송_결과를_성공_실패_콜백으로_받는다() {
+        discordBotService.sendNotice("제목", "내용", null, List.of());
+
+        verify(action).queue(any(), any());
+        verify(action, never()).queue();
     }
 
     private String sentMessage() {
