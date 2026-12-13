@@ -12,7 +12,10 @@ import net.dv8tion.jda.api.entities.channel.middleman.StandardGuildMessageChanne
 import net.dv8tion.jda.api.requests.restaction.MessageCreateAction;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.EnumSet;
@@ -37,6 +40,7 @@ class DiscordBotServiceTest {
     private JDA jda;
     private StandardGuildMessageChannel channel;
     private Member selfMember;
+    private Role gsmRole;
 
     @BeforeEach
     void setUp() {
@@ -50,7 +54,9 @@ class DiscordBotServiceTest {
         when(channel.getGuild()).thenReturn(guild);
         when(guild.getSelfMember()).thenReturn(selfMember);
         when(selfMember.getPermissions(channel)).thenReturn(EnumSet.of(Permission.VIEW_CHANNEL, Permission.MESSAGE_SEND));
-        when(guild.getRoleById(GSM_ROLE)).thenReturn(mock(Role.class));
+        gsmRole = mock(Role.class);
+        when(gsmRole.isMentionable()).thenReturn(true);
+        when(guild.getRoleById(GSM_ROLE)).thenReturn(gsmRole);
         when(channel.sendMessage(anyString())).thenReturn(action);
 
         discordBotService = new DiscordBotService();
@@ -171,6 +177,30 @@ class DiscordBotServiceTest {
 
         verify(thread, never()).sendMessage(anyString());
         verify(channel, never()).sendMessage(anyString());
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void 멘션_허용이_아닌_역할이면_경고를_남기고_그대로_보낸다(CapturedOutput output) {
+        when(gsmRole.isMentionable()).thenReturn(false);
+
+        discordBotService.sendNotice("제목", "내용", null, List.of(GSM_ROLE));
+
+        assertThat(sentMessage()).isEqualTo("<@&111>\n# 제목\n내용");
+        verify(action).mentionRoles(List.of(GSM_ROLE));
+        assertThat(output).contains("멘션 허용이 아닌 역할이라 알림이 울리지 않습니다", "roleIds=[" + GSM_ROLE + "]");
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void 봇에게_전체_멘션_권한이_있으면_멘션_경고를_남기지_않는다(CapturedOutput output) {
+        when(gsmRole.isMentionable()).thenReturn(false);
+        when(selfMember.getPermissions(channel)).thenReturn(EnumSet.of(Permission.VIEW_CHANNEL, Permission.MESSAGE_SEND, Permission.MESSAGE_MENTION_EVERYONE));
+
+        discordBotService.sendNotice("제목", "내용", null, List.of(GSM_ROLE));
+
+        assertThat(sentMessage()).isEqualTo("<@&111>\n# 제목\n내용");
+        assertThat(output).doesNotContain("멘션 허용이 아닌 역할이라");
     }
 
     private String sentMessage() {

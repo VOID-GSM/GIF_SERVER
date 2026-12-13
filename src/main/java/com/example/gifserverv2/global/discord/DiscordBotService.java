@@ -4,6 +4,7 @@ import lombok.extern.slf4j.Slf4j;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.Message;
+import net.dv8tion.jda.api.entities.Role;
 import net.dv8tion.jda.api.entities.channel.middleman.StandardGuildMessageChannel;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -66,6 +67,17 @@ public class DiscordBotService {
                 List<String> guildRoleIds = mentionRoleIds.stream()
                         .filter(roleId -> channel.getGuild().getRoleById(roleId) != null)
                         .toList();
+                if (!granted.contains(Permission.MESSAGE_MENTION_EVERYONE)) {
+                    List<String> unmentionableRoleIds = guildRoleIds.stream()
+                            .filter(roleId -> {
+                                Role role = channel.getGuild().getRoleById(roleId);
+                                return role != null && !role.isMentionable();
+                            })
+                            .toList();
+                    if (!unmentionableRoleIds.isEmpty()) {
+                        log.warn("멘션 허용이 아닌 역할이라 알림이 울리지 않습니다. 역할의 멘션 허용이나 봇의 MESSAGE_MENTION_EVERYONE 권한을 확인하세요. channelId={}, roleIds={}", channelId, unmentionableRoleIds);
+                    }
+                }
                 channel.sendMessage(buildMessage(title, content, linkUrl, guildRoleIds))
                         .setAllowedMentions(EnumSet.noneOf(Message.MentionType.class))
                         .mentionRoles(guildRoleIds)
