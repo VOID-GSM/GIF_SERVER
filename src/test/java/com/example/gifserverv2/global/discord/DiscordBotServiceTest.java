@@ -4,7 +4,7 @@ import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.Role;
-import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
+import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel;
 import net.dv8tion.jda.api.requests.restaction.MessageCreateAction;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,15 +28,15 @@ class DiscordBotServiceTest {
 
     private DiscordBotService discordBotService;
     private MessageCreateAction action;
-    private TextChannel channel;
+    private GuildMessageChannel channel;
 
     @BeforeEach
     void setUp() {
         JDA jda = mock(JDA.class);
         Guild guild = mock(Guild.class);
-        channel = mock(TextChannel.class);
+        channel = mock(GuildMessageChannel.class);
         action = mock(MessageCreateAction.class, RETURNS_SELF);
-        when(jda.getTextChannelById("1")).thenReturn(channel);
+        when(jda.getChannelById(GuildMessageChannel.class, "1")).thenReturn(channel);
         when(channel.getGuild()).thenReturn(guild);
         when(guild.getRoleById(GSM_ROLE)).thenReturn(mock(Role.class));
         when(channel.sendMessage(anyString())).thenReturn(action);
@@ -117,6 +117,15 @@ class DiscordBotServiceTest {
                 .hasSize(Message.MAX_CONTENT_LENGTH)
                 .startsWith("# 제목\n")
                 .endsWith("…" + link);
+    }
+
+    @Test
+    void 채널을_찾지_못하면_다음_채널로_보낸다() {
+        ReflectionTestUtils.setField(discordBotService, "noticeChannelIds", "999,1");
+
+        discordBotService.sendNotice("제목", "내용", null, List.of());
+
+        assertThat(sentMessage()).isEqualTo("# 제목\n내용");
     }
 
     private String sentMessage() {

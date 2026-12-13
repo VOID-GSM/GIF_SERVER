@@ -3,7 +3,7 @@ package com.example.gifserverv2.global.discord;
 import lombok.extern.slf4j.Slf4j;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.entities.Message;
-import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
+import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -43,9 +43,9 @@ public class DiscordBotService {
 
         for (String channelId : channelIds) {
             try {
-                TextChannel channel = jda.getTextChannelById(channelId);
+                GuildMessageChannel channel = jda.getChannelById(GuildMessageChannel.class, channelId);
                 if (channel == null) {
-                    log.error("채널을 찾을 수 없습니다. channelId={}", channelId);
+                    log.error("채널을 찾을 수 없습니다. 봇이 채널이 있는 서버에 들어가 있는지 확인하세요. channelId={}", channelId);
                     continue;
                 }
                 List<String> guildRoleIds = mentionRoleIds.stream()
