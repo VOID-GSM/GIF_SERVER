@@ -6,7 +6,9 @@ import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.Role;
+import net.dv8tion.jda.api.entities.channel.concrete.ThreadChannel;
 import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel;
+import net.dv8tion.jda.api.entities.channel.middleman.StandardGuildMessageChannel;
 import net.dv8tion.jda.api.requests.restaction.MessageCreateAction;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,18 +35,18 @@ class DiscordBotServiceTest {
     private DiscordBotService discordBotService;
     private MessageCreateAction action;
     private JDA jda;
-    private GuildMessageChannel channel;
+    private StandardGuildMessageChannel channel;
     private Member selfMember;
 
     @BeforeEach
     void setUp() {
         jda = mock(JDA.class);
         Guild guild = mock(Guild.class);
-        channel = mock(GuildMessageChannel.class);
+        channel = mock(StandardGuildMessageChannel.class);
         selfMember = mock(Member.class);
         action = mock(MessageCreateAction.class, RETURNS_SELF);
         when(jda.getStatus()).thenReturn(JDA.Status.CONNECTED);
-        when(jda.getChannelById(GuildMessageChannel.class, "1")).thenReturn(channel);
+        when(jda.getChannelById(StandardGuildMessageChannel.class, "1")).thenReturn(channel);
         when(channel.getGuild()).thenReturn(guild);
         when(guild.getSelfMember()).thenReturn(selfMember);
         when(selfMember.getPermissions(channel)).thenReturn(EnumSet.of(Permission.VIEW_CHANNEL, Permission.MESSAGE_SEND));
@@ -153,6 +155,22 @@ class DiscordBotServiceTest {
 
         verify(action).queue(any(), any());
         verify(action, never()).queue();
+    }
+
+    @Test
+    void 스레드_채널_ID면_보내지_않는다() {
+        ThreadChannel thread = mock(ThreadChannel.class);
+        when(jda.getChannelById(GuildMessageChannel.class, "2")).thenReturn(thread);
+        Guild guild = channel.getGuild();
+        when(thread.getGuild()).thenReturn(guild);
+        when(selfMember.getPermissions(thread)).thenReturn(EnumSet.of(Permission.VIEW_CHANNEL, Permission.MESSAGE_SEND));
+        when(thread.sendMessage(anyString())).thenReturn(action);
+        ReflectionTestUtils.setField(discordBotService, "noticeChannelIds", "2");
+
+        discordBotService.sendNotice("제목", "내용", null, List.of());
+
+        verify(thread, never()).sendMessage(anyString());
+        verify(channel, never()).sendMessage(anyString());
     }
 
     private String sentMessage() {
