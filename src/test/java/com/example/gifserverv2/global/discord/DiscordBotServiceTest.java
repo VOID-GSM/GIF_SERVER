@@ -1,7 +1,9 @@
 package com.example.gifserverv2.global.discord;
 
 import net.dv8tion.jda.api.JDA;
+import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.Guild;
+import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.Role;
 import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel;
@@ -18,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -29,15 +32,19 @@ class DiscordBotServiceTest {
     private DiscordBotService discordBotService;
     private MessageCreateAction action;
     private GuildMessageChannel channel;
+    private Member selfMember;
 
     @BeforeEach
     void setUp() {
         JDA jda = mock(JDA.class);
         Guild guild = mock(Guild.class);
         channel = mock(GuildMessageChannel.class);
+        selfMember = mock(Member.class);
         action = mock(MessageCreateAction.class, RETURNS_SELF);
         when(jda.getChannelById(GuildMessageChannel.class, "1")).thenReturn(channel);
         when(channel.getGuild()).thenReturn(guild);
+        when(guild.getSelfMember()).thenReturn(selfMember);
+        when(selfMember.getPermissions(channel)).thenReturn(EnumSet.of(Permission.VIEW_CHANNEL, Permission.MESSAGE_SEND));
         when(guild.getRoleById(GSM_ROLE)).thenReturn(mock(Role.class));
         when(channel.sendMessage(anyString())).thenReturn(action);
 
@@ -117,6 +124,15 @@ class DiscordBotServiceTest {
                 .hasSize(Message.MAX_CONTENT_LENGTH)
                 .startsWith("# 제목\n")
                 .endsWith("…" + link);
+    }
+
+    @Test
+    void 메시지_보내기_권한이_없으면_보내지_않는다() {
+        when(selfMember.getPermissions(channel)).thenReturn(EnumSet.of(Permission.VIEW_CHANNEL));
+
+        discordBotService.sendNotice("제목", "내용", null, List.of());
+
+        verify(channel, never()).sendMessage(anyString());
     }
 
     @Test
