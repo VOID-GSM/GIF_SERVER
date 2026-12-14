@@ -9,7 +9,6 @@ import com.example.gifserverv2.domain.assessment.catchase.dto.response.SubmitCat
 import com.example.gifserverv2.domain.assessment.catchase.entity.ConfidenceLevel;
 import com.example.gifserverv2.domain.assessment.catchase.entity.Judgment;
 import com.example.gifserverv2.domain.assessment.catchase.exception.CatChaseException;
-import com.example.gifserverv2.domain.assessment.common.AssessmentCoinRewarder;
 import com.example.gifserverv2.domain.assessment.common.dto.StartAssessmentRoundRequest;
 import com.example.gifserverv2.domain.assessment.ranking.dto.AssessmentRankingResponse;
 import com.example.gifserverv2.domain.assessment.ranking.service.AssessmentRankingCalculator;
@@ -17,6 +16,7 @@ import com.example.gifserverv2.domain.assessment.catchase.entity.CatChaseRound;
 import com.example.gifserverv2.domain.assessment.catchase.repository.CatChaseRoundRepository;
 import com.example.gifserverv2.domain.coin.entity.CoinAccount;
 import com.example.gifserverv2.domain.coin.repository.CoinAccountRepository;
+import com.example.gifserverv2.domain.coin.service.CoinService;
 import com.example.gifserverv2.domain.user.entity.Role;
 import com.example.gifserverv2.domain.user.entity.UserEntity;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
@@ -39,7 +39,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
-@Import({CatChaseService.class, AssessmentCoinRewarder.class, AssessmentRankingCalculator.class})
+@Import({CatChaseService.class, CoinService.class, AssessmentRankingCalculator.class})
 class CatChaseServiceTest {
 
     @Autowired CatChaseService service;

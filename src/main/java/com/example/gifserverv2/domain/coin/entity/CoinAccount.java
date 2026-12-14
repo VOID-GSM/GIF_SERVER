@@ -60,11 +60,7 @@ public class CoinAccount {
         this.balance -= amount;
     }
 
-    public void syncCommits(int coinReward, Instant syncedAt) {
-        if (coinReward < 0) {
-            throw new IllegalArgumentException("지급할 보상 코인은 양수여야 합니다.");
-        }
+    public void markCommitSynced(Instant syncedAt) {
         this.lastCommitSyncedAt = syncedAt;
-        this.balance += coinReward;
     }
 }

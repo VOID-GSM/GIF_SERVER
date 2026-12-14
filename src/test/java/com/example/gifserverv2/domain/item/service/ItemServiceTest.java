@@ -1,7 +1,9 @@
 package com.example.gifserverv2.domain.item.service;
 
 import com.example.gifserverv2.domain.coin.entity.CoinAccount;
+import com.example.gifserverv2.domain.coin.exception.CoinException;
 import com.example.gifserverv2.domain.coin.repository.CoinAccountRepository;
+import com.example.gifserverv2.domain.coin.service.CoinService;
 import com.example.gifserverv2.domain.item.dto.request.BuyItemRequest;
 import com.example.gifserverv2.domain.item.dto.request.EquipItemsRequest;
 import com.example.gifserverv2.domain.item.dto.response.MyItemsResponse;
@@ -24,12 +26,13 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DataJpaTest(properties = {
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
-@Import(ItemService.class)
+@Import({ItemService.class, CoinService.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class ItemServiceTest {
 
@@ -89,11 +92,48 @@ class ItemServiceTest {
     }
 
     @Test
+    void 구매하면_코인_계좌와_사용자_잔액이_함께_줄어든다() {
+        Item item = saveItem("hat", ItemCategory.values()[0]);
+
+        itemService.buyItem(userId, new BuyItemRequest(item.getId()));
+
+        assertThat(coinBalanceOf(userId)).isEqualTo(9900);
+        assertThat(userRepository.findById(userId).orElseThrow().getCoinBalance()).isEqualTo(9900);
+    }
+
+    @Test
+    void 코인이_부족하면_400이고_잔액과_보유_아이템이_그대로다() {
+        Item item = itemRepository.save(Item.builder()
+                .name("crown")
+                .itemKey("crown")
+                .category(ItemCategory.values()[0])
+                .price(20000)
+                .isDefault(false)
+                .imageUrl("https://files/items/crown.png")
+                .build());
+
+        assertThatThrownBy(() -> itemService.buyItem(userId, new BuyItemRequest(item.getId())))
+                .isInstanceOf(CoinException.class)
+                .hasMessageContaining("400");
+
+        assertThat(coinBalanceOf(userId)).isEqualTo(10000);
+        assertThat(userItemRepository.count()).isZero();
+    }
+
+    @Test
     void 보유한_아이템이_없으면_빈_결과를_반환한다() {
         MyItemsResponse result = itemService.getMyItems(userId);
 
         assertThat(result.items()).isEmpty();
         assertThat(result.equipped()).isEmpty();
+    }
+
+    private int coinBalanceOf(Long userId) {
+        return coinAccountRepository.findAll().stream()
+                .filter(account -> account.getUserId().equals(userId))
+                .findFirst()
+                .orElseThrow()
+                .getBalance();
     }
 
     private Item saveItem(String key, ItemCategory category) {

@@ -32,7 +32,7 @@ import static org.mockito.Mockito.verify;
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
-@Import(CoinSyncService.class)
+@Import({CoinSyncService.class, CoinService.class})
 class CoinSyncServiceTest {
 
     @Autowired CoinSyncService service;
