@@ -2,6 +2,7 @@ package com.example.gifserverv2.domain.item.service;
 
 import com.example.gifserverv2.domain.coin.entity.CoinAccount;
 import com.example.gifserverv2.domain.coin.repository.CoinAccountRepository;
+import com.example.gifserverv2.domain.coin.service.CoinService;
 import com.example.gifserverv2.domain.item.dto.request.BuyItemRequest;
 import com.example.gifserverv2.domain.item.dto.request.EquipItemsRequest;
 import com.example.gifserverv2.domain.item.dto.response.MyItemsResponse;
@@ -29,7 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
-@Import(ItemService.class)
+@Import({ItemService.class, CoinService.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class ItemServiceTest {
 
