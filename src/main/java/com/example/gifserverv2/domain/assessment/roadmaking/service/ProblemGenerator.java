@@ -20,7 +20,8 @@ import java.util.concurrent.ThreadLocalRandom;
 @Component
 public class ProblemGenerator {
     private static final int PROBLEMS_PER_LEVEL = 2;
-    private static final int MAX_ATTEMPTS = 2000;
+    // 최고 난도 후보 통과율이 약 0.1%라 2,000회면 16% 확률로 쉬운 단계로 내려간다
+    private static final int MAX_ATTEMPTS = 30_000;
 
     public record Difficulty(int rows, int cols, int pairs, int minFence, int maxFence) {
     }
