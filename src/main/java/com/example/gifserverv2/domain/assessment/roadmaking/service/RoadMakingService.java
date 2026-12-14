@@ -1,6 +1,5 @@
 package com.example.gifserverv2.domain.assessment.roadmaking.service;
 
-import com.example.gifserverv2.domain.assessment.common.AssessmentCoinRewarder;
 import com.example.gifserverv2.domain.assessment.common.dto.StartAssessmentRoundRequest;
 import com.example.gifserverv2.domain.assessment.ranking.dto.AssessmentRankingResponse;
 import com.example.gifserverv2.domain.assessment.ranking.service.AssessmentRankingCalculator;
@@ -25,6 +24,7 @@ import com.example.gifserverv2.domain.assessment.roadmaking.model.Trace;
 import com.example.gifserverv2.domain.assessment.roadmaking.repository.RoadMakingProblemRepository;
 import com.example.gifserverv2.domain.assessment.roadmaking.repository.RoadMakingRoundRepository;
 import com.example.gifserverv2.domain.assessment.roadmaking.service.ProblemGenerator.GeneratedProblem;
+import com.example.gifserverv2.domain.coin.service.CoinService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,7 +45,7 @@ public class RoadMakingService {
     private final RoadMakingProblemRepository problemRepository;
     private final ProblemGenerator problemGenerator;
     private final BoardMapper boardMapper;
-    private final AssessmentCoinRewarder coinRewarder;
+    private final CoinService coinService;
     private final AssessmentRankingCalculator rankingCalculator;
 
     @Transactional
@@ -219,7 +219,7 @@ public class RoadMakingService {
         if (round.isCoinRewarded()) {
             return;
         }
-        coinRewarder.reward(round.getUserId(), round.calculateCoin());
+        coinService.earn(round.getUserId(), round.calculateCoin());
         round.markCoinRewarded();
     }
 
