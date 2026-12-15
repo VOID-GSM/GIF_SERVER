@@ -48,144 +48,31 @@
 
 ## ✨ 주요 기능
 
-<table>
-<tr>
-<td width="50%" valign="top">
+### 아이디어 페스티벌 운영
 
-### 🗂️ 프로젝트 · 팀
+| 기능 | 설명 |
+|---|---|
+| **프로젝트·팀** | 팀을 만들고 팀원을 초대하거나 참여 요청을 받습니다. 팀장 양도, 링크·로고 등록도 여기서 합니다. |
+| **양식·제출** | 선생님이 학년·파일 확장자 제한을 걸어 양식을 공지하면 학생이 답변과 파일을 제출합니다. 마감 준수 여부는 자동으로 기록됩니다. |
+| **채점** | 점수 영역과 평가 항목(기준·배점)을 정하고, 선생님마다 담당 프로젝트를 배정해 채점합니다. |
+| **성적 공지** | 집계한 점수로 등수를 공지합니다. |
+| **공지·문의** | 학년·팀을 지정해 공지하고 디스코드 채널에도 알립니다. 학생 문의에는 관리자가 답변합니다. |
 
-팀을 만들고 팀원을 초대하거나 참여 요청을 받습니다.
-팀장 양도, 링크·로고 등록, 프로젝트 필터 검색까지
-한 프로젝트의 모든 정보를 관리합니다.
+### 행사 이후
 
-</td>
-<td width="50%" valign="top">
+| 기능 | 설명 |
+|---|---|
+| **회고** | 프로젝트 회고와 개인 회고록을 씁니다. AI가 문장 다듬기, 구조 정리, 포트폴리오용 정리를 돕습니다. |
+| **역량검사** | 미니게임 길 만들기와 고양이 술래잡기로 역량을 측정하고 랭킹을 보여 줍니다. |
+| **코인·Thyn 꾸미기** | GitHub 커밋(1개당 10코인)과 역량검사 보상으로 코인을 모으고, 그 코인으로 Thyn 꾸미기 아이템을 사서 장착합니다. |
+| **마이페이지·소통** | 프로필, 기술 스택, 개인 링크를 관리합니다. 외부 사용자도 프로젝트에 좋아요와 댓글을 남길 수 있습니다. |
 
-```http
-POST  /api/project
-GET   /api/project/filter
-GET   /api/project/{projectId}
-PATCH /api/project/{projectId}/transfer-leader
-PATCH /api/project/join-requests/{requestId}
-```
+### 공통
 
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
-```http
-POST /api/form
-POST /api/form/announce
-POST /api/form/upload
-POST /api/form/submit
-GET  /api/form/admin/submit
-```
-
-</td>
-<td width="50%" valign="top">
-
-### 📝 양식 · 제출
-
-선생님이 학년·파일 확장자 제한을 걸어 양식을 만들고 공지하면,
-학생은 답변과 파일을 제출합니다.
-마감 준수 여부는 자동으로 기록하고 수동으로 고칠 수도 있습니다.
-
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
-### 🏆 채점 · 성적 공지
-
-점수 영역과 평가 항목(기준·배점)을 설정하고,
-선생님별로 담당 프로젝트를 배정해 채점합니다.
-집계가 끝나면 등수를 공지합니다.
-
-</td>
-<td width="50%" valign="top">
-
-```http
-POST  /api/score/areas
-POST  /api/score/areas/{areaId}/items
-GET   /api/teachers/assignments/my
-PATCH /api/score/major/{projectId}
-POST  /api/score/notice
-```
-
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
-```http
-POST /api/assessment/road-making/rounds
-GET  /api/assessment/road-making/ranking
-POST /api/assessment/cat-chase/rounds
-GET  /api/assessment/cat-chase/ranking
-```
-
-</td>
-<td width="50%" valign="top">
-
-### 🎮 역량검사
-
-미니게임 **길 만들기**와 **고양이 술래잡기**로 역량을 측정합니다.
-라운드 기록과 랭킹을 보여 주고,
-결과에 따라 코인을 지급합니다.
-
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
-### 🪙 코인 · Thyn 꾸미기
-
-GitHub를 연동하면 커밋 1개당 10코인,
-역량검사를 마치면 보상 코인을 받습니다.
-모은 코인으로 **Thyn** 꾸미기 아이템을 사서 장착합니다.
-
-</td>
-<td width="50%" valign="top">
-
-```http
-POST /api/users/me/github
-POST /api/users/me/github/sync
-GET  /api/items
-POST /api/items/buy
-POST /api/items/equip
-```
-
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
-```http
-PUT  /api/project/{projectId}/retrospect
-POST /api/retrospective
-POST /api/ai/retrospective/polish
-POST /api/project/{projectId}/like
-POST /api/project/{projectId}/comments
-```
-
-</td>
-<td width="50%" valign="top">
-
-### 💬 회고 · 소통
-
-프로젝트 회고와 개인 회고록을 쓰고,
-AI가 문장 다듬기·구조화·포트폴리오 정리를 돕습니다.
-외부 사용자도 프로젝트에 좋아요와 댓글을 남길 수 있습니다.
-
-</td>
-</tr>
-</table>
-
-- 🤖 **AI 요약 · 번역** — OpenAI(`gpt-4o-mini`)로 프로젝트와 제출 답변을 요약해 심사를 돕고, 프로젝트를 일본어로 번역합니다
-- 🔔 **알림** — Web Push(VAPID)와 앱 내 알림으로 마감 임박, 팀원 변경, 점수 공지를 전합니다
-- 🌏 **다국어 응답** — `lang` 쿼리 파라미터로 한국어 / 일본어
-- 📖 **API 문서** — Springdoc 기반 Swagger UI
+- **AI 요약 · 번역**: OpenAI(`gpt-4o-mini`)로 프로젝트와 제출 답변을 요약하고, 프로젝트를 일본어로 번역합니다.
+- **알림**: Web Push와 앱 내 알림으로 마감 임박, 팀원 변경, 점수 공지를 보냅니다.
+- **다국어 응답**: `lang` 쿼리 파라미터로 한국어·일본어 응답을 고릅니다.
+- **API 문서**: 서버 실행 후 Swagger UI(`/swagger-ui.html`)에서 전체 API를 볼 수 있습니다.
 
 <br>
 
