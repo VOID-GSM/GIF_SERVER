@@ -33,15 +33,15 @@ public class DiscordBotService {
 
     public void sendNotice(String title, String content, String linkUrl, List<String> mentionRoleIds) {
         if (jda == null) {
-            log.warn("디스코드 봇이 초기화되지 않아 메시지를 보내지 않습니다.");
+            log.warn("Discord bot is not initialized; not sending message.");
             return;
         }
         if (noticeChannelIds == null || noticeChannelIds.isBlank()) {
-            log.warn("공지 채널 ID가 설정되지 않아 메시지를 보내지 않습니다.");
+            log.warn("Notice channel ID is not set; not sending message.");
             return;
         }
         if (jda.getStatus() != JDA.Status.CONNECTED) {
-            log.warn("디스코드 봇이 연결되지 않은 상태에서 전송을 시도합니다. status={}", jda.getStatus());
+            log.warn("Sending while Discord bot is not connected. status={}", jda.getStatus());
         }
 
         List<String> channelIds = Arrays.stream(noticeChannelIds.split(","))
@@ -53,7 +53,7 @@ public class DiscordBotService {
             try {
                 StandardGuildMessageChannel channel = jda.getChannelById(StandardGuildMessageChannel.class, channelId);
                 if (channel == null) {
-                    log.error("채널을 찾을 수 없습니다. 텍스트·공지 채널이 아니거나 봇이 채널이 있는 서버에 들어가 있지 않은지 확인하세요. channelId={}", channelId);
+                    log.error("Channel not found. Check that it is a text or news channel and that the bot has joined its server. channelId={}", channelId);
                     continue;
                 }
                 Set<Permission> granted = channel.getGuild().getSelfMember().getPermissions(channel);
@@ -61,7 +61,7 @@ public class DiscordBotService {
                         .filter(permission -> !granted.contains(permission))
                         .toList();
                 if (!missing.isEmpty()) {
-                    log.error("봇에게 채널 권한이 없어 메시지를 보내지 않습니다. channelId={}, missing={}", channelId, missing);
+                    log.error("Bot lacks channel permissions; not sending message. channelId={}, missing={}", channelId, missing);
                     continue;
                 }
                 List<String> guildRoleIds = mentionRoleIds.stream()
@@ -75,18 +75,18 @@ public class DiscordBotService {
                             })
                             .toList();
                     if (!unmentionableRoleIds.isEmpty()) {
-                        log.warn("멘션 허용이 아닌 역할이라 알림이 울리지 않습니다. 역할의 멘션 허용이나 봇의 MESSAGE_MENTION_EVERYONE 권한을 확인하세요. channelId={}, roleIds={}", channelId, unmentionableRoleIds);
+                        log.warn("Roles are not mentionable, so members will not be notified. Check the roles' mentionable setting or the bot's MESSAGE_MENTION_EVERYONE permission. channelId={}, roleIds={}", channelId, unmentionableRoleIds);
                     }
                 }
                 channel.sendMessage(buildMessage(title, content, linkUrl, guildRoleIds))
                         .setAllowedMentions(EnumSet.noneOf(Message.MentionType.class))
                         .mentionRoles(guildRoleIds)
                         .queue(
-                                message -> log.info("디스코드 메시지 전송 완료. channelId={}, messageId={}", channelId, message.getId()),
-                                error -> log.error("디스코드 메시지 전송 실패. channelId={}", channelId, error)
+                                message -> log.info("Discord message sent. channelId={}, messageId={}", channelId, message.getId()),
+                                error -> log.error("Failed to send Discord message. channelId={}", channelId, error)
                         );
             } catch (Exception e) {
-                log.error("디스코드 메시지 전송 실패. channelId={}", channelId, e);
+                log.error("Failed to send Discord message. channelId={}", channelId, e);
             }
         }
     }

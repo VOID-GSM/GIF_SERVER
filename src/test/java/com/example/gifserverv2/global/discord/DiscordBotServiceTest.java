@@ -188,7 +188,7 @@ class DiscordBotServiceTest {
 
         assertThat(sentMessage()).isEqualTo("<@&111>\n# 제목\n내용");
         verify(action).mentionRoles(List.of(GSM_ROLE));
-        assertThat(output).contains("멘션 허용이 아닌 역할이라 알림이 울리지 않습니다", "roleIds=[" + GSM_ROLE + "]");
+        assertThat(output).contains("Roles are not mentionable, so members will not be notified", "roleIds=[" + GSM_ROLE + "]");
     }
 
     @Test
@@ -200,7 +200,7 @@ class DiscordBotServiceTest {
         discordBotService.sendNotice("제목", "내용", null, List.of(GSM_ROLE));
 
         assertThat(sentMessage()).isEqualTo("<@&111>\n# 제목\n내용");
-        assertThat(output).doesNotContain("멘션 허용이 아닌 역할이라");
+        assertThat(output).doesNotContain("Roles are not mentionable");
     }
 
     private String sentMessage() {
