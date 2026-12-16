@@ -6,6 +6,7 @@ import com.example.gifserverv2.domain.coin.repository.CoinAccountRepository;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -29,8 +30,8 @@ public class CoinService {
         earn(lockAccount(userId), amount);
     }
 
-    @Transactional
-    public void earn(CoinAccount lockedAccount, int amount) {
+    @Transactional(propagation = Propagation.MANDATORY)
+    void earn(CoinAccount lockedAccount, int amount) {
         if (amount == 0) {
             return;
         }
