@@ -6,7 +6,6 @@ import com.example.gifserverv2.domain.form.service.AdminFormService;
 import com.example.gifserverv2.domain.form.service.ClientFormService;
 import com.example.gifserverv2.domain.form.service.FormFileService;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
-import com.example.gifserverv2.domain.ai.service.AiSummaryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -35,7 +34,6 @@ public class FormController {
     private final AdminFormService adminFormService;
     private final ClientFormService clientFormService;
     private final FormFileService formFileService;
-    private final AiSummaryService aiSummaryService;
 
     @Operation(summary = "양식 생성 (MASTER·VOID)", description = """
             `adminRole`이 MASTER 또는 VOID인 선생님만 만들 수 있다. 생성된 양식은 공지 전(초안) 상태이며 응답 본문은 양식 ID(숫자)다.
@@ -282,14 +280,6 @@ public class FormController {
     public ResponseEntity<DetailFormResponse> getDraftForm(@Parameter(description = "양식 ID", example = "3") @PathVariable Long formId) {
         return ResponseEntity.ok(adminFormService.getDraftForm(formId));
     }
-
-//    @GetMapping("/submit/{submitId}/summary")
-//    public ResponseEntity<String> summarizeFormSubmit(
-//            @AuthenticationPrincipal AuthenticatedUser user,
-//            @PathVariable Long submitId
-//    ) {
-//        return ResponseEntity.ok(aiSummaryService.summarizeFormSubmit(submitId));
-//    }
 
     @Operation(summary = "마감 준수 여부 수정 (선생님·학생회)", description = "제출의 마감 준수 여부를 직접 지정한다. 학생회는 자기 팀(프로젝트 팀원인 팀) 제출은 변경할 수 없다(403). `deadlineComplied`를 null로 보내면 지정을 해제하고 제출 시각 기준 자동 계산으로 돌아간다.")
     @ApiResponses({

@@ -80,15 +80,4 @@ public class AiSummaryService {
         }
         return summaryJa;
     }
-
-//    public String summarizeFormSubmit(Long submitId) {
-//        SummaryContext context = persistenceService.loadFormSubmitContext(submitId);
-//        if (context.cachedSummary() != null) {
-//            return context.cachedSummary();
-//        }
-//
-//        String summary = openAiService.summarize(context.prompt());
-//        persistenceService.saveFormSubmitSummary(submitId, summary);
-//        return summary;
-//    }
 }
