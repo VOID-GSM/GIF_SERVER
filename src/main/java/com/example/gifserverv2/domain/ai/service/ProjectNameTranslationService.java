@@ -66,7 +66,7 @@ public class ProjectNameTranslationService {
         try {
             translateNames(event.projectId(), event.names());
         } catch (Exception e) {
-            log.warn("[Translation] 프로젝트 {} 이름 일본어 표기 처리 중 오류가 났습니다: {}", event.projectId(), e.getMessage());
+            log.warn("[Translation] Error while processing Japanese name notation for project {}: {}", event.projectId(), e.getMessage());
         }
     }
 
@@ -114,7 +114,7 @@ public class ProjectNameTranslationService {
                 translated = translationService.transliterateNamesToJapanese(inputs);
             } catch (Exception e) {
                 markFailed(hashes);
-                log.warn("[Translation] 프로젝트 {} 이름 일본어 표기에 실패했습니다: {}", projectId, e.getMessage());
+                log.warn("[Translation] Failed to create Japanese name notation for project {}: {}", projectId, e.getMessage());
                 return;
             }
 
@@ -132,7 +132,7 @@ public class ProjectNameTranslationService {
             }
             if (!rejected.isEmpty()) {
                 markFailed(rejected);
-                log.warn("[Translation] 프로젝트 {} 이름 일본어 표기 {}건이 누락되었거나 검증을 통과하지 못해 저장하지 않습니다.",
+                log.warn("[Translation] Project {}: skipping {} Japanese name notations that were missing or failed validation.",
                         projectId, rejected.size());
             }
             save(projectId, toSave);
@@ -160,11 +160,11 @@ public class ProjectNameTranslationService {
         try {
             transactionTemplate.executeWithoutResult(status -> nameTranslationRepository.saveAll(toSave));
         } catch (DataIntegrityViolationException e) {
-            log.warn("[Translation] 프로젝트 {} 이름 일본어 표기를 저장하지 못했습니다(이미 저장된 이름): {}", projectId, e.getMessage());
+            log.warn("[Translation] Failed to save Japanese name notation for project {} (name already saved): {}", projectId, e.getMessage());
             return;
         } catch (RuntimeException e) {
             markFailed(toSave.stream().map(NameTranslationJpaEntity::getSourceHash).toList());
-            log.warn("[Translation] 프로젝트 {} 이름 일본어 표기를 저장하지 못했습니다: {}", projectId, e.getMessage());
+            log.warn("[Translation] Failed to save Japanese name notation for project {}: {}", projectId, e.getMessage());
             return;
         }
         toSave.forEach(saved -> failures.remove(saved.getSourceHash()));

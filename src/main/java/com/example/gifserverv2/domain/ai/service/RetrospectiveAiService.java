@@ -98,7 +98,7 @@ public class RetrospectiveAiService {
             result = openAiService.generate(systemPrompt, buildUserPrompt(request), MAX_OUTPUT_TOKENS, jsonResponse);
         } catch (RuntimeException e) {
             usageLimiter.release(userId);
-            log.warn("회고록 AI 도움받기 호출 실패 (userId={})", userId, e);
+            log.warn("Retrospective AI assist request failed (userId={})", userId, e);
             throw aiFailed();
         }
 
@@ -119,7 +119,7 @@ public class RetrospectiveAiService {
         try {
             result = objectMapper.readValue(json, StructureResult.class);
         } catch (JsonProcessingException e) {
-            log.warn("회고록 구조 추천 응답을 해석하지 못했습니다: {}", json, e);
+            log.warn("Failed to parse retrospective structure suggestion response: {}", json, e);
             throw aiFailed();
         }
         List<String> sections = result.sections() == null ? List.of() : result.sections().stream()
@@ -127,7 +127,7 @@ public class RetrospectiveAiService {
                 .map(String::strip)
                 .toList();
         if (sections.isEmpty() || result.content() == null || result.content().isBlank()) {
-            log.warn("회고록 구조 추천 응답에 목차나 초안이 없습니다: {}", json);
+            log.warn("Retrospective structure suggestion response has no outline or draft: {}", json);
             throw aiFailed();
         }
         return new StructureResult(sections, result.content().strip());
