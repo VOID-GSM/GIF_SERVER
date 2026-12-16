@@ -100,6 +100,32 @@ class QueryProjectServiceTest {
     }
 
     @Test
+    void 상세의_팀원은_팀장이_먼저_나머지는_학번순이고_학번이_없는_팀원은_맨_뒤다() {
+        Project project = projectRepository.findById(likedProjectId).orElseThrow();
+        Long late = saveMember(project, "s24002@gsm.hs.kr", "1302", ClientRole.MEMBER);
+        Long noNumber = saveMember(project, "s24003@gsm.hs.kr", null, ClientRole.MEMBER);
+        memberRepository.save(ProjectMember.builder().project(project).userId(999L).role(ClientRole.MEMBER).part("백엔드").build());
+        Long leader = saveMember(project, "s24004@gsm.hs.kr", "2101", ClientRole.LEADER);
+        Long early = saveMember(project, "s24005@gsm.hs.kr", "1101", ClientRole.MEMBER);
+
+        List<Long> detail = service.getProject(likedProjectId, USER_ID, Language.KO).members().stream()
+                .map(DetailProjectResponse.MemberInfo::userId).toList();
+        List<Long> publicDetail = service.getPublicProject(likedProjectId, null, Language.KO).members().stream()
+                .map(PublicDetailProjectResponse.PublicMemberInfo::userId).toList();
+
+        for (List<Long> members : List.of(detail, publicDetail)) {
+            assertThat(members.subList(0, 3)).containsExactly(leader, early, late);
+            assertThat(members.subList(3, 5)).containsExactlyInAnyOrder(noNumber, 999L);
+        }
+    }
+
+    private Long saveMember(Project project, String email, String studentNumber, ClientRole role) {
+        Long userId = userRepository.save(new UserEntity(email, "학생", studentNumber, Role.USER)).getId();
+        memberRepository.save(ProjectMember.builder().project(project).userId(userId).role(role).part("백엔드").build());
+        return userId;
+    }
+
+    @Test
     void 목록_응답에_좋아요_수와_내_좋아요_여부가_포함된다() {
         List<ListProjectResponse> result = service.getAllProjects(USER_ID);
 

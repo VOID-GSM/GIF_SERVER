@@ -26,7 +26,7 @@ public record PublicDetailProjectResponse(
         String logo,
         @Schema(description = "학년", example = "2")
         Integer grade,
-        @Schema(description = "팀원 목록")
+        @Schema(description = "팀원 목록. 팀장(LEADER)이 맨 앞, 나머지는 학번 오름차순, 학번이 없거나 사용자를 찾을 수 없는 팀원은 맨 뒤")
         List<PublicMemberInfo> members,
         @Schema(description = "좋아요 수", example = "12")
         long likeCount,
@@ -54,7 +54,7 @@ public record PublicDetailProjectResponse(
                                                    Map<Long, UserEntity> userMap,
                                                    long likeCount, boolean isLiked,
                                                    long viewCount, long commentCount) {
-        List<PublicMemberInfo> members = project.getMembers().stream()
+        List<PublicMemberInfo> members = ProjectMemberOrder.sort(project.getMembers(), userMap).stream()
                 .map(m -> {
                     UserEntity user = userMap.get(m.getUserId());
                     return new PublicMemberInfo(m.getUserId(), names.memberName(user), m.getRole().name(),
