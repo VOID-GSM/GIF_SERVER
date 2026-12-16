@@ -63,6 +63,21 @@ violations=$(
       if (n !~ /^[a-z0-9_]+$/) print $1 ":" $2 ": [테이블] 테이블명 \"" n "\"이 스네이크 표기법이 아님"
     }
   '
+  # 로그는 영어. 한글 음절(U+AC00~U+D7A3)의 UTF-8 바이트로 찾아 로케일과 관계없이 판별하고, 여러 줄 log 호출도 따라간다.
+  added_lines | tr -d '\r' | LC_ALL=C awk -F'\t' '
+    function literals(s,    out) {
+      out = ""
+      while (match(s, /"([^"\\]|\\.)*"/)) { out = out substr(s, RSTART, RLENGTH); s = substr(s, RSTART + RLENGTH) }
+      return out
+    }
+    $1 != file || $2 != next_line { in_log = 0 }
+    { file = $1; next_line = $2 + 1 }
+    $3 ~ /(^|[^A-Za-z0-9_])log\.(trace|debug|info|warn|error)\(/ { in_log = 1 }
+    in_log && literals($3) ~ /\352[\260-\277]|[\353\354][\200-\277]|\355[\200-\236]/ {
+      print $1 ":" $2 ": [로그] 로그 메시지는 영어로 쓴다"
+    }
+    in_log && $3 ~ /\);[ \t]*(\/\/.*)?$/ { in_log = 0 }
+  '
   new_files | sort -u | while read -r f; do
     name=$(basename "$f" .java)
     content=$(show "$f" | tr -d '\r')
