@@ -22,11 +22,13 @@ public class CoinService {
     }
 
     @Transactional
-    public int earn(Long userId, int amount) {
+    public void earn(Long userId, int amount) {
+        if (amount == 0) {
+            return;
+        }
         CoinAccount account = lockAccount(userId);
         account.addCoin(amount);
         syncUserBalance(account);
-        return account.getBalance();
     }
 
     @Transactional
