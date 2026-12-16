@@ -105,7 +105,7 @@ public class AuthService {
                     log.warn("Invalid admin test account info: email='{}'", email);
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "학생 정보가 유효하지 않습니다.");
                 }
-                log.warn("[AdminTest] APP_ADMIN_EMAILS 에 등록된 학생 계정을 선생님(ADMIN)으로 로그인시킵니다: email='{}'", email);
+                log.warn("[AdminTest] Signing in student account listed in APP_ADMIN_EMAILS as teacher (ADMIN): email='{}'", email);
                 assignedRole = Role.ADMIN;
             } else if (isTeacherAccount(userInfo, tokenResponse.getScopes())) {
                 Teacher teacher = userInfo.getTeacher();
