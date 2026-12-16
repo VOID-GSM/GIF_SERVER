@@ -17,7 +17,8 @@ final class ProjectMemberOrder {
         Comparator<ProjectMember> order = Comparator
                 .comparing((ProjectMember m) -> m.getRole() != ClientRole.LEADER)
                 .thenComparing(m -> studentNumber(userMap.get(m.getUserId())),
-                        Comparator.nullsLast(Comparator.naturalOrder()));
+                        Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(ProjectMember::getUserId, Comparator.nullsLast(Comparator.naturalOrder()));
         return members.stream().sorted(order).toList();
     }
 
