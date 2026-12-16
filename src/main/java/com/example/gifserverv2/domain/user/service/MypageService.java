@@ -333,7 +333,7 @@ public class MypageService {
         try {
             fileStorageService.delete(fileUrl);
         } catch (RuntimeException e) {
-            log.warn("프로필 이미지 파일 삭제 실패: {}", fileUrl, e);
+            log.warn("Failed to delete profile image file: {}", fileUrl, e);
         }
     }
 
