@@ -107,7 +107,7 @@ public class QueryProjectService {
         );
     }
 
-    // 비로그인/외부 사용자용 상세. 학번, userId 를 응답에 담지 않는다.
+    // 비로그인/외부 사용자용 상세. 학번은 응답에 담지 않는다.
     @Transactional(readOnly = true)
     public PublicDetailProjectResponse getPublicProject(Long projectId, Long userId, Language lang) {
         Project project = getProjectOrThrow(projectId);
