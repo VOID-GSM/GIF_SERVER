@@ -100,7 +100,7 @@ class QueryProjectServiceTest {
     }
 
     @Test
-    void 상세의_팀원은_팀장이_먼저_나머지는_학번순이고_학번이_없는_팀원은_맨_뒤다() {
+    void 상세의_팀원은_팀장이_먼저_나머지는_학번순이고_학번이_없는_팀원은_맨_뒤이며_같은_순위는_userId순이다() {
         Project project = projectRepository.findById(likedProjectId).orElseThrow();
         Long late = saveMember(project, "s24002@gsm.hs.kr", "1302", ClientRole.MEMBER);
         Long noNumber = saveMember(project, "s24003@gsm.hs.kr", null, ClientRole.MEMBER);
@@ -114,8 +114,7 @@ class QueryProjectServiceTest {
                 .map(PublicDetailProjectResponse.PublicMemberInfo::userId).toList();
 
         for (List<Long> members : List.of(detail, publicDetail)) {
-            assertThat(members.subList(0, 3)).containsExactly(leader, early, late);
-            assertThat(members.subList(3, 5)).containsExactlyInAnyOrder(noNumber, 999L);
+            assertThat(members).containsExactly(leader, early, late, noNumber, 999L);
         }
     }
 
