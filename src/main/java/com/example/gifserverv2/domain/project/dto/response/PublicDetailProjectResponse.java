@@ -26,7 +26,7 @@ public record PublicDetailProjectResponse(
         String logo,
         @Schema(description = "학년", example = "2")
         Integer grade,
-        @Schema(description = "팀원 목록. 팀장(LEADER)이 맨 앞, 나머지는 학번 오름차순, 학번이 없거나 사용자를 찾을 수 없는 팀원은 맨 뒤")
+        @Schema(description = "팀원 목록. 팀장(LEADER)이 맨 앞, 나머지는 학번 오름차순, 학번이 없거나 사용자를 찾을 수 없는 팀원은 맨 뒤. 순위가 같으면 userId 오름차순")
         List<PublicMemberInfo> members,
         @Schema(description = "좋아요 수", example = "12")
         long likeCount,
