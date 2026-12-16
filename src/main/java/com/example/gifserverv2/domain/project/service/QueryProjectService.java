@@ -48,7 +48,7 @@ public class QueryProjectService {
     private final UserRepository userRepository;
     private final ProjectLikeRepository likeRepository;
     private final ProjectViewCountRepository viewCountRepository;
-    private final ProjectCommentRepository commentRepository; // 추가: 댓글 수 조회용
+    private final ProjectCommentRepository commentRepository;
     private final NameTranslationJpaRepository nameTranslationRepository;
     private final ApplicationEventPublisher eventPublisher;
 
@@ -89,7 +89,6 @@ public class QueryProjectService {
         return toListResponses(projectRepository.findByGrade(grade), userId);
     }
 
-    // 교내 사용자용 상세 (기존 응답 + commentCount)
     @Transactional(readOnly = true)
     public DetailProjectResponse getProject(Long projectId, Long userId, Language lang) {
         Project project = getProjectOrThrow(projectId);

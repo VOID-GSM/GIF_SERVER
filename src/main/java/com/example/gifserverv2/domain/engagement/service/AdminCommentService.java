@@ -31,7 +31,6 @@ public class AdminCommentService {
                 commentRepository.findForAdmin(projectId, userId, pageable).map(AdminCommentResponse::from));
     }
 
-    // 변경 감지(dirty checking)로 트랜잭션이 끝날 때 자동 저장된다.
     @Transactional
     public void hide(Long commentId) {
         findActive(commentId).hide();
