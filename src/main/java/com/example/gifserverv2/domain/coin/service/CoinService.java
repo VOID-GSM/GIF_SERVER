@@ -26,9 +26,16 @@ public class CoinService {
         if (amount == 0) {
             return;
         }
-        CoinAccount account = lockAccount(userId);
-        account.addCoin(amount);
-        syncUserBalance(account);
+        earn(lockAccount(userId), amount);
+    }
+
+    @Transactional
+    public void earn(CoinAccount lockedAccount, int amount) {
+        if (amount == 0) {
+            return;
+        }
+        lockedAccount.addCoin(amount);
+        syncUserBalance(lockedAccount);
     }
 
     @Transactional
