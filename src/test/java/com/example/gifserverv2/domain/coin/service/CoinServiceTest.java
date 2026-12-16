@@ -4,24 +4,33 @@ import com.example.gifserverv2.domain.coin.repository.CoinAccountRepository;
 import com.example.gifserverv2.domain.user.entity.Role;
 import com.example.gifserverv2.domain.user.entity.UserEntity;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.transaction.IllegalTransactionStateException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DataJpaTest(properties = {
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
 @Import(CoinService.class)
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
 class CoinServiceTest {
 
     @Autowired CoinService coinService;
     @Autowired CoinAccountRepository coinAccountRepository;
     @Autowired UserRepository userRepository;
+    @Autowired PlatformTransactionManager transactionManager;
 
     Long userId;
 
@@ -30,26 +39,43 @@ class CoinServiceTest {
         userId = userRepository.save(new UserEntity("student@gsm.hs.kr", "홍길동", "2101", Role.USER)).getId();
     }
 
+    @AfterEach
+    void tearDown() {
+        coinAccountRepository.deleteAll();
+        userRepository.deleteAll();
+    }
+
     @Test
     void 영_코인_지급은_코인_계좌를_만들지_않는다() {
         coinService.earn(userId, 0);
 
-        assertThat(coinAccountRepository.findByUserId(userId)).isEmpty();
+        assertThat(coinAccountRepository.findAll()).isEmpty();
     }
 
     @Test
-    void 지급하면_계좌_잔액과_프로필_잔액이_함께_늘어난다() {
+    void 지급하면_계좌_잔액과_프로필_잔액이_함께_저장된다() {
         coinService.earn(userId, 30);
 
-        assertThat(coinAccountRepository.findByUserId(userId).orElseThrow().getBalance()).isEqualTo(30);
+        assertThat(coinAccountRepository.findAll()).singleElement()
+                .satisfies(account -> assertThat(account.getBalance()).isEqualTo(30));
         assertThat(userRepository.findById(userId).orElseThrow().getCoinBalance()).isEqualTo(30);
     }
 
     @Test
-    void 이미_잠근_계좌로_지급해도_계좌_잔액과_프로필_잔액이_함께_늘어난다() {
-        coinService.earn(coinService.lockAccount(userId), 20);
+    void 같은_트랜잭션에서_잠근_계좌로_지급하면_계좌_잔액과_프로필_잔액이_함께_저장된다() {
+        new TransactionTemplate(transactionManager)
+                .executeWithoutResult(status -> coinService.earn(coinService.lockAccount(userId), 20));
 
-        assertThat(coinAccountRepository.findByUserId(userId).orElseThrow().getBalance()).isEqualTo(20);
+        assertThat(coinAccountRepository.findAll()).singleElement()
+                .satisfies(account -> assertThat(account.getBalance()).isEqualTo(20));
         assertThat(userRepository.findById(userId).orElseThrow().getCoinBalance()).isEqualTo(20);
+    }
+
+    @Test
+    void 잠근_계좌로_지급은_트랜잭션_밖에서_부르면_예외가_난다() {
+        assertThatThrownBy(() -> coinService.earn(coinService.lockAccount(userId), 20))
+                .isInstanceOf(IllegalTransactionStateException.class);
+        assertThat(coinAccountRepository.findAll()).singleElement()
+                .satisfies(account -> assertThat(account.getBalance()).isZero());
     }
 }
