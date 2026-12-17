@@ -53,6 +53,14 @@ class CoinServiceTest {
     }
 
     @Test
+    void 음수_코인_지급은_예외가_나고_코인_계좌를_만들지_않는다() {
+        assertThatThrownBy(() -> coinService.earn(userId, -10))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        assertThat(coinAccountRepository.findAll()).isEmpty();
+    }
+
+    @Test
     void 지급하면_계좌_잔액과_프로필_잔액이_함께_저장된다() {
         coinService.earn(userId, 30);
 
