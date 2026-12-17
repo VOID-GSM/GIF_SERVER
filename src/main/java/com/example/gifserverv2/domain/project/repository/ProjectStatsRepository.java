@@ -7,7 +7,6 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 
-// 통계 조회 전용.
 public interface ProjectStatsRepository extends JpaRepository<Project, Long> {
 
     @Query(value = """

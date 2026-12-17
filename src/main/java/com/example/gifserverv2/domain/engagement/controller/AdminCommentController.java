@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/admin/comments")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('ADMIN')") // 관리자가 아니면 403
+@PreAuthorize("hasRole('ADMIN')")
 public class AdminCommentController {
 
     private final AdminCommentService adminCommentService;

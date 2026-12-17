@@ -38,7 +38,6 @@ public class RoadMakingProblem {
     @Column(nullable = false, columnDefinition = "TEXT")
     private String boardJson;
 
-    // 정답 여부
     @Column(nullable = false)
     private boolean solved;
 

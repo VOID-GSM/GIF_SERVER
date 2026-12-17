@@ -27,10 +27,6 @@ public interface ProjectCommentRepository extends JpaRepository<ProjectComment, 
                                            @Param("id") Long id,
                                            Pageable pageable);
 
-    // 기존 메서드는 유지한다. (기존 테스트 등이 쓸 수 있음)
-    Page<ProjectComment> findByProjectIdOrderByCreatedAtDescIdDesc(Long projectId, Pageable pageable);
-    long countByProjectId(Long projectId);
-
     // 화면에 보이는 댓글 수: 숨김·삭제 제외
     long countByProjectIdAndHiddenFalseAndDeletedAtIsNull(Long projectId);
 

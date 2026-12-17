@@ -41,7 +41,6 @@ public class ProjectStatsController {
             @Parameter(description = "반. 생략 시 전체", example = "2") @RequestParam(required = false) Integer classNo,
             @Parameter(description = "정렬 기준. `VIEWS`(조회수순, 기본) / `LIKES`(좋아요순). 그 외 값은 VIEWS로 처리", example = "VIEWS") @RequestParam(defaultValue = "VIEWS") String sort
     ) {
-        // 관리자가 아니면 403. 기존 코드와 같은 예외 방식을 사용한다.
         if (user.role() != Role.ADMIN) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "관리자만 조회할 수 있습니다.");
         }
