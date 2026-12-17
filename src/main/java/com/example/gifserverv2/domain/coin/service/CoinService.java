@@ -6,6 +6,7 @@ import com.example.gifserverv2.domain.coin.repository.CoinAccountRepository;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -22,11 +23,23 @@ public class CoinService {
     }
 
     @Transactional
-    public int earn(Long userId, int amount) {
-        CoinAccount account = lockAccount(userId);
-        account.addCoin(amount);
-        syncUserBalance(account);
-        return account.getBalance();
+    public void earn(Long userId, int amount) {
+        if (amount < 0) {
+            throw new IllegalArgumentException("지급할 코인은 양수여야 합니다.");
+        }
+        if (amount == 0) {
+            return;
+        }
+        earn(lockAccount(userId), amount);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    void earn(CoinAccount lockedAccount, int amount) {
+        if (amount == 0) {
+            return;
+        }
+        lockedAccount.addCoin(amount);
+        syncUserBalance(lockedAccount);
     }
 
     @Transactional

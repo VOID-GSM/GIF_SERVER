@@ -61,7 +61,7 @@ public class CoinSyncService {
                 .toList());
         int rewardCoins = newCommits.size() * COINS_PER_COMMIT;
         coinAccount.markCommitSynced(now);
-        coinService.earn(userId, rewardCoins);
+        coinService.earn(coinAccount, rewardCoins);
 
         return rewardCoins;
     }
