@@ -24,6 +24,9 @@ public class CoinService {
 
     @Transactional
     public void earn(Long userId, int amount) {
+        if (amount < 0) {
+            throw new IllegalArgumentException("지급할 코인은 양수여야 합니다.");
+        }
         if (amount == 0) {
             return;
         }
