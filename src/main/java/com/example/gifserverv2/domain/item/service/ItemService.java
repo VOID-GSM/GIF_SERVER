@@ -1,7 +1,6 @@
 package com.example.gifserverv2.domain.item.service;
 
-import com.example.gifserverv2.domain.coin.entity.CoinAccount;
-import com.example.gifserverv2.domain.coin.repository.CoinAccountRepository;
+import com.example.gifserverv2.domain.coin.service.CoinService;
 import com.example.gifserverv2.domain.item.dto.request.BuyItemRequest;
 import com.example.gifserverv2.domain.item.dto.request.EquipItemsRequest;
 import com.example.gifserverv2.domain.item.dto.response.ItemResponse;
@@ -29,7 +28,7 @@ public class ItemService {
 
     private final ItemRepository itemRepository;
     private final UserItemRepository userItemRepository;
-    private final CoinAccountRepository coinAccountRepository;
+    private final CoinService coinService;
     private final UserRepository userRepository;
 
     @Transactional(readOnly = true)
@@ -56,15 +55,7 @@ public class ItemService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "이미 보유한 아이템입니다.");
         }
 
-        CoinAccount coinAccount = coinAccountRepository.findByUserId(userId)
-                .orElseGet(() -> coinAccountRepository.save(CoinAccount.open(userId)));
-
-        if (coinAccount.getBalance() < item.getPrice()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "코인이 부족합니다.");
-        }
-
-        coinAccount.deductCoin(item.getPrice());
-        user.updateCoinBalance(coinAccount.getBalance());
+        coinService.spend(userId, item.getPrice());
 
         UserItem userItem = UserItem.builder()
                 .user(user)

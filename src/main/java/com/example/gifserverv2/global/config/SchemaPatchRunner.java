@@ -190,7 +190,7 @@ public class SchemaPatchRunner implements ApplicationRunner {
                 makeColumnNullable(connection, spec);
             }
         } catch (Exception e) {
-            log.error("[SchemaPatch] 스키마 점검 중 DB 연결에 실패했습니다.", e);
+            log.error("[SchemaPatch] Failed to connect to DB during schema check.", e);
         }
     }
 
@@ -198,10 +198,10 @@ public class SchemaPatchRunner implements ApplicationRunner {
         try {
             if (!tableExists(connection, spec.table())) {
                 execute(connection, spec.createSql());
-                log.warn("[SchemaPatch] 누락된 테이블 {}을(를) 생성했습니다.", spec.table());
+                log.warn("[SchemaPatch] Created missing table {}.", spec.table());
             }
         } catch (Exception e) {
-            log.error("[SchemaPatch] {} 테이블 확인/생성 중 오류가 발생했습니다.", spec.table(), e);
+            log.error("[SchemaPatch] Error while checking/creating table {}.", spec.table(), e);
             return;
         }
         for (IndexSpec index : spec.indexes()) {
@@ -215,7 +215,7 @@ public class SchemaPatchRunner implements ApplicationRunner {
                 return;
             }
         } catch (Exception e) {
-            log.error("[SchemaPatch] {} 테이블 확인 중 오류가 발생했습니다.", spec.table(), e);
+            log.error("[SchemaPatch] Error while checking table {}.", spec.table(), e);
             return;
         }
         ensureIndex(connection, spec.table(), spec.index());
@@ -227,9 +227,9 @@ public class SchemaPatchRunner implements ApplicationRunner {
                 return;
             }
             execute(connection, "CREATE INDEX " + index.name() + " ON " + table + " (" + index.columns() + ")");
-            log.warn("[SchemaPatch] {} 테이블에 누락된 인덱스 {}을(를) 생성했습니다.", table, index.name());
+            log.warn("[SchemaPatch] Table {}: created missing index {}.", table, index.name());
         } catch (Exception e) {
-            log.error("[SchemaPatch] {}.{} 인덱스 확인/생성 중 오류가 발생했습니다.", table, index.name(), e);
+            log.error("[SchemaPatch] Error while checking/creating index {}.{}.", table, index.name(), e);
         }
     }
 
@@ -265,10 +265,10 @@ public class SchemaPatchRunner implements ApplicationRunner {
         try {
             if (!columnExists(connection, spec.table(), spec.column())) {
                 execute(connection, "ALTER TABLE " + spec.table() + " ADD COLUMN " + spec.column() + " " + spec.definition());
-                log.warn("[SchemaPatch] {} 테이블에 누락된 컬럼 {}을(를) 추가했습니다.", spec.table(), spec.column());
+                log.warn("[SchemaPatch] Table {}: added missing column {}.", spec.table(), spec.column());
             }
         } catch (Exception e) {
-            log.error("[SchemaPatch] {}.{} 컬럼 확인/추가 중 오류가 발생했습니다.", spec.table(), spec.column(), e);
+            log.error("[SchemaPatch] Error while checking/adding column {}.{}.", spec.table(), spec.column(), e);
             return;
         }
         if (spec.backfillSql() != null) {
@@ -284,9 +284,9 @@ public class SchemaPatchRunner implements ApplicationRunner {
                 return;
             }
             execute(connection, "ALTER TABLE " + spec.table() + " MODIFY COLUMN " + spec.column() + " " + spec.definition());
-            log.warn("[SchemaPatch] {}.{} 컬럼을 enum 에서 {} 로 변경했습니다.", spec.table(), spec.column(), spec.definition());
+            log.warn("[SchemaPatch] Changed column {}.{} from enum to {}.", spec.table(), spec.column(), spec.definition());
         } catch (Exception e) {
-            log.error("[SchemaPatch] {}.{} 컬럼 타입 확인/변경 중 오류가 발생했습니다.", spec.table(), spec.column(), e);
+            log.error("[SchemaPatch] Error while checking/changing type of column {}.{}.", spec.table(), spec.column(), e);
         }
     }
 
@@ -296,9 +296,9 @@ public class SchemaPatchRunner implements ApplicationRunner {
                 return;
             }
             execute(connection, "ALTER TABLE " + spec.table() + " MODIFY COLUMN " + spec.column() + " " + spec.definition());
-            log.warn("[SchemaPatch] {}.{} 컬럼을 NULL 허용({})으로 변경했습니다.", spec.table(), spec.column(), spec.definition());
+            log.warn("[SchemaPatch] Changed column {}.{} to nullable ({}).", spec.table(), spec.column(), spec.definition());
         } catch (Exception e) {
-            log.error("[SchemaPatch] {}.{} 컬럼 NULL 허용 확인/변경 중 오류가 발생했습니다.", spec.table(), spec.column(), e);
+            log.error("[SchemaPatch] Error while checking/changing nullability of column {}.{}.", spec.table(), spec.column(), e);
         }
     }
 
@@ -334,10 +334,10 @@ public class SchemaPatchRunner implements ApplicationRunner {
         try (Statement statement = connection.createStatement()) {
             int updated = statement.executeUpdate(spec.backfillSql());
             if (updated > 0) {
-                log.warn("[SchemaPatch] {}.{} 컬럼 백필 완료 ({}건).", spec.table(), spec.column(), updated);
+                log.warn("[SchemaPatch] Backfilled column {}.{} ({} rows).", spec.table(), spec.column(), updated);
             }
         } catch (Exception e) {
-            log.error("[SchemaPatch] {}.{} 컬럼 백필 중 오류가 발생했습니다. 다음 실행에서 다시 시도합니다.",
+            log.error("[SchemaPatch] Error while backfilling column {}.{}. Will retry on next run.",
                     spec.table(), spec.column(), e);
         }
     }

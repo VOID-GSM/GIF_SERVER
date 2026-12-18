@@ -108,7 +108,6 @@ public class ProjectController {
             @Parameter(description = "응답 언어. ko(기본) / ja", example = "ja") @RequestParam(required = false) String lang
     ) {
         Language language = Language.from(lang);
-        // 비로그인·외부 사용자는 공개용 응답, 교내 사용자는 기존 응답
         if (user == null || user.role() == Role.EXTERNAL) {
             Long userId = user == null ? null : user.userId();
             return ResponseEntity.ok(projectQueryService.getPublicProject(projectId, userId, language));

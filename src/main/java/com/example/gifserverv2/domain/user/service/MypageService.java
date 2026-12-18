@@ -57,8 +57,6 @@ public class MypageService {
     private final FileStorageService fileStorageService;
     private final TransactionTemplate transactionTemplate;
 
-    // ===== 기본 정보 =====
-
     @Transactional(readOnly = true)
     public MypageResponse getMypage(Long userId) {
         return buildMypage(requireUser(userId));
@@ -89,8 +87,6 @@ public class MypageService {
         }
         return buildMypage(user);
     }
-
-    // ===== 프로필 이미지 =====
 
     public MypageResponse updateProfileImage(Long userId, MultipartFile file) {
         validateProfileImage(file);
@@ -125,8 +121,6 @@ public class MypageService {
         return readMypage(userId);
     }
 
-    // ===== 개인 사이트 링크 =====
-
     @Transactional(readOnly = true)
     public List<UserLinkResponse> getLinks(Long userId) {
         return userLinkRepository.findAllByUserIdOrderByIdAsc(userId).stream()
@@ -159,8 +153,6 @@ public class MypageService {
     public void deleteLink(Long userId, Long linkId) {
         userLinkRepository.delete(requireLink(userId, linkId));
     }
-
-    // ===== 내부 =====
 
     private MypageResponse readMypage(Long userId) {
         TransactionTemplate readOnly = new TransactionTemplate(transactionTemplate.getTransactionManager());
@@ -333,7 +325,7 @@ public class MypageService {
         try {
             fileStorageService.delete(fileUrl);
         } catch (RuntimeException e) {
-            log.warn("프로필 이미지 파일 삭제 실패: {}", fileUrl, e);
+            log.warn("Failed to delete profile image file: {}", fileUrl, e);
         }
     }
 

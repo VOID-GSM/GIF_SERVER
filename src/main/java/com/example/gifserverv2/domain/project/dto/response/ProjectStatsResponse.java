@@ -3,7 +3,6 @@ package com.example.gifserverv2.domain.project.dto.response;
 import com.example.gifserverv2.domain.project.repository.ProjectStatsRepository.ProjectStatsRow;
 import io.swagger.v3.oas.annotations.media.Schema;
 
-// 쿼리 결과 한 줄(프로젝트 1개)을 담는 응답 객체
 @Schema(description = "프로젝트 통계 항목")
 public record ProjectStatsResponse(
         @Schema(description = "프로젝트 ID", example = "1")
@@ -23,7 +22,6 @@ public record ProjectStatsResponse(
         @Schema(description = "댓글 수", example = "5")
         long commentCount
 ) {
-    // Repository가 돌려주는 projection을 응답으로 변환
     public static ProjectStatsResponse from(ProjectStatsRow row) {
         return new ProjectStatsResponse(
                 row.getProjectId(), row.getName(), row.getTeamName(),

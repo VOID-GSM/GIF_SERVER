@@ -38,7 +38,6 @@ public class UserItem {
         this.isEquipped = isEquipped;
     }
 
-    // 필드 추가 (기존 데이터는 null)
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 

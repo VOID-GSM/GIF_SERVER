@@ -50,7 +50,7 @@ public class GithubOAuthClient {
 
     public String getAccessToken(String code) {
         if (clientId == null || clientId.isBlank() || clientSecret == null || clientSecret.isBlank()) {
-            log.error("GitHub OAuth 설정 누락: OAUTH_GITHUB_CLIENT_ID / OAUTH_GITHUB_CLIENT_SECRET 환경변수를 확인하세요.");
+            log.error("GitHub OAuth is not configured: check OAUTH_GITHUB_CLIENT_ID / OAUTH_GITHUB_CLIENT_SECRET environment variables.");
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "GitHub 연동 설정이 되어 있지 않습니다.");
         }
 
@@ -67,7 +67,7 @@ public class GithubOAuthClient {
                     .retrieve()
                     .body(Map.class);
         } catch (RestClientException e) {
-            log.warn("GitHub Access Token 요청 실패: {}", e.getMessage());
+            log.warn("GitHub access token request failed: {}", e.getMessage());
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub 인증 서버와의 통신에 실패했습니다.", e);
         }
 
@@ -78,7 +78,7 @@ public class GithubOAuthClient {
         // GitHub 는 토큰 발급 실패도 200 + {"error": ...} 로 응답한다.
         Object error = response != null ? response.get("error") : null;
         Object description = response != null ? response.get("error_description") : null;
-        log.warn("GitHub Access Token 발급 실패: error={}, description={}", error, description);
+        log.warn("GitHub access token issuance failed: error={}, description={}", error, description);
 
         if ("bad_verification_code".equals(error)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -99,15 +99,15 @@ public class GithubOAuthClient {
                     .retrieve()
                     .body(GithubUserInfo.class);
         } catch (RestClientResponseException e) {
-            log.warn("GitHub 사용자 정보 조회 실패: status={}, body={}", e.getStatusCode(), e.getResponseBodyAsString());
+            log.warn("GitHub user info request failed: status={}, body={}", e.getStatusCode(), e.getResponseBodyAsString());
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub 사용자 정보를 가져오는 데 실패했습니다.", e);
         } catch (RestClientException e) {
-            log.warn("GitHub 사용자 정보 조회 실패: {}", e.getMessage());
+            log.warn("GitHub user info request failed: {}", e.getMessage());
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub 사용자 정보를 가져오는 데 실패했습니다.", e);
         }
 
         if (userInfo == null || userInfo.login() == null) {
-            log.warn("GitHub 사용자 정보 응답이 비어 있습니다.");
+            log.warn("GitHub user info response is empty.");
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub 사용자 정보를 가져오는 데 실패했습니다.");
         }
         return userInfo;

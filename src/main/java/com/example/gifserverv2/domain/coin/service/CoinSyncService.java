@@ -2,7 +2,6 @@ package com.example.gifserverv2.domain.coin.service;
 
 import com.example.gifserverv2.domain.coin.entity.CoinAccount;
 import com.example.gifserverv2.domain.coin.entity.RewardedCommit;
-import com.example.gifserverv2.domain.coin.repository.CoinAccountRepository;
 import com.example.gifserverv2.domain.coin.repository.RewardedCommitRepository;
 import com.example.gifserverv2.domain.coin.service.GithubFetchService.PushedCommit;
 import com.example.gifserverv2.domain.user.entity.UserEntity;
@@ -23,7 +22,7 @@ import java.util.Set;
 public class CoinSyncService {
 
     private final GithubFetchService githubFetchService;
-    private final CoinAccountRepository coinAccountRepository;
+    private final CoinService coinService;
     private final RewardedCommitRepository rewardedCommitRepository;
     private final UserRepository userRepository;
 
@@ -42,15 +41,14 @@ public class CoinSyncService {
         }
 
         // 동시에 동기화하면 같은 커밋을 두 번 지급할 수 있어 계정 행을 잠근 채 진행한다
-        CoinAccount coinAccount = coinAccountRepository.findByUserId(userId)
-                .orElseGet(() -> coinAccountRepository.save(CoinAccount.open(userId)));
+        CoinAccount coinAccount = coinService.lockAccount(userId);
 
         Instant now = Instant.now();
         Instant connectedAt = user.getGithubConnectedAt();
         if (connectedAt == null) {
             // 연동 시각 백필 전에 연동한 계정이면 지금부터 집계한다
             user.markGithubConnectedAt(now);
-            coinAccount.syncCommits(0, now);
+            coinAccount.markCommitSynced(now);
             return 0;
         }
 
@@ -62,8 +60,8 @@ public class CoinSyncService {
                 .map(commit -> new RewardedCommit(userId, commit.sha(), commit.fingerprint(), now))
                 .toList());
         int rewardCoins = newCommits.size() * COINS_PER_COMMIT;
-        coinAccount.syncCommits(rewardCoins, now);
-        user.updateCoinBalance(coinAccount.getBalance());
+        coinAccount.markCommitSynced(now);
+        coinService.earn(coinAccount, rewardCoins);
 
         return rewardCoins;
     }

@@ -46,7 +46,7 @@ public class AnonymousViewGuard {
             return Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(key, "1", DEDUP_TTL));
         } catch (DataAccessException e) {
             // Redis 장애 시 조회수 부풀림을 막기 위해 세지 않는다. API 자체는 정상 응답한다.
-            log.warn("조회수 Redis 처리 실패, 이번 조회는 집계하지 않음: {}", e.getMessage());
+            log.warn("Redis view count check failed, not counting this view: {}", e.getMessage());
             return false;
         }
     }

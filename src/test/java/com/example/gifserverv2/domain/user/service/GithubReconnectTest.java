@@ -2,6 +2,7 @@ package com.example.gifserverv2.domain.user.service;
 
 import com.example.gifserverv2.domain.auth.dto.response.GithubUserInfo;
 import com.example.gifserverv2.domain.auth.service.GithubOAuthClient;
+import com.example.gifserverv2.domain.coin.service.CoinService;
 import com.example.gifserverv2.domain.coin.service.CoinSyncService;
 import com.example.gifserverv2.domain.coin.service.GithubFetchService;
 import com.example.gifserverv2.domain.coin.service.GithubFetchService.PushedCommit;
@@ -36,7 +37,7 @@ import static org.mockito.BDDMockito.given;
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
-@Import({UserService.class, CoinSyncService.class})
+@Import({UserService.class, CoinSyncService.class, CoinService.class})
 class GithubReconnectTest {
 
     @Autowired UserService userService;
