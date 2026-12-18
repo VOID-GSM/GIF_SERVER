@@ -64,19 +64,40 @@ violations=$(
     }
   '
   # 로그는 영어. 한글 음절(U+AC00~U+D7A3)의 UTF-8 바이트로 찾아 로케일과 관계없이 판별하고, 여러 줄 log 호출도 따라간다.
+  # log 호출부터 리터럴 밖의 첫 ";"까지만 보므로 같은 줄이나 다음 줄의 다른 코드는 검사하지 않는다.
   added_lines | tr -d '\r' | LC_ALL=C awk -F'\t' '
-    function literals(s,    out) {
-      out = ""
-      while (match(s, /"([^"\\]|\\.)*"/)) { out = out substr(s, RSTART, RLENGTH); s = substr(s, RSTART + RLENGTH) }
-      return out
+    function hangul(s) { return s ~ /\352[\260-\277]|[\353\354][\200-\277]|\355[\200-\236]/ }
+    function scan(s,    i, c, q, n) {
+      lit = ""; q = ""; n = length(s)
+      for (i = 1; i <= n; i++) {
+        c = substr(s, i, 1)
+        if (q != "") {
+          if (c == "\\") { if (q == "\"") lit = lit c substr(s, i + 1, 1); i++; continue }
+          if (q == "\"") lit = lit c
+          if (c == q) q = ""
+          continue
+        }
+        if (c == "\"" || c == "\047") { q = c; if (c == "\"") lit = lit c; continue }
+        if (c == "/" && substr(s, i + 1, 1) == "/") return 0
+        if (c == ";") return i
+      }
+      return 0
     }
     $1 != file || $2 != next_line { in_log = 0 }
-    { file = $1; next_line = $2 + 1 }
-    $3 ~ /(^|[^A-Za-z0-9_])log\.(trace|debug|info|warn|error)\(/ { in_log = 1 }
-    in_log && literals($3) ~ /\352[\260-\277]|[\353\354][\200-\277]|\355[\200-\236]/ {
-      print $1 ":" $2 ": [로그] 로그 메시지는 영어로 쓴다"
+    { file = $1; next_line = $2 + 1; rest = $3; bad = 0 }
+    {
+      while (1) {
+        if (!in_log) {
+          if (!match(rest, /(^|[^A-Za-z0-9_])log\.(trace|debug|info|warn|error)\(/)) break
+          rest = substr(rest, RSTART); in_log = 1
+        }
+        end = scan(rest)
+        if (hangul(lit)) bad = 1
+        if (!end) break
+        in_log = 0; rest = substr(rest, end + 1)
+      }
+      if (bad) print $1 ":" $2 ": [로그] 로그 메시지는 영어로 쓴다"
     }
-    in_log && $3 ~ /\);[ \t]*(\/\/.*)?$/ { in_log = 0 }
   '
   new_files | sort -u | while read -r f; do
     name=$(basename "$f" .java)
