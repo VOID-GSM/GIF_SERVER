@@ -45,7 +45,7 @@ public class AiSummaryService {
         try {
             summary = openAiService.summarize(context.prompt());
         } catch (RuntimeException e) {
-            log.warn("프로젝트 {} AI 요약 호출 실패", projectId, e);
+            log.warn("AI summary request failed for project {}", projectId, e);
             throw aiFailed();
         }
         if (summary == null || summary.isBlank()) {
@@ -72,7 +72,7 @@ public class AiSummaryService {
         try {
             summaryJa = translationService.translateToJapanese(summary, List.of(context.projectName(), context.teamName()));
         } catch (Exception e) {
-            log.warn("[Translation] 프로젝트 {} AI 요약 일본어 번역에 실패했습니다: {}", projectId, e.getMessage());
+            log.warn("[Translation] Failed to translate AI summary of project {} to Japanese: {}", projectId, e.getMessage());
             return summary;
         }
         if (summaryJa.length() <= MAX_SUMMARY_JA_LENGTH) {

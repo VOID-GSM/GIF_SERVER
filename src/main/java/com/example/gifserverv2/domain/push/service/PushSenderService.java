@@ -35,7 +35,7 @@ public class PushSenderService {
 
         List<PushSubscription> subscriptions = pushSubscriptionRepository.findAllByUserId(targetUserId);
         if (subscriptions.isEmpty()) {
-            log.info("유저 {}에 대한 활성화된 푸시 구독 정보가 없습니다.", targetUserId);
+            log.info("No active push subscription for user {}.", targetUserId);
             return;
         }
 
@@ -59,7 +59,7 @@ public class PushSenderService {
 
         List<PushSubscription> subscriptions = pushSubscriptionRepository.findAllByUserIdIn(userIds);
         if (subscriptions.isEmpty()) {
-            log.info("대상 유저들에 대한 활성화된 푸시 구독 정보가 없습니다.");
+            log.info("No active push subscriptions for target users.");
             return;
         }
 
@@ -120,12 +120,12 @@ public class PushSenderService {
             int statusCode = response.getStatusLine().getStatusCode();
 
             if (statusCode == 410 || statusCode == 404) {
-                log.warn("만료된 푸시 엔드포인트 발견되어 삭제 처리합니다: {}", sub.getEndpoint());
+                log.warn("Deleting expired push endpoint: {}", sub.getEndpoint());
                 deleteSubscription(sub);
             }
 
         } catch (Exception e) {
-            log.error("특정 기기 푸시 발송 실패 (Endpoint: {}): {}", sub.getEndpoint(), e.getMessage());
+            log.error("Push delivery to device failed (Endpoint: {}): {}", sub.getEndpoint(), e.getMessage());
         }
     }
 
@@ -148,7 +148,7 @@ public class PushSenderService {
             }
             return objectMapper.writeValueAsString(payloadMap);
         } catch (Exception e) {
-            log.error("푸시 JSON 페이로드 직렬화 실패: {}", e.getMessage());
+            log.error("Failed to serialize push JSON payload: {}", e.getMessage());
             return null;
         }
     }

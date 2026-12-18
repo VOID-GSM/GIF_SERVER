@@ -111,7 +111,7 @@ public class GithubFetchService {
             return repository == null ? null : repository.path("default_branch").asText(null);
         } catch (ResponseStatusException e) {
             if (e.getCause() instanceof HttpStatusCodeException cause && cause.getStatusCode().value() == 404) {
-                log.info("GitHub 저장소 조회를 건너뜁니다 (repo: {}): {}", repo, cause.getStatusCode());
+                log.info("Skipping GitHub repository lookup (repo: {}): {}", repo, cause.getStatusCode());
                 return null;
             }
             throw e;
@@ -130,7 +130,7 @@ public class GithubFetchService {
         } catch (ResponseStatusException e) {
             if (e.getCause() instanceof HttpStatusCodeException cause
                     && (cause.getStatusCode().value() == 404 || cause.getStatusCode().value() == 422)) {
-                log.info("GitHub 커밋 비교를 건너뜁니다 (repo: {}, {}...{}): {}", repo, base, head, cause.getStatusCode());
+                log.info("Skipping GitHub commit comparison (repo: {}, {}...{}): {}", repo, base, head, cause.getStatusCode());
                 return null;
             }
             throw e;
@@ -173,10 +173,10 @@ public class GithubFetchService {
             return restTemplate.exchange(url, HttpMethod.GET, new HttpEntity<>(headers), JsonNode.class, uriVariables)
                     .getBody();
         } catch (HttpStatusCodeException e) {
-            log.warn("GitHub API 호출 실패 ({}): status={}, body={}", url, e.getStatusCode(), e.getResponseBodyAsString());
+            log.warn("GitHub API request failed ({}): status={}, body={}", url, e.getStatusCode(), e.getResponseBodyAsString());
             throw toException(e);
         } catch (RestClientException e) {
-            log.warn("GitHub API 호출 실패 ({}): {}", url, e.getMessage());
+            log.warn("GitHub API request failed ({}): {}", url, e.getMessage());
             throw GithubException.connectionFailed(e);
         }
     }

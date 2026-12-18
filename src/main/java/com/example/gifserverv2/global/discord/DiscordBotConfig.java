@@ -21,7 +21,7 @@ public class DiscordBotConfig {
     @ConditionalOnProperty(value = "app.discord.bot-token")
     public JDA jda() {
         if (botToken == null || botToken.isBlank()) {
-            log.warn("디스코드 봇 토큰이 설정되지 않아 봇 실행을 실패했습니다.");
+            log.warn("Discord bot token is not set; bot not started.");
             return null;
         }
 
@@ -29,10 +29,10 @@ public class DiscordBotConfig {
             JDA jda = JDABuilder.createLight(botToken, Collections.emptyList())
                     .addEventListeners(new DiscordReadyListener())
                     .build();
-            log.info("디스코드 봇 로그인 요청 완료");
+            log.info("Discord bot login requested");
             return jda;
         } catch (RuntimeException e) {
-            log.error("디스코드 봇 로그인 실패. 디스코드 알림 없이 실행합니다.", e);
+            log.error("Discord bot login failed. Running without Discord notifications.", e);
             return null;
         }
     }

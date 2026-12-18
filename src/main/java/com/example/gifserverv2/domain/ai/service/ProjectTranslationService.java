@@ -80,12 +80,12 @@ public class ProjectTranslationService {
                         source.description(), List.of(source.name(), source.teamName()));
             } catch (Exception e) {
                 failures.put(projectId, new Failure(source.hash(), clock.instant()));
-                log.warn("[Translation] 프로젝트 {} 소개 일본어 번역에 실패했습니다: {}", projectId, e.getMessage());
+                log.warn("[Translation] Failed to translate description of project {} to Japanese: {}", projectId, e.getMessage());
                 return;
             }
             if (translated.length() > MAX_DESCRIPTION_JA_LENGTH) {
                 failures.put(projectId, new Failure(source.hash(), clock.instant()));
-                log.warn("[Translation] 프로젝트 {} 소개 번역 결과가 {}자를 넘어 저장하지 않습니다.", projectId, MAX_DESCRIPTION_JA_LENGTH);
+                log.warn("[Translation] Not saving description translation of project {}: longer than {} characters.", projectId, MAX_DESCRIPTION_JA_LENGTH);
                 return;
             }
 

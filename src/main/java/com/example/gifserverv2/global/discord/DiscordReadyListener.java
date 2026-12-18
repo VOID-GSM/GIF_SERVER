@@ -16,6 +16,6 @@ public class DiscordReadyListener extends ListenerAdapter {
         String guilds = jda.getGuilds().stream()
                 .map(guild -> guild.getName() + "(" + guild.getId() + ")")
                 .collect(Collectors.joining(", "));
-        log.info("디스코드 봇 연결 완료. bot={}, guilds=[{}]", jda.getSelfUser().getName(), guilds);
+        log.info("Discord bot connected. bot={}, guilds=[{}]", jda.getSelfUser().getName(), guilds);
     }
 }
