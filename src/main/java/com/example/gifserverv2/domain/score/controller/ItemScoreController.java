@@ -16,7 +16,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
-@Tag(name = "항목 기반 채점", description = "평가 기준(영역·항목)에 따라 선생님이 프로젝트를 채점한다. 영역별 채점(`/api/score/major` 등)과는 별개로 저장된다.")
+@Tag(name = "항목 기반 채점", description = "**사용 중단(#350):** 심사가 선생님 순위 투표(`/api/score/vote`)로 바뀌어 항목 기반 채점 점수는 순위·공지에 반영되지 않는다. 평가 기준(영역·항목)에 따라 선생님이 프로젝트를 채점한다. 영역별 채점(`/api/score/major` 등)과는 별개로 저장된다.")
 @RestController
 @RequestMapping("/api/score/projects/{projectId}/items")
 @RequiredArgsConstructor
@@ -25,7 +25,11 @@ public class ItemScoreController {
 
     private final ItemScoreService itemScoreService;
 
-    @Operation(summary = "내 항목별 채점 현황 (선생님)", description = "로그인한 선생님이 이 프로젝트에 매긴 항목별 점수를 영역별로 묶어 반환한다. 채점하지 않은 항목의 `score`는 null이다. VOID 계정은 호출할 수 없다.")
+    @Deprecated
+    @Operation(summary = "내 항목별 채점 현황 (선생님)", deprecated = true, description = """
+            **사용 중단(#350):** 심사가 선생님 순위 투표(`/api/score/vote`)로 바뀌어 이 API의 점수는 순위·공지에 반영되지 않는다.
+
+            로그인한 선생님이 이 프로젝트에 매긴 항목별 점수를 영역별로 묶어 반환한다. 채점하지 않은 항목의 `score`는 null이다. VOID 계정은 호출할 수 없다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
             @ApiResponse(responseCode = "403", description = "선생님 역할이 없거나 VOID 계정"),
@@ -37,7 +41,10 @@ public class ItemScoreController {
         return ResponseEntity.ok(itemScoreService.getScores(projectId, user));
     }
 
-    @Operation(summary = "항목별 점수 저장 (선생님)", description = """
+    @Deprecated
+    @Operation(summary = "항목별 점수 저장 (선생님)", deprecated = true, description = """
+            **사용 중단(#350):** 심사가 선생님 순위 투표(`/api/score/vote`)로 바뀌어 이 API의 점수는 순위·공지에 반영되지 않는다.
+
             요청에 담긴 항목만 저장한다(없으면 생성, 있으면 수정). 담기지 않은 항목의 기존 점수는 그대로 둔다.
             `score`는 해당 항목의 선택지(`options`) 중 하나여야 한다. 저장 후 전체 채점 현황을 반환한다. VOID 계정은 채점할 수 없다.""")
     @ApiResponses({
