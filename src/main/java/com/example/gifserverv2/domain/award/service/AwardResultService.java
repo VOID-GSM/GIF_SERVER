@@ -3,6 +3,7 @@ package com.example.gifserverv2.domain.award.service;
 import com.example.gifserverv2.domain.award.dto.response.GetAwardResultEntryResponse;
 import com.example.gifserverv2.domain.award.dto.response.GetAwardResultResponse;
 import com.example.gifserverv2.domain.award.dto.response.GetAwardWinnerResponse;
+import com.example.gifserverv2.domain.award.dto.response.GetAwardWinnersResponse;
 import com.example.gifserverv2.domain.award.entity.AwardSettingJpaEntity;
 import com.example.gifserverv2.domain.award.entity.AwardType;
 import com.example.gifserverv2.domain.award.entity.AwardVoteJpaEntity;
@@ -10,6 +11,7 @@ import com.example.gifserverv2.domain.award.exception.AwardException;
 import com.example.gifserverv2.domain.award.repository.AwardVoteJpaRepository;
 import com.example.gifserverv2.domain.project.entity.Project;
 import com.example.gifserverv2.domain.project.repository.ProjectRepository;
+import com.example.gifserverv2.domain.score.repository.ScoreNoticeRepository;
 import com.example.gifserverv2.domain.score.service.RankedEntry;
 import com.example.gifserverv2.domain.score.service.TeacherRankVoteService;
 import com.example.gifserverv2.domain.score.service.VoteRanking;
@@ -41,6 +43,7 @@ public class AwardResultService {
     private final AwardSettingService settingService;
     private final ProjectRepository projectRepository;
     private final TeacherRankVoteService teacherRankVoteService;
+    private final ScoreNoticeRepository scoreNoticeRepository;
 
     @Transactional(readOnly = true)
     public GetAwardResultResponse getResult(AuthenticatedUser user, AwardType type, Integer grade) {
@@ -81,6 +84,17 @@ public class AwardResultService {
                     .forEach(winners::add);
         }
         return winners;
+    }
+
+    /**
+     * 외부 사용자에게도 보여 주는 수상팀. 성적 공지(GET /api/score/notice)와 같은 규칙으로, 인기상은 성적 공지를 발행한 뒤에만 보인다.
+     */
+    @Transactional(readOnly = true)
+    public GetAwardWinnersResponse getPublicWinners() {
+        List<GetAwardWinnerResponse> popular = scoreNoticeRepository.findTopByOrderByPublishedAtDesc().isPresent()
+                ? getPublishedWinners(AwardType.POPULAR)
+                : null;
+        return new GetAwardWinnersResponse(popular, getPublishedWinners(AwardType.WORST));
     }
 
     /**
