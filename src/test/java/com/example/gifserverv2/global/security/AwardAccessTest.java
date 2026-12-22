@@ -26,6 +26,7 @@ import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -133,6 +134,22 @@ class AwardAccessTest {
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.code").value(AccessDeniedCode.EXTERNAL_USER_FORBIDDEN.name()));
         }
+    }
+
+    @Test
+    void 공개된_수상팀은_로그인한_모든_사용자가_호출할_수_있고_비로그인은_401이다() throws Exception {
+        for (RequestPostProcessor caller : List.of(
+                as(Role.USER, null), as(Role.ADMIN, AdminRole.GENERAL_TEACHER),
+                as(Role.ADMIN, AdminRole.VOID), as(Role.ADMIN, null), as(Role.EXTERNAL, null))) {
+            mockMvc.perform(get("/api/award/winner").with(caller)).andExpect(status().isOk());
+        }
+        verify(awardResultService, times(5)).getPublicWinners();
+
+        mockMvc.perform(get("/api/award/winner")).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/award/winner").with(as(Role.EXTERNAL, null)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(AccessDeniedCode.EXTERNAL_USER_FORBIDDEN.name()));
+        verify(awardResultService, times(5)).getPublicWinners();
     }
 
     @Test
