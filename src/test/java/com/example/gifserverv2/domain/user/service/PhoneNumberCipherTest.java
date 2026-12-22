@@ -79,6 +79,13 @@ class PhoneNumberCipherTest {
         assertUnavailable(() -> cipher.decrypt("AAAA", USER_ID));
     }
 
+    @Test
+    void 다른_사용자_id로는_복호화가_503이다() {
+        String encrypted = cipher.encrypt("01012345678", USER_ID);
+
+        assertUnavailable(() -> cipher.decrypt(encrypted, 8L));
+    }
+
     private static void assertUnavailable(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
         assertThatThrownBy(call)
                 .isInstanceOfSatisfying(ExternalProfileException.class, e -> {
