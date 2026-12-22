@@ -81,12 +81,12 @@ public class AwardSettingController {
             - 순위는 1, 1, 3 방식이고 같은 순위끼리는 프로젝트 ID 오름차순이다.
             - 득표율 = 득표수 × 100 / `totalVotes`, 소수 첫째 자리 반올림. 표가 없으면 `winnerProjectIds=[]`, 모든 득표율 0.0.
             - 학년에서 빠진 팀에 들어간 표는 세지 않는다. 투표자 유형을 꺼도 그 유형이 이미 한 표는 센다.
-            관리자만 호출할 수 있고 VOID 계정은 403 `RESULT_FORBIDDEN`. 검사 순서: 파라미터 형식 → VOID → grade 1·2.""")
+            관리자 중 역할(adminRole)이 있는 계정만 호출할 수 있다. VOID 계정도 조회할 수 있고, 역할이 아직 없는 관리자는 403 `RESULT_FORBIDDEN`. 검사 순서: 파라미터 형식 → 역할 확인 → grade 1·2.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
             @ApiResponse(responseCode = "400", description = "type·grade 누락, type이 POPULAR·WORST가 아님, grade가 숫자가 아님, 1·2가 아님(`INVALID_GRADE`)"),
             @ApiResponse(responseCode = "401", description = "로그인하지 않음"),
-            @ApiResponse(responseCode = "403", description = "관리자가 아님(학생·외부 사용자), VOID 계정(`RESULT_FORBIDDEN`)")
+            @ApiResponse(responseCode = "403", description = "관리자가 아님(학생·외부 사용자), 역할(adminRole)이 없는 관리자(`RESULT_FORBIDDEN`)")
     })
     @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/result")
