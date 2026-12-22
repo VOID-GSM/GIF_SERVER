@@ -328,6 +328,19 @@ class ExternalProfileServiceTest {
                 .isEqualTo(ExternalProfileErrorCode.PROFILE_ALREADY_COMPLETED);
     }
 
+    @Test
+    void 두_UNIQUE가_아닌_무결성_위반은_409로_바꾸지_않는다() {
+        UserEntity user = saveExternal("ext@gmail.com");
+        DataIntegrityViolationException tooLong = captureViolation(
+                ExternalProfileJpaEntity.create(user.getId(), "a".repeat(51), "enc", "hash-1", Instant.now()));
+
+        assertThat(ExternalProfileService.duplicateException(tooLong)).isEmpty();
+        assertThat(ExternalProfileService.duplicateException(new DataIntegrityViolationException("x",
+                new RuntimeException("Cannot add or update a child row: a foreign key constraint fails "
+                        + "(`gif`.`external_profile`, CONSTRAINT `fk_external_profile_user` FOREIGN KEY (`user_id`) "
+                        + "REFERENCES `users` (`id`))")))).isEmpty();
+    }
+
     private DataIntegrityViolationException captureViolation(ExternalProfileJpaEntity entity) {
         try {
             externalProfileJpaRepository.saveAndFlush(entity);
