@@ -62,6 +62,7 @@ class ExternalUserAccessTest {
 
     private UserRepository userRepository;
     private UserService userService;
+    private ExternalProfileService externalProfileService;
     private JwtTokenProvider jwtTokenProvider;
     private UserEntity external;
 
@@ -69,8 +70,9 @@ class ExternalUserAccessTest {
     void setUp() {
         userRepository = mock(UserRepository.class);
         jwtTokenProvider = new JwtTokenProvider(SECRET, 60);
+        externalProfileService = mock(ExternalProfileService.class);
         userService = new UserService(userRepository, mock(GithubOAuthClient.class),
-                mock(ProjectMemberRepository.class), jwtTokenProvider);
+                mock(ProjectMemberRepository.class), jwtTokenProvider, externalProfileService);
 
         external = new UserEntity("visitor@gmail.com", "방문객", null, Role.EXTERNAL);
         ReflectionTestUtils.setField(external, "id", 1L);
@@ -136,6 +138,17 @@ class ExternalUserAccessTest {
 
         assertThat(external.getName()).isEqualTo("새이름");
         assertThat(external.getStudentNumber()).isNull();
+    }
+
+    @Test
+    void 내_정보_응답의_profileCompleted는_외부_프로필_규칙으로_채운다() {
+        when(externalProfileService.isProfileCompleted(external)).thenReturn(false);
+        UpdateCurrentUserRequest request = new UpdateCurrentUserRequest("새이름", "", null, null, null);
+
+        assertThat(userService.updateCurrentUser(caller(), request).profileCompleted()).isFalse();
+
+        when(externalProfileService.isProfileCompleted(external)).thenReturn(true);
+        assertThat(userService.buildCurrentUserResponse(external).profileCompleted()).isTrue();
     }
 
     private void assertForbidden(UpdateCurrentUserRequest request) {

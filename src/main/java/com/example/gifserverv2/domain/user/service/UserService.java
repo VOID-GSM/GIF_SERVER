@@ -33,6 +33,7 @@ public class UserService {
     private final GithubOAuthClient githubOAuthClient;
     private final ProjectMemberRepository projectMemberRepository;
     private final JwtTokenProvider jwtTokenProvider;
+    private final ExternalProfileService externalProfileService;
 
     @Transactional(readOnly = true)
     public UserEntity requireUser(Long userId) {
@@ -182,6 +183,7 @@ public class UserService {
                 user.getGithubUsername(),
                 user.getGithubAvatarUrl(),
                 user.getCoinBalance(),
+                externalProfileService.isProfileCompleted(user),
                 accessToken
         );
     }

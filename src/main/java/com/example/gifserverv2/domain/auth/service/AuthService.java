@@ -7,6 +7,7 @@ import com.example.gifserverv2.domain.user.entity.AdminRole;
 import com.example.gifserverv2.domain.user.entity.Role;
 import com.example.gifserverv2.domain.user.entity.UserEntity;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
+import com.example.gifserverv2.domain.user.service.ExternalProfileService;
 import com.example.gifserverv2.global.config.OAuthProperties;
 import com.example.gifserverv2.global.security.JwtTokenProvider;
 import org.slf4j.Logger;
@@ -46,6 +47,7 @@ public class AuthService {
     private final UserRepository userRepository;
     private final JwtTokenProvider jwtTokenProvider;
     private final OAuthProperties oauthProperties;
+    private final ExternalProfileService externalProfileService;
 
     @Value("${app.void-emails:}")
     private List<String> voidEmails;
@@ -57,11 +59,13 @@ public class AuthService {
     public AuthService(DataGsmOAuthClient dataGsmOAuthClient,
                        UserRepository userRepository,
                        JwtTokenProvider jwtTokenProvider,
-                       OAuthProperties oauthProperties) {
+                       OAuthProperties oauthProperties,
+                       ExternalProfileService externalProfileService) {
         this.dataGsmOAuthClient = dataGsmOAuthClient;
         this.userRepository = userRepository;
         this.jwtTokenProvider = jwtTokenProvider;
         this.oauthProperties = oauthProperties;
+        this.externalProfileService = externalProfileService;
     }
 
     @Transactional
@@ -176,6 +180,7 @@ public class AuthService {
                     user.isGradeHead(),
                     user.isStudentCouncil(),
                     user.getClientRole() != null ? user.getClientRole().name() : null,
+                    externalProfileService.isProfileCompleted(user),
                     null);
         } catch (DataGsmException e) {
             log.warn("DataGSM OAuth error: status={}, message={}", e.getStatusCode(), e.getMessage());
@@ -213,6 +218,7 @@ public class AuthService {
                 user.isGradeHead(),
                 user.isStudentCouncil(),
                 user.getClientRole() != null ? user.getClientRole().name() : null,
+                externalProfileService.isProfileCompleted(user),
                 null);
     }
 

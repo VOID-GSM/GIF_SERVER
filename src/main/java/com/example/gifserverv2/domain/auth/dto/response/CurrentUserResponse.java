@@ -38,6 +38,8 @@ public record CurrentUserResponse(
         String githubAvatarUrl,
         @Schema(description = "코인 잔액", example = "120")
         int coinBalance,
+        @Schema(description = "외부 사용자가 이름·휴대전화번호를 입력했는지. 학생·선생님·Google 관리자는 항상 true. false면 `POST /api/auth/external/profile`로 입력받는다", example = "true")
+        boolean profileCompleted,
         @Schema(description = "새로 발급된 토큰. 내 정보 수정 응답에서만 채워지고 그 외에는 null")
         String accessToken
 ) {
