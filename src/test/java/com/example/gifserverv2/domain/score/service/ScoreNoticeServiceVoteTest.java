@@ -24,8 +24,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -33,6 +35,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 @DataJpaTest(properties = {
@@ -53,6 +56,8 @@ class ScoreNoticeServiceVoteTest {
 
     private final AuthenticatedUser master =
             new AuthenticatedUser(1L, "master@gsm.hs.kr", "선생님", null, Role.ADMIN, AdminRole.MASTER, null, false, null);
+    private final AuthenticatedUser student =
+            new AuthenticatedUser(2L, "s1001@gsm.hs.kr", "학생", "1001", Role.USER, null, null, false, null);
     private final AtomicInteger studentSeq = new AtomicInteger();
 
     private Long a1;
@@ -86,20 +91,53 @@ class ScoreNoticeServiceVoteTest {
     }
 
     @Test
+    void 관리자가_아니면_공지_전에는_순위를_볼_수_없다() {
+        assertThatThrownBy(() -> service.getRankByGradeAndRank(student, 1, null))
+                .isInstanceOfSatisfying(ResponseStatusException.class, e -> {
+                    assertThat(e.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+                    assertThat(e.getReason()).isEqualTo("순위가 아직 공개되지 않았습니다.");
+                });
+    }
+
+    @Test
+    void 관리자가_아니면_공지_시점의_순위를_보고_공지_후_표가_바뀌어도_그대로다() {
+        service.publish(master);
+        saveVote(103L, 1, c1, null, null);
+
+        assertThat(service.getRankByGradeAndRank(student, 1, null))
+                .extracting(GetScoreRankResponse::rank, GetScoreRankResponse::teamName, GetScoreRankResponse::totalScore)
+                .containsExactly(tuple(1, "A팀", 8), tuple(1, "B팀", 8), tuple(3, "C팀", 2));
+        assertThat(service.getRankByGradeAndRank(student, null, 1))
+                .extracting(GetScoreRankResponse::teamName)
+                .containsExactly("A팀", "B팀", "2B팀");
+        assertThat(service.getRankByGradeAndRank(master, 1, null))
+                .extracting(GetScoreRankResponse::teamName, GetScoreRankResponse::totalScore)
+                .containsExactly(tuple("A팀", 8), tuple("B팀", 8), tuple("C팀", 7));
+    }
+
+    @Test
+    void 이전_형식의_공지만_있으면_관리자가_아닌_사용자의_순위는_빈_배열이다() {
+        noticeRepository.save(new ScoreNotice(true, Instant.now(),
+                "[{\"projectId\":1,\"teamName\":\"VOID\",\"averageScore\":234.5,\"scoreCount\":4}]", 1L));
+
+        assertThat(service.getRankByGradeAndRank(student, null, null)).isEmpty();
+    }
+
+    @Test
     void rank는_학년의_득표_총점과_동점_규칙으로_순위를_매긴다() {
-        List<GetScoreRankResponse> rank = service.getRankByGradeAndRank(1, null);
+        List<GetScoreRankResponse> rank = service.getRankByGradeAndRank(master, 1, null);
 
         assertThat(rank).extracting(GetScoreRankResponse::rank, GetScoreRankResponse::teamName, GetScoreRankResponse::totalScore)
                 .containsExactly(tuple(1, "A팀", 8), tuple(1, "B팀", 8), tuple(3, "C팀", 2));
-        assertThat(service.getRankByGradeAndRank(1, 3)).extracting(GetScoreRankResponse::teamName).containsExactly("C팀");
-        assertThat(service.getRankByGradeAndRank(3, null)).isEmpty();
+        assertThat(service.getRankByGradeAndRank(master, 1, 3)).extracting(GetScoreRankResponse::teamName).containsExactly("C팀");
+        assertThat(service.getRankByGradeAndRank(master, 3, null)).isEmpty();
     }
 
     @Test
     void 학년_없이_rank를_부르면_모든_학년의_표를_합산한다() {
         projectRepository.save(Project.builder().name("빈팀").teamName("빈팀").build());
 
-        List<GetScoreRankResponse> rank = service.getRankByGradeAndRank(null, null);
+        List<GetScoreRankResponse> rank = service.getRankByGradeAndRank(master, null, null);
 
         assertThat(rank).extracting(GetScoreRankResponse::teamName, GetScoreRankResponse::totalScore)
                 .containsExactly(

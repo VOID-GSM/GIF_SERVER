@@ -8,8 +8,10 @@ import com.example.gifserverv2.domain.score.dto.response.GetScoreNoticeResponse;
 import com.example.gifserverv2.domain.score.dto.response.GetScoreSummaryResponse;
 import com.example.gifserverv2.domain.score.dto.response.GetScoreRankResponse;
 import com.example.gifserverv2.domain.score.entity.ScoreNotice;
+import com.example.gifserverv2.domain.score.exception.ScoreException;
 import com.example.gifserverv2.domain.score.repository.ScoreNoticeRepository;
 import com.example.gifserverv2.domain.user.entity.AdminRole;
+import com.example.gifserverv2.domain.user.entity.Role;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
 import lombok.RequiredArgsConstructor;
@@ -77,19 +79,30 @@ public class ScoreNoticeService {
     @Transactional(readOnly = true)
     public GetScoreNoticeResponse getCurrentNotice() {
         return scoreNoticeRepository.findTopByOrderByPublishedAtDesc()
-                .map(n -> {
-                    try {
-                        List<GetScoreSummaryResponse> summaries = objectMapper.readValue(n.getSnapshot(), new TypeReference<List<GetScoreSummaryResponse>>(){});
-                        return new GetScoreNoticeResponse(true, n.getPublishedAt(), summaries);
-                    } catch (Exception e) {
-                        throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "공지 데이터 파싱 중 오류가 발생했습니다.", e);
-                    }
-                })
+                .map(n -> new GetScoreNoticeResponse(true, n.getPublishedAt(), readSnapshot(n)))
                 .orElseGet(() -> new GetScoreNoticeResponse(false, null, List.of()));
     }
 
+    /**
+     * 관리자는 실시간 득표 순위를 본다. 그 밖의 사용자는 투표 중 순위가 새지 않도록 공지가 발행된 뒤에만,
+     * 발행 시점 스냅샷의 순위를 본다(발행 후 표가 바뀌어도 공개된 순위는 그대로).
+     */
     @Transactional(readOnly = true)
-    public List<GetScoreRankResponse> getRankByGradeAndRank(Integer grade, Integer targetRank) {
+    public List<GetScoreRankResponse> getRankByGradeAndRank(AuthenticatedUser user, Integer grade, Integer targetRank) {
+        if (user.role() == Role.ADMIN) {
+            return getLiveRank(grade, targetRank);
+        }
+        ScoreNotice notice = scoreNoticeRepository.findTopByOrderByPublishedAtDesc()
+                .orElseThrow(ScoreException::rankNotPublished);
+        return readSnapshot(notice).stream()
+                .filter(s -> s.grade() != null && s.rank() != null && s.totalScore() != null)
+                .filter(s -> grade == null || grade.equals(s.grade()))
+                .filter(s -> targetRank == null || targetRank.equals(s.rank()))
+                .map(s -> new GetScoreRankResponse(s.rank(), s.teamName(), s.totalScore()))
+                .toList();
+    }
+
+    private List<GetScoreRankResponse> getLiveRank(Integer grade, Integer targetRank) {
         List<Project> projects = (grade == null) ? projectRepository.findAll() : projectRepository.findByGrade(grade);
 
         if (projects.isEmpty()) {
@@ -105,6 +118,14 @@ public class ScoreNoticeService {
                 .filter(entry -> targetRank == null || entry.rank() == targetRank)
                 .map(entry -> new GetScoreRankResponse(entry.rank(), entry.item().getTeamName(), entry.tally().totalScore()))
                 .toList();
+    }
+
+    private List<GetScoreSummaryResponse> readSnapshot(ScoreNotice notice) {
+        try {
+            return objectMapper.readValue(notice.getSnapshot(), new TypeReference<List<GetScoreSummaryResponse>>(){});
+        } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "공지 데이터 파싱 중 오류가 발생했습니다.", e);
+        }
     }
 
     private static GetScoreSummaryResponse toSummary(int grade, RankedEntry<Project> entry) {
