@@ -68,6 +68,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/project/{projectId:\\d+}/comments").permitAll()
 
                         .requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/external/profile").hasRole("EXTERNAL")
 
                         // 외부 사용자(EXTERNAL)는 아래 조회·참여 API만 사용할 수 있다.
                         .requestMatchers(HttpMethod.GET, "/api/project/me", "/api/project/admin").hasAnyRole(SCHOOL_ROLES)
