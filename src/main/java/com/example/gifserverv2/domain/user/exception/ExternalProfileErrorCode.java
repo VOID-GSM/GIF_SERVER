@@ -1,0 +1,14 @@
+package com.example.gifserverv2.domain.user.exception;
+
+public enum ExternalProfileErrorCode {
+    PROFILE_REQUIRED,
+    NOT_EXTERNAL_USER,
+    INVALID_NAME,
+    INVALID_PHONE,
+    TERMS_NOT_AGREED,
+    UNDER_14,
+    PROFILE_ALREADY_COMPLETED,
+    PHONE_ALREADY_REGISTERED,
+    PROFILE_COLLECTION_CLOSED,
+    EXTERNAL_PROFILE_UNAVAILABLE
+}
