@@ -279,10 +279,10 @@ class TeacherRankVoteServiceTest {
     }
 
     @Test
-    void 결과는_VOID만_볼_수_없다() {
+    void 결과는_VOID도_볼_수_있고_역할이_없는_관리자는_볼_수_없다() {
         assertStatus(HttpStatus.FORBIDDEN, "투표 결과를 조회할 권한이 없습니다.",
-                () -> service.getResult(teacher(201L, AdminRole.VOID), 1));
-        assertThat(service.getResult(teacher(202L, null), 2)).extracting(GetVoteResultResponse::projectId).containsExactly(a2);
+                () -> service.getResult(teacher(202L, null), 1));
+        assertThat(service.getResult(teacher(201L, AdminRole.VOID), 2)).extracting(GetVoteResultResponse::projectId).containsExactly(a2);
     }
 
     @Test
