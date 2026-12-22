@@ -74,6 +74,12 @@ app:
       grade1: ${DISCORD_GRADE1_ROLE_ID:1079992043805360170}
       grade2: ${DISCORD_GRADE2_ROLE_ID:1334466986419163187}
       teacher: ${DISCORD_TEACHER_ROLE_ID:758630530261581834}
+  # 외부 사용자 휴대전화번호 암호화·중복 판정 키(각각 Base64 32바이트, openssl rand -base64 32). 비우면 프로필 입력만 503 (#351)
+  external-profile:
+    encryption-key: ${EXTERNAL_PROFILE_ENCRYPTION_KEY:}
+    hash-key: ${EXTERNAL_PROFILE_HASH_KEY:}
+    # 이 시각부터 수집을 막고 이름·전화번호를 파기한다
+    purge-at: ${EXTERNAL_PROFILE_PURGE_AT:2027-01-08T23:59:00+09:00}
 
 file:
   upload-dir: ${FILE_UPLOAD_DIR}
