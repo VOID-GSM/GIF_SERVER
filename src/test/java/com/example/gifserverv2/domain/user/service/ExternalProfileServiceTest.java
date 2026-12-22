@@ -315,13 +315,17 @@ class ExternalProfileServiceTest {
         DataIntegrityViolationException samePhone = captureViolation(
                 ExternalProfileJpaEntity.create(second.getId(), "c", "enc", "hash-1", now));
 
-        assertThat(ExternalProfileService.duplicateException(sameUser).getErrorCode())
+        assertThat(ExternalProfileService.duplicateException(sameUser)).get()
+                .extracting(ExternalProfileException::getErrorCode)
                 .isEqualTo(ExternalProfileErrorCode.PROFILE_ALREADY_COMPLETED);
-        assertThat(ExternalProfileService.duplicateException(samePhone).getErrorCode())
+        assertThat(ExternalProfileService.duplicateException(samePhone)).get()
+                .extracting(ExternalProfileException::getErrorCode)
                 .isEqualTo(ExternalProfileErrorCode.PHONE_ALREADY_REGISTERED);
         assertThat(ExternalProfileService.duplicateException(new DataIntegrityViolationException("x",
-                new RuntimeException("Duplicate entry '7' for key 'external_profile.uk_external_profile_user'")))
-                .getErrorCode()).isEqualTo(ExternalProfileErrorCode.PROFILE_ALREADY_COMPLETED);
+                new RuntimeException("Duplicate entry '7' for key 'external_profile.uk_external_profile_user'"))))
+                .get()
+                .extracting(ExternalProfileException::getErrorCode)
+                .isEqualTo(ExternalProfileErrorCode.PROFILE_ALREADY_COMPLETED);
     }
 
     private DataIntegrityViolationException captureViolation(ExternalProfileJpaEntity entity) {

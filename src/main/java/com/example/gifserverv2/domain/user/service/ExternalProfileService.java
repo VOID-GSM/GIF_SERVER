@@ -21,6 +21,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
@@ -34,6 +35,7 @@ public class ExternalProfileService {
     static final String DEFAULT_PURGE_AT = "2027-01-08T23:59:00+09:00";
     private static final Pattern PHONE_PATTERN = Pattern.compile("^01[016789]\\d{7,8}$");
     private static final String USER_UNIQUE_CONSTRAINT = "uk_external_profile_user";
+    private static final String PHONE_UNIQUE_CONSTRAINT = "uk_external_profile_phone_hash";
 
     private final ExternalProfileJpaRepository externalProfileJpaRepository;
     private final UserRepository userRepository;
@@ -90,8 +92,12 @@ public class ExternalProfileService {
         try {
             externalProfileJpaRepository.saveAndFlush(profile);
         } catch (DataIntegrityViolationException e) {
+            ExternalProfileException duplicate = duplicateException(e).orElseThrow(() -> {
+                log.warn("External profile save failed for userId={}", user.getId());
+                return e;
+            });
             log.warn("External profile unique violation for userId={}", user.getId());
-            throw duplicateException(e);
+            throw duplicate;
         }
         log.info("External profile created for userId={}", user.getId());
         return CreateExternalProfileResponse.from(profile, maskPhone(phone));
@@ -154,13 +160,20 @@ public class ExternalProfileService {
                 + normalizedPhone.substring(length - 4);
     }
 
-    /** 동시 요청으로 UNIQUE 에 걸린 경우. 같은 트랜잭션에서 다시 조회하면 실패한 INSERT 가 또 flush 되므로 제약 이름으로 구분한다 */
-    static ExternalProfileException duplicateException(DataIntegrityViolationException e) {
+    /**
+     * 동시 요청으로 UNIQUE 에 걸린 경우. 같은 트랜잭션에서 다시 조회하면 실패한 INSERT 가 또 flush 되므로 제약 이름으로 구분한다.
+     * 두 UNIQUE 가 아닌 위반(FK·길이 초과 등)은 비우고, 호출부가 원래 예외를 그대로 던진다
+     */
+    static Optional<ExternalProfileException> duplicateException(DataIntegrityViolationException e) {
         String message = e.getMostSpecificCause().getMessage();
-        if (message != null && message.toLowerCase(Locale.ROOT).contains(USER_UNIQUE_CONSTRAINT)) {
-            return ExternalProfileException.alreadyCompleted();
+        String lower = message == null ? "" : message.toLowerCase(Locale.ROOT);
+        if (lower.contains(USER_UNIQUE_CONSTRAINT)) {
+            return Optional.of(ExternalProfileException.alreadyCompleted());
         }
-        return ExternalProfileException.phoneAlreadyRegistered();
+        if (lower.contains(PHONE_UNIQUE_CONSTRAINT)) {
+            return Optional.of(ExternalProfileException.phoneAlreadyRegistered());
+        }
+        return Optional.empty();
     }
 
     private static Instant parsePurgeAt(String value) {
