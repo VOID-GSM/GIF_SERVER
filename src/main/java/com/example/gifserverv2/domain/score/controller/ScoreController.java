@@ -1,6 +1,7 @@
 package com.example.gifserverv2.domain.score.controller;
 
 import com.example.gifserverv2.domain.score.dto.request.*;
+import com.example.gifserverv2.domain.score.dto.response.GetEvaluationPeriodResponse;
 import com.example.gifserverv2.domain.score.dto.response.GetProjectFieldAverageResponse;
 import com.example.gifserverv2.domain.score.entity.Score;
 import com.example.gifserverv2.domain.score.service.*;
@@ -216,11 +217,18 @@ public class ScoreController {
         return ResponseEntity.ok(response);
     }
 
-    @Operation(summary = "프로젝트 순위", description = """
-            학생·선생님 모두 호출할 수 있다. 프로젝트별로 선생님들이 준 총점(`subTotalScore`)의 평균을 반올림해 높은 순으로 정렬한다. 동점은 같은 순위다.
-            `rank`를 주면 그 순위의 팀만 반환한다.""")
+    @Operation(summary = "프로젝트 순위 (순위 투표 기준)", description = """
+            학생·선생님 모두 호출할 수 있다. 선생님 순위 투표(`/api/score/vote`)의 실시간 득표로 순위를 매긴다(항목 채점 점수는 쓰지 않는다).
+            - `totalScore` = 1등 표 × 5 + 2등 표 × 3 + 3등 표 × 1
+            - 순위: 총점 → 1등 표 수 → 2등 표 수 순으로 비교하고, 셋이 모두 같으면 같은 순위다(다음 순위는 건너뜀, 1, 1, 3). 그래서 총점이 같아도 순위가 다를 수 있다.
+            - 표가 없는 팀은 0점으로 포함된다.
+            - `grade`를 주면 그 학년 프로젝트와 그 학년 표만, 생략하면 전체 프로젝트와 모든 학년 표를 합산한다. 투표는 1·2학년만 받으므로 그 밖의 학년은 모든 팀이 0점이다.
+            `rank`를 주면 그 순위의 팀만 반환한다. 1등 표·2등 표 수와 공동 여부는 `/api/score/vote/result`에서 볼 수 있다.""")
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "조회 성공. 프로젝트가 없으면 빈 배열")
+            @ApiResponse(responseCode = "200", description = "조회 성공. 프로젝트가 없으면 빈 배열"),
+            @ApiResponse(responseCode = "400", description = "grade 또는 rank가 숫자가 아님"),
+            @ApiResponse(responseCode = "401", description = "로그인하지 않음"),
+            @ApiResponse(responseCode = "403", description = "외부 사용자")
     })
     @GetMapping("/rank")
     public ResponseEntity<List<GetScoreRankResponse>> getRank(
@@ -230,7 +238,22 @@ public class ScoreController {
         return ResponseEntity.ok(scoreNoticeService.getRankByGradeAndRank(grade, rank));
     }
 
-    @Operation(summary = "평가 시작일 설정 (MASTER)", description = "영역별 평가 시작일을 바꾼다. 마감은 올해 12월 29일 23:59:59로 고정이며 시작일은 그보다 이전이어야 한다. MASTER가 아니면 **400**을 응답한다.")
+    @Operation(summary = "평가 기간 조회 (관리자)", description = """
+            영역별 평가 기간을 MAJOR, REPORT, SOCIAL, VOTE(순위 투표) 순서로 모두 반환한다.
+            설정된 적이 없는 영역은 기본 기간(올해 12월 28일 00:00 ~ 12월 29일 23:59:59)을 `isDefault=true`로 돌려준다. 저장·투표 검사도 같은 기본값을 쓴다.
+            `isOpen`은 서버 시각 기준으로 지금 기간 안인지다. 작년에 설정한 기간은 작년 날짜 그대로 보인다.""")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "조회 성공"),
+            @ApiResponse(responseCode = "401", description = "로그인하지 않음"),
+            @ApiResponse(responseCode = "403", description = "관리자가 아님(학생·외부 사용자)")
+    })
+    @GetMapping("/period")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<List<GetEvaluationPeriodResponse>> getPeriods() {
+        return ResponseEntity.ok(evaluationPeriodService.getPeriods());
+    }
+
+    @Operation(summary = "평가 시작일 설정 (MASTER)", description = "영역별 평가 시작일을 바꾼다. `category`에 VOTE를 주면 순위 투표 기간이다. 마감은 올해 12월 29일 23:59:59로 고정이며 시작일은 그보다 이전이어야 한다. MASTER가 아니면 **400**을 응답한다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "설정 성공"),
             @ApiResponse(responseCode = "400", description = "MASTER가 아님, 값 누락, 시작일이 마감 이후"),
