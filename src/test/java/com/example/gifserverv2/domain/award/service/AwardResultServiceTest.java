@@ -213,8 +213,9 @@ class AwardResultServiceTest {
     }
 
     @Test
-    void 개발팀은_결과를_볼_수_없고_잘못된_학년은_400이다() {
-        assertAwardError(() -> service.getResult(teacher(2L, AdminRole.VOID), AwardType.POPULAR, 1),
+    void 개발팀은_결과를_볼_수_있고_역할_없는_관리자는_403_잘못된_학년은_400이다() {
+        assertThat(service.getResult(teacher(2L, AdminRole.VOID), AwardType.POPULAR, 1)).isNotNull();
+        assertAwardError(() -> service.getResult(teacher(3L, null), AwardType.POPULAR, 1),
                 HttpStatus.FORBIDDEN, "RESULT_FORBIDDEN");
         assertAwardError(() -> service.getResult(admin, AwardType.POPULAR, 3),
                 HttpStatus.BAD_REQUEST, "INVALID_GRADE");
