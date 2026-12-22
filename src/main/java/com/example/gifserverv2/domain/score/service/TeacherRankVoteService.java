@@ -9,7 +9,6 @@ import com.example.gifserverv2.domain.score.entity.ScoreCategory;
 import com.example.gifserverv2.domain.score.entity.TeacherRankVoteJpaEntity;
 import com.example.gifserverv2.domain.score.exception.ScoreException;
 import com.example.gifserverv2.domain.score.repository.TeacherRankVoteJpaRepository;
-import com.example.gifserverv2.domain.user.entity.AdminRole;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -83,7 +82,7 @@ public class TeacherRankVoteService {
 
     @Transactional(readOnly = true)
     public List<GetVoteResultResponse> getResult(AuthenticatedUser user, Integer grade) {
-        if (user.adminRole() == AdminRole.VOID) {
+        if (user.adminRole() == null) {
             throw ScoreException.voteResultForbidden();
         }
         int validGrade = validateGrade(grade);

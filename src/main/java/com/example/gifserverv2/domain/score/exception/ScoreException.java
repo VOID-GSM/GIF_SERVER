@@ -45,6 +45,10 @@ public class ScoreException extends ResponseStatusException {
         return new ScoreException(HttpStatus.CONFLICT, "동시에 투표 저장 요청이 들어왔습니다. 다시 시도해 주세요.", cause);
     }
 
+    public static ScoreException rankNotPublished() {
+        return new ScoreException(HttpStatus.FORBIDDEN, "순위가 아직 공개되지 않았습니다.");
+    }
+
     public static ScoreException voteResultForbidden() {
         return new ScoreException(HttpStatus.FORBIDDEN, "투표 결과를 조회할 권한이 없습니다.");
     }

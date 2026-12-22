@@ -250,24 +250,28 @@ public class ScoreController {
     }
 
     @Operation(summary = "프로젝트 순위 (순위 투표 기준)", description = """
-            학생·선생님 모두 호출할 수 있다. 선생님 순위 투표(`/api/score/vote`)의 실시간 득표로 순위를 매긴다(항목 채점 점수는 쓰지 않는다).
+            선생님 순위 투표(`/api/score/vote`)의 득표로 순위를 매긴다(항목 채점 점수는 쓰지 않는다).
+            - 관리자: 실시간 득표로 계산한 순위를 받는다.
+            - 학생: 성적 공지(`POST /api/score/notice`)가 발행된 뒤에만 받을 수 있고, 가장 최근 공지의 스냅샷 순위를 받는다. 공지 후에 표가 바뀌어도 공개된 순위는 바뀌지 않는다. 공지 전에는 403. 순위 투표(#350) 이전 형식의 공지만 있으면 빈 배열이다.
             - `totalScore` = 1등 표 × 5 + 2등 표 × 3 + 3등 표 × 1
             - 순위: 총점 → 1등 표 수 → 2등 표 수 순으로 비교하고, 셋이 모두 같으면 같은 순위다(다음 순위는 건너뜀, 1, 1, 3). 그래서 총점이 같아도 순위가 다를 수 있다.
             - 표가 없는 팀은 0점으로 포함된다.
-            - `grade`를 주면 그 학년 프로젝트와 그 학년 표만, 생략하면 전체 프로젝트와 모든 학년 표를 합산한다. 투표는 1·2학년만 받으므로 그 밖의 학년은 모든 팀이 0점이다.
+            - 관리자 실시간 순위: `grade`를 주면 그 학년 프로젝트와 그 학년 표만, 생략하면 전체 프로젝트와 모든 학년 표를 합산한다. 투표는 1·2학년만 받으므로 그 밖의 학년은 모든 팀이 0점이다.
+            - 학생 스냅샷 순위: 공지에 담긴 1·2학년별 순위다. `grade`를 생략하면 1학년 → 2학년 순으로 이어서 주고, `rank`는 학년 안 순위다.
             `rank`를 주면 그 순위의 팀만 반환한다. 1등 표·2등 표 수와 공동 여부는 `/api/score/vote/result`에서 볼 수 있다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공. 프로젝트가 없으면 빈 배열"),
             @ApiResponse(responseCode = "400", description = "grade 또는 rank가 숫자가 아님"),
             @ApiResponse(responseCode = "401", description = "로그인하지 않음"),
-            @ApiResponse(responseCode = "403", description = "외부 사용자")
+            @ApiResponse(responseCode = "403", description = "외부 사용자, 또는 성적 공지가 발행되기 전의 학생(`순위가 아직 공개되지 않았습니다.`)")
     })
     @GetMapping("/rank")
     public ResponseEntity<List<GetScoreRankResponse>> getRank(
+            @AuthenticationPrincipal AuthenticatedUser user,
             @Parameter(description = "학년 (선택). 생략 시 전체", example = "2") @RequestParam(required = false) Integer grade,
             @Parameter(description = "조회할 순위 (선택)", example = "1") @RequestParam(required = false) Integer rank) {
 
-        return ResponseEntity.ok(scoreNoticeService.getRankByGradeAndRank(grade, rank));
+        return ResponseEntity.ok(scoreNoticeService.getRankByGradeAndRank(user, grade, rank));
     }
 
     @Operation(summary = "평가 기간 조회 (관리자)", description = """
