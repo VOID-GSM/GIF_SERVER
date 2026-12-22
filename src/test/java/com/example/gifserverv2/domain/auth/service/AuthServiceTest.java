@@ -7,6 +7,7 @@ import com.example.gifserverv2.domain.user.entity.ClientRole;
 import com.example.gifserverv2.domain.user.entity.Role;
 import com.example.gifserverv2.domain.user.entity.UserEntity;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
+import com.example.gifserverv2.domain.user.service.ExternalProfileService;
 import com.example.gifserverv2.global.config.OAuthProperties;
 import com.example.gifserverv2.global.security.JwtTokenProvider;
 import org.junit.jupiter.api.BeforeEach;
@@ -57,6 +58,8 @@ class AuthServiceTest {
     private UserRepository userRepository;
     @Mock
     private JwtTokenProvider jwtTokenProvider;
+    @Mock
+    private ExternalProfileService externalProfileService;
 
     private AuthService authService;
     private TokenResponse tokenResponse;
@@ -65,7 +68,8 @@ class AuthServiceTest {
     void setUp() {
         OAuthProperties oauthProperties = new OAuthProperties();
         oauthProperties.getDatagsm().setRedirectUris(List.of(REDIRECT_URI));
-        authService = new AuthService(dataGsmOAuthClient, userRepository, jwtTokenProvider, oauthProperties);
+        authService = new AuthService(dataGsmOAuthClient, userRepository, jwtTokenProvider, oauthProperties,
+                externalProfileService);
 
         tokenResponse = new TokenResponse();
         tokenResponse.setAccessToken("dg-token");
@@ -73,6 +77,30 @@ class AuthServiceTest {
         when(dataGsmOAuthClient.exchangeCodeForToken("code", REDIRECT_URI, "verifier")).thenReturn(tokenResponse);
         when(jwtTokenProvider.createToken(any())).thenReturn("jwt");
         when(userRepository.save(any(UserEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(externalProfileService.isProfileCompleted(any())).thenReturn(true);
+    }
+
+    @Test
+    void DataGSM_로그인_응답의_profileCompleted는_외부_프로필_규칙으로_채운다() {
+        givenUserInfo(studentInfo(2, 2101));
+        when(userRepository.findByEmail("student@gsm.hs.kr")).thenReturn(Optional.empty());
+
+        OAuthSignInResponse response = signIn();
+
+        assertThat(response.profileCompleted()).isTrue();
+        verify(externalProfileService).isProfileCompleted(any(UserEntity.class));
+    }
+
+    @Test
+    void 프로필을_입력하지_않은_외부_사용자의_Google_로그인_응답은_profileCompleted가_false다() {
+        when(userRepository.findByEmail("visitor@gmail.com")).thenReturn(Optional.empty());
+        when(externalProfileService.isProfileCompleted(any())).thenReturn(false);
+
+        OAuthSignInResponse response = authService.signInWithGoogle("google-token",
+                Map.of("email", "visitor@gmail.com", "name", "방문객"));
+
+        assertThat(response.role()).isEqualTo(Role.EXTERNAL.name());
+        assertThat(response.profileCompleted()).isFalse();
     }
 
     @Test
