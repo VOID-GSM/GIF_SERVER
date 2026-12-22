@@ -24,6 +24,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
 
 @Tag(name = "점수 (영역별 채점)", description = """
+        **사용 중단(#350):** 영역별 채점 API(`/major`, `/report`, `/social`)는 심사가 선생님 순위 투표(`/api/score/vote`)로 바뀌어 순위·공지에 반영되지 않는다. 프로젝트 순위(`/rank`)와 평가 기간(`/period`)은 계속 쓴다.
+
         선생님이 프로젝트를 전공(MAJOR)·보고서(REPORT)·사회(SOCIAL) 영역으로 나누어 채점한다.
         - 전공: `adminRole` = MAJOR_TEACHER 또는 MASTER
         - 보고서: 학년부장(`gradeHead=true`)
@@ -47,7 +49,10 @@ public class ScoreController {
         return user.userId().toString();
     }
 
-    @Operation(summary = "전공 점수 저장 (MAJOR_TEACHER·MASTER)", description = """
+    @Deprecated
+    @Operation(summary = "전공 점수 저장 (MAJOR_TEACHER·MASTER)", deprecated = true, description = """
+            **사용 중단(#350):** 심사가 선생님 순위 투표(`/api/score/vote`)로 바뀌어 이 API의 점수는 순위·공지에 반영되지 않는다.
+
             MAJOR_TEACHER·MASTER만 채점할 수 있다. VOID 계정은 채점할 수 없다.
             로그인한 선생님 기준으로 해당 프로젝트 점수가 없으면 만들고, 있으면 전공 항목만 덮어쓴다. `technicalCompleteness`, `socialValueMajor`, `aiUtilityMajorScore`, `presentationMajor`는 모두 필수다.
             평가 기간(기본: 12월 28일 00:00 ~ 12월 29일 23:59:59, 시작일은 MASTER가 변경)에만 저장할 수 있다.""")
@@ -64,7 +69,10 @@ public class ScoreController {
         return ResponseEntity.status(HttpStatus.CREATED).build();
     }
 
-    @Operation(summary = "전공 점수 수정 (MAJOR_TEACHER·MASTER)", description = """
+    @Deprecated
+    @Operation(summary = "전공 점수 수정 (MAJOR_TEACHER·MASTER)", deprecated = true, description = """
+            **사용 중단(#350):** 심사가 선생님 순위 투표(`/api/score/vote`)로 바뀌어 이 API의 점수는 순위·공지에 반영되지 않는다.
+
             이미 저장한 내 전공 점수를 수정한다. 점수가 없으면 404이므로 처음에는 POST로 저장한다. `technicalCompleteness`, `socialValueMajor`, `aiUtilityMajorScore`, `presentationMajor`는 모두 필수다.
             평가 기간(기본: 12월 28일 00:00 ~ 12월 29일 23:59:59, 시작일은 MASTER가 변경)에만 저장할 수 있다.""")
     @ApiResponses({
@@ -81,7 +89,11 @@ public class ScoreController {
         return ResponseEntity.noContent().build();
     }
 
-    @Operation(summary = "내 전공 점수 조회 (선생님)", description = "로그인한 선생님이 해당 프로젝트에 매긴 점수 한 건을 반환한다(다른 영역 점수도 함께 담긴다). 아직 채점하지 않았으면 모든 값이 null(`rank`는 0)인 객체를 반환한다.")
+    @Deprecated
+    @Operation(summary = "내 전공 점수 조회 (선생님)", deprecated = true, description = """
+            **사용 중단(#350):** 심사가 선생님 순위 투표(`/api/score/vote`)로 바뀌어 이 API의 점수는 순위·공지에 반영되지 않는다.
+
+            로그인한 선생님이 해당 프로젝트에 매긴 점수 한 건을 반환한다(다른 영역 점수도 함께 담긴다). 아직 채점하지 않았으면 모든 값이 null(`rank`는 0)인 객체를 반환한다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
             @ApiResponse(responseCode = "403", description = "선생님이 아님"),
@@ -94,7 +106,10 @@ public class ScoreController {
         return ResponseEntity.ok(new GetDetailScoreResponse(score));
     }
 
-    @Operation(summary = "보고서 점수 저장 (학년부장)", description = """
+    @Deprecated
+    @Operation(summary = "보고서 점수 저장 (학년부장)", deprecated = true, description = """
+            **사용 중단(#350):** 심사가 선생님 순위 투표(`/api/score/vote`)로 바뀌어 이 API의 점수는 순위·공지에 반영되지 않는다.
+
             학년부장만 채점할 수 있다. VOID 계정은 채점할 수 없다.
             로그인한 선생님 기준으로 해당 프로젝트 점수가 없으면 만들고, 있으면 보고서 항목만 덮어쓴다. `reportWriting`, `reportContent`, `aiUsagePlan`, `creativity`는 모두 필수다.
             평가 기간(기본: 12월 28일 00:00 ~ 12월 29일 23:59:59, 시작일은 MASTER가 변경)에만 저장할 수 있다.""")
@@ -111,7 +126,10 @@ public class ScoreController {
         return ResponseEntity.status(HttpStatus.CREATED).build();
     }
 
-    @Operation(summary = "보고서 점수 수정 (학년부장)", description = """
+    @Deprecated
+    @Operation(summary = "보고서 점수 수정 (학년부장)", deprecated = true, description = """
+            **사용 중단(#350):** 심사가 선생님 순위 투표(`/api/score/vote`)로 바뀌어 이 API의 점수는 순위·공지에 반영되지 않는다.
+
             이미 저장한 내 보고서 점수를 수정한다. 점수가 없으면 404이므로 처음에는 POST로 저장한다. `reportWriting`, `reportContent`, `aiUsagePlan`, `creativity`는 모두 필수다.
             평가 기간(기본: 12월 28일 00:00 ~ 12월 29일 23:59:59, 시작일은 MASTER가 변경)에만 저장할 수 있다.""")
     @ApiResponses({
@@ -128,7 +146,11 @@ public class ScoreController {
         return ResponseEntity.noContent().build();
     }
 
-    @Operation(summary = "내 보고서 점수 조회 (선생님)", description = "로그인한 선생님이 해당 프로젝트에 매긴 점수 한 건을 반환한다(다른 영역 점수도 함께 담긴다). 아직 채점하지 않았으면 모든 값이 null(`rank`는 0)인 객체를 반환한다.")
+    @Deprecated
+    @Operation(summary = "내 보고서 점수 조회 (선생님)", deprecated = true, description = """
+            **사용 중단(#350):** 심사가 선생님 순위 투표(`/api/score/vote`)로 바뀌어 이 API의 점수는 순위·공지에 반영되지 않는다.
+
+            로그인한 선생님이 해당 프로젝트에 매긴 점수 한 건을 반환한다(다른 영역 점수도 함께 담긴다). 아직 채점하지 않았으면 모든 값이 null(`rank`는 0)인 객체를 반환한다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
             @ApiResponse(responseCode = "403", description = "선생님이 아님"),
@@ -141,7 +163,10 @@ public class ScoreController {
         return ResponseEntity.ok(new GetDetailScoreResponse(score));
     }
 
-    @Operation(summary = "사회 점수 저장 (GENERAL_TEACHER)", description = """
+    @Deprecated
+    @Operation(summary = "사회 점수 저장 (GENERAL_TEACHER)", deprecated = true, description = """
+            **사용 중단(#350):** 심사가 선생님 순위 투표(`/api/score/vote`)로 바뀌어 이 API의 점수는 순위·공지에 반영되지 않는다.
+
             GENERAL_TEACHER만 채점할 수 있다. VOID 계정은 채점할 수 없다.
             로그인한 선생님 기준으로 해당 프로젝트 점수가 없으면 만들고, 있으면 사회 항목만 덮어쓴다. `userExperience`, `socialValueCommunity`, `aiUtilizationCommunity`, `presentationCommunity`는 모두 필수다.
             평가 기간(기본: 12월 28일 00:00 ~ 12월 29일 23:59:59, 시작일은 MASTER가 변경)에만 저장할 수 있다.""")
@@ -158,7 +183,10 @@ public class ScoreController {
         return ResponseEntity.status(HttpStatus.CREATED).build();
     }
 
-    @Operation(summary = "사회 점수 수정 (GENERAL_TEACHER)", description = """
+    @Deprecated
+    @Operation(summary = "사회 점수 수정 (GENERAL_TEACHER)", deprecated = true, description = """
+            **사용 중단(#350):** 심사가 선생님 순위 투표(`/api/score/vote`)로 바뀌어 이 API의 점수는 순위·공지에 반영되지 않는다.
+
             이미 저장한 내 사회 점수를 수정한다. 점수가 없으면 404이므로 처음에는 POST로 저장한다. `userExperience`, `socialValueCommunity`, `aiUtilizationCommunity`, `presentationCommunity`는 모두 필수다.
             평가 기간(기본: 12월 28일 00:00 ~ 12월 29일 23:59:59, 시작일은 MASTER가 변경)에만 저장할 수 있다.""")
     @ApiResponses({
@@ -175,7 +203,11 @@ public class ScoreController {
         return ResponseEntity.noContent().build();
     }
 
-    @Operation(summary = "내 사회 점수 조회 (선생님)", description = "로그인한 선생님이 해당 프로젝트에 매긴 점수 한 건을 반환한다(다른 영역 점수도 함께 담긴다). 아직 채점하지 않았으면 모든 값이 null(`rank`는 0)인 객체를 반환한다.")
+    @Deprecated
+    @Operation(summary = "내 사회 점수 조회 (선생님)", deprecated = true, description = """
+            **사용 중단(#350):** 심사가 선생님 순위 투표(`/api/score/vote`)로 바뀌어 이 API의 점수는 순위·공지에 반영되지 않는다.
+
+            로그인한 선생님이 해당 프로젝트에 매긴 점수 한 건을 반환한다(다른 영역 점수도 함께 담긴다). 아직 채점하지 않았으면 모든 값이 null(`rank`는 0)인 객체를 반환한다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
             @ApiResponse(responseCode = "403", description = "선생님이 아님"),
