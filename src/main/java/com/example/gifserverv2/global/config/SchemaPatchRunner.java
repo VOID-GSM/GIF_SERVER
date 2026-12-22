@@ -122,6 +122,51 @@ public class SchemaPatchRunner implements ApplicationRunner {
                             "CONSTRAINT uk_teacher_rank_vote_evaluator_grade_rank UNIQUE (evaluator_id, grade, vote_rank), " +
                             "CONSTRAINT uk_teacher_rank_vote_evaluator_grade_project UNIQUE (evaluator_id, grade, project_id))",
                     new IndexSpec("idx_teacher_rank_vote_grade", "grade")),
+            // 외부 사용자 이름·전화번호. 2027-01-08 파기 (#351)
+            new TableSpec("external_profile",
+                    "CREATE TABLE IF NOT EXISTS external_profile (" +
+                            "id BIGINT NOT NULL AUTO_INCREMENT, " +
+                            "user_id BIGINT NOT NULL, " +
+                            "name VARCHAR(50) NULL, " +
+                            "phone_encrypted VARCHAR(255) NULL, " +
+                            "phone_hash VARCHAR(64) NULL, " +
+                            "over14_confirmed TINYINT(1) NOT NULL DEFAULT 0, " +
+                            "terms_agreed_at DATETIME(6) NOT NULL, " +
+                            "created_at DATETIME(6) NOT NULL, " +
+                            "purged_at DATETIME(6) NULL, " +
+                            "PRIMARY KEY (id), " +
+                            "CONSTRAINT uk_external_profile_user UNIQUE (user_id), " +
+                            "CONSTRAINT uk_external_profile_phone_hash UNIQUE (phone_hash), " +
+                            "CONSTRAINT fk_external_profile_user FOREIGN KEY (user_id) REFERENCES users (id))"),
+            // 인기상·워스트상 투표 (#352)
+            new TableSpec("award_vote",
+                    "CREATE TABLE IF NOT EXISTS award_vote (" +
+                            "id BIGINT NOT NULL AUTO_INCREMENT, " +
+                            "user_id BIGINT NOT NULL, " +
+                            "account_type VARCHAR(20) NOT NULL, " +
+                            "award_type VARCHAR(20) NOT NULL, " +
+                            "grade INT NOT NULL, " +
+                            "project_id BIGINT NOT NULL, " +
+                            "created_at DATETIME(6) NOT NULL, " +
+                            "updated_at DATETIME(6) NOT NULL, " +
+                            "PRIMARY KEY (id), " +
+                            "CONSTRAINT uk_award_vote_user_type_grade UNIQUE (user_id, award_type, grade))",
+                    new IndexSpec("idx_award_vote_type_grade", "award_type, grade")),
+            new TableSpec("award_setting",
+                    "CREATE TABLE IF NOT EXISTS award_setting (" +
+                            "id BIGINT NOT NULL, " +
+                            "student_enabled TINYINT(1) NOT NULL DEFAULT 0, " +
+                            "teacher_enabled TINYINT(1) NOT NULL DEFAULT 0, " +
+                            "external_enabled TINYINT(1) NOT NULL DEFAULT 0, " +
+                            "worst_enabled TINYINT(1) NOT NULL DEFAULT 0, " +
+                            "start_at DATETIME(6) NULL, " +
+                            "end_at DATETIME(6) NULL, " +
+                            "popular_published TINYINT(1) NOT NULL DEFAULT 0, " +
+                            "worst_published TINYINT(1) NOT NULL DEFAULT 0, " +
+                            "show_vote_count TINYINT(1) NOT NULL DEFAULT 0, " +
+                            "updated_at DATETIME(6) NULL, " +
+                            "updated_by BIGINT NULL, " +
+                            "PRIMARY KEY (id))"),
     };
 
     /**

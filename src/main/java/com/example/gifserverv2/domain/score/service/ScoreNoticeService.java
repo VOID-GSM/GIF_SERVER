@@ -1,5 +1,8 @@
 package com.example.gifserverv2.domain.score.service;
 
+import com.example.gifserverv2.domain.award.dto.response.GetAwardWinnerResponse;
+import com.example.gifserverv2.domain.award.entity.AwardType;
+import com.example.gifserverv2.domain.award.service.AwardResultService;
 import com.example.gifserverv2.domain.project.entity.Project;
 import com.example.gifserverv2.domain.project.repository.ProjectRepository;
 import com.example.gifserverv2.domain.push.entity.PushMessageTemplate;
@@ -42,6 +45,7 @@ public class ScoreNoticeService {
     private final ObjectMapper objectMapper;
     private final ApplicationEventPublisher eventPublisher;
     private final UserRepository userRepository;
+    private final AwardResultService awardResultService;
 
 
     @Transactional
@@ -78,9 +82,13 @@ public class ScoreNoticeService {
 
     @Transactional(readOnly = true)
     public GetScoreNoticeResponse getCurrentNotice() {
+        List<GetAwardWinnerResponse> worst = awardResultService.getPublishedWinners(AwardType.WORST);
         return scoreNoticeRepository.findTopByOrderByPublishedAtDesc()
-                .map(n -> new GetScoreNoticeResponse(true, n.getPublishedAt(), readSnapshot(n)))
-                .orElseGet(() -> new GetScoreNoticeResponse(false, null, List.of()));
+                .map(n -> {
+                    List<GetAwardWinnerResponse> popular = awardResultService.getPublishedWinners(AwardType.POPULAR);
+                    return new GetScoreNoticeResponse(true, n.getPublishedAt(), readSnapshot(n), popular, worst);
+                })
+                .orElseGet(() -> new GetScoreNoticeResponse(false, null, List.of(), null, worst));
     }
 
     /**

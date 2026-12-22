@@ -42,7 +42,14 @@ public class ScoreNoticeController {
 
     @Operation(summary = "최근 성적 공지 조회", description = """
             학생·선생님 모두 호출할 수 있다. 공지가 없으면 `isPublished=false`, `scores=[]`를 반환한다.
-            #350(순위 투표) 이후 공지는 `scores`에 학년·순위·득표 총점·1·2·3등 표 수·공동 여부가 담긴다. 그 이전 공지에서는 이 필드들이 null이고 `averageScore`(선생님 총점 평균)·`scoreCount`만 의미가 있다.""")
+            #350(순위 투표) 이후 공지는 `scores`에 학년·순위·득표 총점·1·2·3등 표 수·공동 여부가 담긴다. 그 이전 공지에서는 이 필드들이 null이고 `averageScore`(선생님 총점 평균)·`scoreCount`만 의미가 있다.
+            `popular`/`worst`(#352): 학년별 인기상·워스트상 수상팀이 담긴다(공개했지만 표가 없으면 빈 배열).
+            - `popular`: 성적 공지가 발행(`isPublished=true`)되고 MASTER가 공개했을 때만 담긴다. 그 전에는 null.
+            - `worst`: MASTER가 공개하면 성적 공지 유무(`isPublished`)와 상관없이 담긴다. 그 전에는 null.
+            - 수상팀만 담는다(탈락팀 득표·선생님 심사 값은 공개하지 않는다). 순서는 학년 1 → 2, 학년 안에서 프로젝트 ID 순.
+            - 인기상은 득표 → 선생님 심사 총점 → 1등 표 → 2등 표 순으로 정하고, 넷이 모두 같으면 공동 수상. 워스트상은 득표가 같으면 모두 수상. 공동 수상이면 `isTied=true`.
+            - 득표수 공개(`showVoteCount`)를 끄면 `voteCount`·`voteRate`는 null.
+            - 조회 시점에 실시간으로 계산한다(공개는 투표 종료 후에만 가능하다).""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
             @ApiResponse(responseCode = "401", description = "로그인하지 않음"),
