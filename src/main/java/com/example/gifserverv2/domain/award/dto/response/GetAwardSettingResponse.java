@@ -1,0 +1,50 @@
+package com.example.gifserverv2.domain.award.dto.response;
+
+import com.example.gifserverv2.domain.award.entity.AwardSettingJpaEntity;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
+
+import java.time.LocalDateTime;
+
+@Schema(description = "인기상·워스트상 투표 설정. 한 번도 저장하지 않았으면 모두 false, 시각은 null")
+public record GetAwardSettingResponse(
+        @Schema(description = "학생 투표 허용", example = "true")
+        boolean studentEnabled,
+        @Schema(description = "선생님 투표 허용", example = "true")
+        boolean teacherEnabled,
+        @Schema(description = "외부 사용자 투표 허용", example = "false")
+        boolean externalEnabled,
+        @Schema(description = "워스트상 투표 사용", example = "false")
+        boolean worstEnabled,
+        @Schema(description = "투표 시작 시각(KST). 설정한 적 없으면 null", example = "2026-12-28T09:00:00", nullable = true)
+        LocalDateTime startAt,
+        @Schema(description = "투표 종료 시각(KST, 포함). 설정한 적 없으면 null", example = "2026-12-28T18:00:00", nullable = true)
+        LocalDateTime endAt,
+        @Schema(description = "인기상 결과 공개", example = "false")
+        boolean popularPublished,
+        @Schema(description = "워스트상 결과 공개", example = "false")
+        boolean worstPublished,
+        @Schema(description = "공개 결과에 득표수·득표율 표시", example = "false")
+        boolean showVoteCount,
+        @Schema(description = "지금 투표 기간인지", example = "false")
+        @JsonProperty("isOpen")
+        boolean isOpen,
+        @Schema(description = "마지막 저장 시각. 한 번도 저장하지 않았으면 null", example = "2026-12-22T10:00:00", nullable = true)
+        LocalDateTime updatedAt
+) {
+
+    public static GetAwardSettingResponse from(AwardSettingJpaEntity setting, LocalDateTime now) {
+        return new GetAwardSettingResponse(
+                setting.isStudentEnabled(),
+                setting.isTeacherEnabled(),
+                setting.isExternalEnabled(),
+                setting.isWorstEnabled(),
+                setting.getStartAt(),
+                setting.getEndAt(),
+                setting.isPopularPublished(),
+                setting.isWorstPublished(),
+                setting.isShowVoteCount(),
+                setting.isVotingOpen(now),
+                setting.getUpdatedAt());
+    }
+}
