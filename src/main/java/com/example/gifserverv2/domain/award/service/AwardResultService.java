@@ -14,7 +14,6 @@ import com.example.gifserverv2.domain.score.service.RankedEntry;
 import com.example.gifserverv2.domain.score.service.TeacherRankVoteService;
 import com.example.gifserverv2.domain.score.service.VoteRanking;
 import com.example.gifserverv2.domain.score.service.VoteTally;
-import com.example.gifserverv2.domain.user.entity.AdminRole;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -45,7 +44,7 @@ public class AwardResultService {
 
     @Transactional(readOnly = true)
     public GetAwardResultResponse getResult(AuthenticatedUser user, AwardType type, Integer grade) {
-        if (user.adminRole() == AdminRole.VOID) {
+        if (user.adminRole() == null) {
             throw AwardException.resultForbidden();
         }
         int validGrade = AwardGrades.validate(grade);
