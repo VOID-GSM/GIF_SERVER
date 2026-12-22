@@ -92,6 +92,20 @@ public class SchemaPatchRunner implements ApplicationRunner {
                             "teacher_id BIGINT NOT NULL, " +
                             "PRIMARY KEY (notice_id, teacher_id), " +
                             "CONSTRAINT fk_notice_tagged_teacher_notice FOREIGN KEY (notice_id) REFERENCES notice (id))"),
+            // 선생님 순위 투표 (#350)
+            new TableSpec("teacher_rank_vote",
+                    "CREATE TABLE IF NOT EXISTS teacher_rank_vote (" +
+                            "id BIGINT NOT NULL AUTO_INCREMENT, " +
+                            "evaluator_id BIGINT NOT NULL, " +
+                            "grade INT NOT NULL, " +
+                            "vote_rank INT NOT NULL, " +
+                            "project_id BIGINT NOT NULL, " +
+                            "created_at DATETIME(6) NOT NULL, " +
+                            "updated_at DATETIME(6) NOT NULL, " +
+                            "PRIMARY KEY (id), " +
+                            "CONSTRAINT uk_teacher_rank_vote_evaluator_grade_rank UNIQUE (evaluator_id, grade, vote_rank), " +
+                            "CONSTRAINT uk_teacher_rank_vote_evaluator_grade_project UNIQUE (evaluator_id, grade, project_id))",
+                    new IndexSpec("idx_teacher_rank_vote_grade", "grade")),
     };
 
     /**
@@ -158,6 +172,8 @@ public class SchemaPatchRunner implements ApplicationRunner {
             new ColumnTypeSpec("users", "client_role", "VARCHAR(20) NULL"),
             new ColumnTypeSpec("cat_chase_judgment", "judgment", "VARCHAR(20) NOT NULL"),
             new ColumnTypeSpec("cat_chase_judgment", "confidence", "VARCHAR(20) NULL"),
+            // ScoreCategory.VOTE 추가 (#350)
+            new ColumnTypeSpec("evaluation_period", "category", "VARCHAR(20) NOT NULL"),
     };
 
     /**
