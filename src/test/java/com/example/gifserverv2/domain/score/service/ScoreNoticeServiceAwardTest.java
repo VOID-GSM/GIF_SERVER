@@ -13,6 +13,7 @@ import com.example.gifserverv2.domain.project.entity.ProjectMember;
 import com.example.gifserverv2.domain.project.repository.ProjectMemberRepository;
 import com.example.gifserverv2.domain.project.repository.ProjectRepository;
 import com.example.gifserverv2.domain.score.dto.response.GetScoreNoticeResponse;
+import com.example.gifserverv2.domain.score.entity.ScoreNotice;
 import com.example.gifserverv2.domain.score.repository.ScoreNoticeRepository;
 import com.example.gifserverv2.domain.user.entity.AccountType;
 import com.example.gifserverv2.domain.user.entity.ClientRole;
@@ -29,6 +30,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -85,16 +87,19 @@ class ScoreNoticeServiceAwardTest {
     }
 
     @Test
-    void 공개하지_않은_상은_null이고_성적_공지가_없어도_상_결과는_따로_채운다() {
+    void 공개하지_않은_상은_null이고_인기상은_성적_공지가_발행돼야_채운다() {
         GetScoreNoticeResponse hidden = service.getCurrentNotice();
         assertThat(hidden.isPublished()).isFalse();
         assertThat(hidden.popular()).isNull();
         assertThat(hidden.worst()).isNull();
 
         saveSetting(true, false, false);
+        assertThat(service.getCurrentNotice().popular()).isNull();
+
+        publishNotice();
         GetScoreNoticeResponse popularOnly = service.getCurrentNotice();
 
-        assertThat(popularOnly.isPublished()).isFalse();
+        assertThat(popularOnly.isPublished()).isTrue();
         assertThat(popularOnly.worst()).isNull();
         assertThat(popularOnly.popular())
                 .extracting(GetAwardWinnerResponse::grade, GetAwardWinnerResponse::projectId, GetAwardWinnerResponse::teamName,
@@ -116,6 +121,7 @@ class ScoreNoticeServiceAwardTest {
 
     @Test
     void 득표수_공개가_꺼져_있으면_득표수와_득표율이_null이다() {
+        publishNotice();
         saveSetting(true, true, false);
         assertThat(service.getCurrentNotice().popular())
                 .allSatisfy(winner -> {
@@ -127,6 +133,10 @@ class ScoreNoticeServiceAwardTest {
         assertThat(service.getCurrentNotice().popular())
                 .extracting(GetAwardWinnerResponse::projectId, GetAwardWinnerResponse::voteCount, GetAwardWinnerResponse::voteRate)
                 .containsExactly(tuple(a1, 3, 75.0), tuple(a2, 2, 100.0));
+    }
+
+    private void publishNotice() {
+        noticeRepository.save(new ScoreNotice(true, Instant.now(), "[]", 1L));
     }
 
     private void saveSetting(boolean popularPublished, boolean worstPublished, boolean showVoteCount) {
