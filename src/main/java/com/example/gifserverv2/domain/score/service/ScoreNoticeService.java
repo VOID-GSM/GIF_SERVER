@@ -8,10 +8,10 @@ import com.example.gifserverv2.domain.score.dto.response.GetScoreNoticeResponse;
 import com.example.gifserverv2.domain.score.dto.response.GetScoreSummaryResponse;
 import com.example.gifserverv2.domain.score.dto.response.GetScoreRankResponse;
 import com.example.gifserverv2.domain.score.entity.ScoreNotice;
-import com.example.gifserverv2.domain.score.entity.Score;
+import com.example.gifserverv2.domain.score.exception.ScoreException;
 import com.example.gifserverv2.domain.score.repository.ScoreNoticeRepository;
-import com.example.gifserverv2.domain.score.repository.ScoreRepository;
 import com.example.gifserverv2.domain.user.entity.AdminRole;
+import com.example.gifserverv2.domain.user.entity.Role;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
 import lombok.RequiredArgsConstructor;
@@ -26,16 +26,18 @@ import com.fasterxml.jackson.core.type.TypeReference;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class ScoreNoticeService {
 
+    private static final int[] NOTICE_GRADES = {1, 2};
+
     private final ProjectRepository projectRepository;
-    private final ScoreRepository scoreRepository;
+    private final TeacherRankVoteService voteService;
     private final ScoreNoticeRepository scoreNoticeRepository;
     private final ObjectMapper objectMapper;
     private final ApplicationEventPublisher eventPublisher;
@@ -48,22 +50,11 @@ public class ScoreNoticeService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "성적 공지 권한이 없습니다. (Master 선생님 전용)");
         }
 
-        List<Project> projects = projectRepository.findAll();
-        List<Score> allScores = scoreRepository.findAll();
-        Map<Long, List<Score>> scoresByProject =
-                allScores.stream().collect(Collectors.groupingBy(s -> s.getProject().getId()));
-
         List<GetScoreSummaryResponse> summaries = new ArrayList<>();
-
-        for (Project p : projects) {
-            List<Score> scores = scoresByProject.getOrDefault(p.getId(), List.of());
-            int count = scores.size();
-            double avg = 0.0;
-            if (count > 0) {
-                double sum = scores.stream().mapToInt(Score::getSubTotalScore).sum();
-                avg = sum / count;
+        for (int grade : NOTICE_GRADES) {
+            for (RankedEntry<Project> entry : voteService.rankProjectsInGrade(grade)) {
+                summaries.add(toSummary(grade, entry));
             }
-            summaries.add(new GetScoreSummaryResponse(p.getId(), p.getTeamName(), avg, count));
         }
 
         try {
@@ -88,62 +79,69 @@ public class ScoreNoticeService {
     @Transactional(readOnly = true)
     public GetScoreNoticeResponse getCurrentNotice() {
         return scoreNoticeRepository.findTopByOrderByPublishedAtDesc()
-                .map(n -> {
-                    try {
-                        List<GetScoreSummaryResponse> summaries = objectMapper.readValue(n.getSnapshot(), new TypeReference<List<GetScoreSummaryResponse>>(){});
-                        return new GetScoreNoticeResponse(true, n.getPublishedAt(), summaries);
-                    } catch (Exception e) {
-                        throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "공지 데이터 파싱 중 오류가 발생했습니다.", e);
-                    }
-                })
+                .map(n -> new GetScoreNoticeResponse(true, n.getPublishedAt(), readSnapshot(n)))
                 .orElseGet(() -> new GetScoreNoticeResponse(false, null, List.of()));
     }
 
+    /**
+     * 역할(adminRole)이 부여된 관리자는 실시간 득표 순위를 본다.
+     * 그 밖의 사용자(역할 없는 관리자 포함)는 투표 중 순위가 새지 않도록 공지가 발행된 뒤에만,
+     * 발행 시점 스냅샷의 순위를 본다(발행 후 표가 바뀌어도 공개된 순위는 그대로).
+     */
     @Transactional(readOnly = true)
-    public List<GetScoreRankResponse> getRankByGradeAndRank(Integer grade, Integer targetRank) {
+    public List<GetScoreRankResponse> getRankByGradeAndRank(AuthenticatedUser user, Integer grade, Integer targetRank) {
+        if (user.role() == Role.ADMIN && user.adminRole() != null) {
+            return getLiveRank(grade, targetRank);
+        }
+        ScoreNotice notice = scoreNoticeRepository.findTopByOrderByPublishedAtDesc()
+                .orElseThrow(ScoreException::rankNotPublished);
+        return readSnapshot(notice).stream()
+                .filter(s -> s.grade() != null && s.rank() != null && s.totalScore() != null)
+                .filter(s -> grade == null || grade.equals(s.grade()))
+                .filter(s -> targetRank == null || targetRank.equals(s.rank()))
+                .map(s -> new GetScoreRankResponse(s.rank(), s.teamName(), s.totalScore()))
+                .toList();
+    }
+
+    private List<GetScoreRankResponse> getLiveRank(Integer grade, Integer targetRank) {
         List<Project> projects = (grade == null) ? projectRepository.findAll() : projectRepository.findByGrade(grade);
 
         if (projects.isEmpty()) {
             return List.of();
         }
 
-        List<Long> projectIds = projects.stream()
-                .map(Project::getId)
-                .collect(Collectors.toList());
+        Map<Long, VoteTally> tallies = voteService.tallyByProject(grade);
 
-        List<Score> targetScores = scoreRepository.findByProjectIds(projectIds);
+        return VoteRanking.rank(projects,
+                        p -> tallies.getOrDefault(p.getId(), VoteTally.empty()),
+                        Comparator.comparing(Project::getId))
+                .stream()
+                .filter(entry -> targetRank == null || entry.rank() == targetRank)
+                .map(entry -> new GetScoreRankResponse(entry.rank(), entry.item().getTeamName(), entry.tally().totalScore()))
+                .toList();
+    }
 
-        Map<Long, List<Score>> scoresByProject = targetScores.stream()
-                .collect(Collectors.groupingBy(s -> s.getProject().getId()));
-
-        List<GetScoreRankResponse> results = new ArrayList<>();
-        for (Project p : projects) {
-            List<Score> scores = scoresByProject.getOrDefault(p.getId(), List.of());
-            double avg = scores.isEmpty() ? 0.0 : scores.stream().mapToInt(Score::getSubTotalScore).sum() / (double) scores.size();
-            results.add(new GetScoreRankResponse(0, p.getTeamName(), (int) Math.round(avg)));
+    private List<GetScoreSummaryResponse> readSnapshot(ScoreNotice notice) {
+        try {
+            return objectMapper.readValue(notice.getSnapshot(), new TypeReference<List<GetScoreSummaryResponse>>(){});
+        } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "공지 데이터 파싱 중 오류가 발생했습니다.", e);
         }
+    }
 
-        results.sort((a, b) -> Integer.compare(b.totalScore(), a.totalScore()));
-
-        List<GetScoreRankResponse> rankedResults = new ArrayList<>();
-        int prevScore = Integer.MIN_VALUE;
-        int prevRank = 0;
-        for (int i = 0; i < results.size(); i++) {
-            GetScoreRankResponse r = results.get(i);
-            int currentScore = r.totalScore();
-            int currentRank = (i == 0) ? 1 : (currentScore == prevScore) ? prevRank : i + 1;
-
-            rankedResults.add(new GetScoreRankResponse(currentRank, r.teamName(), currentScore));
-            prevScore = currentScore;
-            prevRank = currentRank;
-        }
-
-        if (targetRank != null) {
-            return rankedResults.stream()
-                    .filter(r -> r.rank() == targetRank)
-                    .collect(Collectors.toList());
-        }
-
-        return rankedResults;
+    private static GetScoreSummaryResponse toSummary(int grade, RankedEntry<Project> entry) {
+        VoteTally tally = entry.tally();
+        return new GetScoreSummaryResponse(
+                entry.item().getId(),
+                entry.item().getTeamName(),
+                tally.totalScore(),
+                tally.voteCount(),
+                grade,
+                entry.rank(),
+                tally.totalScore(),
+                tally.firstCount(),
+                tally.secondCount(),
+                tally.thirdCount(),
+                entry.tied());
     }
 }

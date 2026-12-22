@@ -1,7 +1,9 @@
 package com.example.gifserverv2.domain.score.service;
 
+import com.example.gifserverv2.domain.score.dto.response.GetEvaluationPeriodResponse;
 import com.example.gifserverv2.domain.score.entity.EvaluationPeriod;
 import com.example.gifserverv2.domain.score.entity.ScoreCategory;
+import com.example.gifserverv2.domain.score.exception.ScoreException;
 import com.example.gifserverv2.domain.score.repository.EvaluationPeriodRepository;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
 import com.example.gifserverv2.domain.user.entity.AdminRole;
@@ -10,6 +12,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -24,8 +31,24 @@ public class EvaluationPeriodService {
                 .orElseGet(() -> getDefaultPeriod(category));
 
         if (!period.isWithinPeriod(now)) {
-            throw new IllegalArgumentException(category + " 영역의 평가 기간이 아닙니다.");
+            throw ScoreException.outOfEvaluationPeriod(category);
         }
+    }
+
+    @Transactional(readOnly = true)
+    public List<GetEvaluationPeriodResponse> getPeriods() {
+        LocalDateTime now = LocalDateTime.now();
+        Map<ScoreCategory, EvaluationPeriod> saved = periodRepository.findAll().stream()
+                .collect(Collectors.toMap(EvaluationPeriod::getCategory, Function.identity()));
+
+        return Arrays.stream(ScoreCategory.values())
+                .map(category -> {
+                    EvaluationPeriod period = saved.get(category);
+                    return period != null
+                            ? GetEvaluationPeriodResponse.of(period, false, now)
+                            : GetEvaluationPeriodResponse.of(getDefaultPeriod(category), true, now);
+                })
+                .toList();
     }
 
     @Transactional

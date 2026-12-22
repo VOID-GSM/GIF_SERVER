@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 public class UpdateEvaluationStartDateRequest {
 
-    @Schema(description = "평가 영역. MAJOR(전공) / REPORT(보고서) / SOCIAL(사회)", example = "MAJOR")
+    @Schema(description = "평가 영역. MAJOR(전공) / REPORT(보고서) / SOCIAL(사회) / VOTE(순위 투표)", example = "VOTE")
     @NotNull(message = "평가 카테고리는 필수 항목입니다.")
     private ScoreCategory category;
 

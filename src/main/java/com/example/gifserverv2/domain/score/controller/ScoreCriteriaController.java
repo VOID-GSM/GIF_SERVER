@@ -24,6 +24,8 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @Tag(name = "평가 기준 (영역·항목)", description = """
+        **사용 중단(#350):** 심사가 선생님 순위 투표(`/api/score/vote`)로 바뀌어 항목 기반 채점과 그 평가 기준은 순위·공지에 반영되지 않는다.
+
         항목 기반 채점에 쓰는 평가 영역과 항목(선택지 점수)을 관리한다. 이 태그의 API는 선생님만 호출할 수 있고, 생성·수정·삭제는 MASTER만 가능하다.
         삭제는 soft delete이며 기존 채점 기록은 남는다.""")
 @RestController
@@ -34,7 +36,11 @@ public class ScoreCriteriaController {
 
     private final ScoreCriteriaService scoreCriteriaService;
 
-    @Operation(summary = "평가 영역·항목 목록 (선생님)", description = "삭제되지 않은 영역과 항목을 표시 순서대로 반환한다.")
+    @Deprecated
+    @Operation(summary = "평가 영역·항목 목록 (선생님)", deprecated = true, description = """
+            **사용 중단(#350):** 심사가 선생님 순위 투표(`/api/score/vote`)로 바뀌어 이 API의 점수는 순위·공지에 반영되지 않는다.
+
+            삭제되지 않은 영역과 항목을 표시 순서대로 반환한다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
             @ApiResponse(responseCode = "403", description = "선생님이 아님")
@@ -44,7 +50,11 @@ public class ScoreCriteriaController {
         return ResponseEntity.ok(scoreCriteriaService.getAreas());
     }
 
-    @Operation(summary = "평가 영역 생성 (MASTER)", description = "`displayOrder`를 생략하면 맨 뒤에 추가된다. 같은 이름의 영역은 만들 수 없다.")
+    @Deprecated
+    @Operation(summary = "평가 영역 생성 (MASTER)", deprecated = true, description = """
+            **사용 중단(#350):** 심사가 선생님 순위 투표(`/api/score/vote`)로 바뀌어 이 API의 점수는 순위·공지에 반영되지 않는다.
+
+            `displayOrder`를 생략하면 맨 뒤에 추가된다. 같은 이름의 영역은 만들 수 없다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "생성 성공"),
             @ApiResponse(responseCode = "400", description = "이름 누락·100자 초과, displayOrder 음수"),
@@ -57,7 +67,11 @@ public class ScoreCriteriaController {
         return ResponseEntity.status(HttpStatus.CREATED).body(scoreCriteriaService.createArea(user, request));
     }
 
-    @Operation(summary = "평가 영역 수정 (MASTER)", description = "보낸 값만 바뀌고 생략한(null) 값은 유지된다.")
+    @Deprecated
+    @Operation(summary = "평가 영역 수정 (MASTER)", deprecated = true, description = """
+            **사용 중단(#350):** 심사가 선생님 순위 투표(`/api/score/vote`)로 바뀌어 이 API의 점수는 순위·공지에 반영되지 않는다.
+
+            보낸 값만 바뀌고 생략한(null) 값은 유지된다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "수정 성공"),
             @ApiResponse(responseCode = "400", description = "빈 이름·100자 초과, displayOrder 음수"),
@@ -72,7 +86,11 @@ public class ScoreCriteriaController {
         return ResponseEntity.ok(scoreCriteriaService.updateArea(user, areaId, request));
     }
 
-    @Operation(summary = "평가 영역 삭제 (MASTER)", description = "영역과 하위 항목을 함께 삭제 처리한다. 기존 채점 기록은 남는다.")
+    @Deprecated
+    @Operation(summary = "평가 영역 삭제 (MASTER)", deprecated = true, description = """
+            **사용 중단(#350):** 심사가 선생님 순위 투표(`/api/score/vote`)로 바뀌어 이 API의 점수는 순위·공지에 반영되지 않는다.
+
+            영역과 하위 항목을 함께 삭제 처리한다. 기존 채점 기록은 남는다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "삭제 성공"),
             @ApiResponse(responseCode = "403", description = "MASTER가 아님"),
@@ -85,7 +103,10 @@ public class ScoreCriteriaController {
         return ResponseEntity.noContent().build();
     }
 
-    @Operation(summary = "평가 항목 생성 (MASTER)", description = """
+    @Deprecated
+    @Operation(summary = "평가 항목 생성 (MASTER)", deprecated = true, description = """
+            **사용 중단(#350):** 심사가 선생님 순위 투표(`/api/score/vote`)로 바뀌어 이 API의 점수는 순위·공지에 반영되지 않는다.
+
             선생님은 `options`(선택지 점수) 중 하나를 골라 채점한다. 최고점(`maxScore`)은 가장 큰 선택지로 자동 계산된다.
             `options`는 1~10개, 각 0~1000점, 중복 불가, 하나 이상은 1점 이상이어야 한다. 같은 영역에 같은 이름의 항목은 만들 수 없다.""")
     @ApiResponses({
@@ -102,7 +123,11 @@ public class ScoreCriteriaController {
         return ResponseEntity.status(HttpStatus.CREATED).body(scoreCriteriaService.createItem(user, areaId, request));
     }
 
-    @Operation(summary = "평가 항목 수정 (MASTER)", description = "보낸 값만 바뀌고 생략한(null) 값은 유지된다. 선택지를 바꿔도 이미 기록된 점수는 바뀌지 않는다.")
+    @Deprecated
+    @Operation(summary = "평가 항목 수정 (MASTER)", deprecated = true, description = """
+            **사용 중단(#350):** 심사가 선생님 순위 투표(`/api/score/vote`)로 바뀌어 이 API의 점수는 순위·공지에 반영되지 않는다.
+
+            보낸 값만 바뀌고 생략한(null) 값은 유지된다. 선택지를 바꿔도 이미 기록된 점수는 바뀌지 않는다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "수정 성공"),
             @ApiResponse(responseCode = "400", description = "빈 이름, options 규칙 위반"),
@@ -118,7 +143,11 @@ public class ScoreCriteriaController {
         return ResponseEntity.ok(scoreCriteriaService.updateItem(user, areaId, itemId, request));
     }
 
-    @Operation(summary = "평가 항목 삭제 (MASTER)", description = "항목을 삭제 처리한다. 기존 채점 기록은 남는다.")
+    @Deprecated
+    @Operation(summary = "평가 항목 삭제 (MASTER)", deprecated = true, description = """
+            **사용 중단(#350):** 심사가 선생님 순위 투표(`/api/score/vote`)로 바뀌어 이 API의 점수는 순위·공지에 반영되지 않는다.
+
+            항목을 삭제 처리한다. 기존 채점 기록은 남는다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "삭제 성공"),
             @ApiResponse(responseCode = "403", description = "MASTER가 아님"),
