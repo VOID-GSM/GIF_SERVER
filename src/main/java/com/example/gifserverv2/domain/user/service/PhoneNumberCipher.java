@@ -20,6 +20,7 @@ import java.util.HexFormat;
 /**
  * 외부 사용자 휴대전화번호 암호화(AES-256-GCM)와 중복 판정용 해시(HMAC-SHA256).
  * 암호화 키와 해시 키를 분리해 한쪽이 유출돼도 다른 쪽은 안전하게 둔다.
+ * 사용자 id 를 AAD 로 묶어 암호문을 다른 행에 옮기면 복호화되지 않게 한다.
  * 키가 없거나 잘못되면 서버는 뜨고 이 기능만 503 으로 막는다.
  */
 @Slf4j
@@ -54,13 +55,14 @@ public class PhoneNumberCipher {
         return encryptionKey != null && hashKey != null;
     }
 
-    public String encrypt(String normalizedPhone) {
+    public String encrypt(String normalizedPhone, Long userId) {
         requireAvailable();
         try {
             byte[] iv = new byte[IV_BYTES];
             secureRandom.nextBytes(iv);
             Cipher cipher = Cipher.getInstance(CIPHER_ALGORITHM);
             cipher.init(Cipher.ENCRYPT_MODE, encryptionKey, new GCMParameterSpec(TAG_BITS, iv));
+            cipher.updateAAD(associatedData(userId));
             byte[] encrypted = cipher.doFinal(normalizedPhone.getBytes(StandardCharsets.UTF_8));
             byte[] stored = ByteBuffer.allocate(iv.length + encrypted.length).put(iv).put(encrypted).array();
             return Base64.getEncoder().encodeToString(stored);
@@ -70,7 +72,7 @@ public class PhoneNumberCipher {
         }
     }
 
-    public String decrypt(String stored) {
+    public String decrypt(String stored, Long userId) {
         requireAvailable();
         try {
             byte[] bytes = Base64.getDecoder().decode(stored);
@@ -79,6 +81,7 @@ public class PhoneNumberCipher {
             }
             Cipher cipher = Cipher.getInstance(CIPHER_ALGORITHM);
             cipher.init(Cipher.DECRYPT_MODE, encryptionKey, new GCMParameterSpec(TAG_BITS, bytes, 0, IV_BYTES));
+            cipher.updateAAD(associatedData(userId));
             byte[] plain = cipher.doFinal(bytes, IV_BYTES, bytes.length - IV_BYTES);
             return new String(plain, StandardCharsets.UTF_8);
         } catch (GeneralSecurityException | IllegalArgumentException e) {
@@ -103,6 +106,10 @@ public class PhoneNumberCipher {
         if (!isAvailable()) {
             throw ExternalProfileException.unavailable();
         }
+    }
+
+    private static byte[] associatedData(Long userId) {
+        return ByteBuffer.allocate(Long.BYTES).putLong(userId).array();
     }
 
     private static byte[] decodeKey(String base64) {

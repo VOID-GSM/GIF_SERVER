@@ -86,7 +86,7 @@ public class ExternalProfileService {
         }
 
         ExternalProfileJpaEntity profile = ExternalProfileJpaEntity.create(
-                user.getId(), name, phoneNumberCipher.encrypt(phone), phoneHash, now);
+                user.getId(), name, phoneNumberCipher.encrypt(phone, user.getId()), phoneHash, now);
         try {
             externalProfileJpaRepository.saveAndFlush(profile);
         } catch (DataIntegrityViolationException e) {

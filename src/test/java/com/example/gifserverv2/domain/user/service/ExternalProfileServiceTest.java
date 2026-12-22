@@ -72,7 +72,7 @@ class ExternalProfileServiceTest {
         ExternalProfileJpaEntity saved = externalProfileJpaRepository.findByUserId(user.getId()).orElseThrow();
         assertThat(saved.getName()).isEqualTo("홍길동");
         assertThat(saved.getPhoneEncrypted()).doesNotContain("01012345678");
-        assertThat(phoneNumberCipher.decrypt(saved.getPhoneEncrypted())).isEqualTo("01012345678");
+        assertThat(phoneNumberCipher.decrypt(saved.getPhoneEncrypted(), user.getId())).isEqualTo("01012345678");
         assertThat(saved.getPhoneHash()).isEqualTo(phoneNumberCipher.hash("01012345678"));
         assertThat(saved.isOver14Confirmed()).isTrue();
         assertThat(saved.getTermsAgreedAt()).isEqualTo(saved.getCreatedAt());
