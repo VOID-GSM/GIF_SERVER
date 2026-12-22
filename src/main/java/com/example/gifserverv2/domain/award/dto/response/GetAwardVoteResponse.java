@@ -26,7 +26,7 @@ public record GetAwardVoteResponse(
         boolean isOpen,
         @Schema(description = "호출자 계정 유형", example = "STUDENT")
         AccountType accountType,
-        @Schema(description = "호출자 계정 유형의 투표가 허용됐는지. 개발팀(VOID) 계정은 항상 false", example = "true")
+        @Schema(description = "호출자 계정 유형의 투표가 허용됐는지. 개발팀(VOID) 계정과 adminRole이 없는 관리자는 항상 false", example = "true")
         boolean voterEnabled
 ) {
 
