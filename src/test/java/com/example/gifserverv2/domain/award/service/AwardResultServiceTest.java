@@ -2,6 +2,8 @@ package com.example.gifserverv2.domain.award.service;
 
 import com.example.gifserverv2.domain.award.dto.response.GetAwardResultEntryResponse;
 import com.example.gifserverv2.domain.award.dto.response.GetAwardResultResponse;
+import com.example.gifserverv2.domain.award.dto.response.GetAwardWinnerResponse;
+import com.example.gifserverv2.domain.award.dto.response.GetAwardWinnersResponse;
 import com.example.gifserverv2.domain.award.entity.AwardType;
 import com.example.gifserverv2.domain.award.entity.AwardVoteJpaEntity;
 import com.example.gifserverv2.domain.award.repository.AwardSettingJpaRepository;
@@ -9,7 +11,9 @@ import com.example.gifserverv2.domain.award.repository.AwardVoteJpaRepository;
 import com.example.gifserverv2.domain.award.service.AwardTestFixture.Team;
 import com.example.gifserverv2.domain.project.repository.ProjectMemberRepository;
 import com.example.gifserverv2.domain.project.repository.ProjectRepository;
+import com.example.gifserverv2.domain.score.entity.ScoreNotice;
 import com.example.gifserverv2.domain.score.entity.TeacherRankVoteJpaEntity;
+import com.example.gifserverv2.domain.score.repository.ScoreNoticeRepository;
 import com.example.gifserverv2.domain.score.repository.TeacherRankVoteJpaRepository;
 import com.example.gifserverv2.domain.score.service.EvaluationPeriodService;
 import com.example.gifserverv2.domain.score.service.ScoreSupport;
@@ -28,6 +32,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -52,6 +57,7 @@ class AwardResultServiceTest {
     @Autowired ProjectRepository projectRepository;
     @Autowired ProjectMemberRepository memberRepository;
     @Autowired UserRepository userRepository;
+    @Autowired ScoreNoticeRepository noticeRepository;
 
     private final AuthenticatedUser admin = teacher(1L, AdminRole.GENERAL_TEACHER);
     private final AtomicLong voterSeq = new AtomicLong(10_000);
@@ -78,6 +84,7 @@ class AwardResultServiceTest {
         voteRepository.deleteAll();
         teacherVoteRepository.deleteAll();
         settingRepository.deleteAll();
+        noticeRepository.deleteAll();
         memberRepository.deleteAll();
         projectRepository.deleteAll();
         userRepository.deleteAll();
@@ -219,6 +226,52 @@ class AwardResultServiceTest {
                 HttpStatus.FORBIDDEN, "RESULT_FORBIDDEN");
         assertAwardError(() -> service.getResult(admin, AwardType.POPULAR, 3),
                 HttpStatus.BAD_REQUEST, "INVALID_GRADE");
+    }
+
+    @Test
+    void 공개된_수상팀은_공개하지_않은_상이면_null이다() {
+        votes(AwardType.POPULAR, 1, a.projectId(), 1, AccountType.EXTERNAL);
+        noticeRepository.save(new ScoreNotice(true, Instant.now(), "[]", 1L));
+
+        GetAwardWinnersResponse winners = service.getPublicWinners();
+
+        assertThat(winners.popular()).isNull();
+        assertThat(winners.worst()).isNull();
+    }
+
+    @Test
+    void 공개된_인기상은_성적_공지_발행_전에는_null이고_발행_후에는_수상팀만_보인다() {
+        LocalDateTime now = LocalDateTime.now();
+        fixture.saveSetting(true, true, true, true, now.minusHours(2), now.minusHours(1), true, false, true);
+        votes(AwardType.POPULAR, 1, a.projectId(), 2, AccountType.EXTERNAL);
+        votes(AwardType.POPULAR, 1, b.projectId(), 1, AccountType.STUDENT);
+        votes(AwardType.POPULAR, 2, d2.projectId(), 1, AccountType.TEACHER);
+
+        assertThat(service.getPublicWinners().popular()).isNull();
+
+        noticeRepository.save(new ScoreNotice(true, Instant.now(), "[]", 1L));
+
+        assertThat(service.getPublicWinners().popular())
+                .extracting(GetAwardWinnerResponse::grade, GetAwardWinnerResponse::projectId,
+                        GetAwardWinnerResponse::voteCount, GetAwardWinnerResponse::voteRate)
+                .containsExactly(
+                        tuple(1, a.projectId(), 2, 66.7),
+                        tuple(2, d2.projectId(), 1, 100.0));
+    }
+
+    @Test
+    void 공개된_워스트상은_성적_공지_없이도_보이고_득표수_공개가_꺼지면_득표수는_null이다() {
+        LocalDateTime now = LocalDateTime.now();
+        fixture.saveSetting(true, true, true, true, now.minusHours(2), now.minusHours(1), false, true, false);
+        votes(AwardType.WORST, 1, c.projectId(), 1, AccountType.STUDENT);
+
+        GetAwardWinnersResponse winners = service.getPublicWinners();
+
+        assertThat(winners.popular()).isNull();
+        assertThat(winners.worst())
+                .extracting(GetAwardWinnerResponse::projectId, GetAwardWinnerResponse::voteCount,
+                        GetAwardWinnerResponse::voteRate)
+                .containsExactly(tuple(c.projectId(), null, null));
     }
 
     private void votes(AwardType type, int grade, Long projectId, int count, AccountType accountType) {
