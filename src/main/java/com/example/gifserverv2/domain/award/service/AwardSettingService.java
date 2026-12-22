@@ -1,0 +1,94 @@
+package com.example.gifserverv2.domain.award.service;
+
+import com.example.gifserverv2.domain.award.dto.request.PatchAwardSettingRequest;
+import com.example.gifserverv2.domain.award.dto.response.GetAwardSettingResponse;
+import com.example.gifserverv2.domain.award.entity.AwardSettingJpaEntity;
+import com.example.gifserverv2.domain.award.exception.AwardException;
+import com.example.gifserverv2.domain.award.repository.AwardSettingJpaRepository;
+import com.example.gifserverv2.domain.user.entity.AdminRole;
+import com.example.gifserverv2.domain.user.entity.Role;
+import com.example.gifserverv2.global.security.AuthenticatedUser;
+import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.Optional;
+
+@Service
+@RequiredArgsConstructor
+public class AwardSettingService {
+
+    private final AwardSettingJpaRepository settingRepository;
+
+    @Transactional(readOnly = true)
+    public GetAwardSettingResponse getSettings(AuthenticatedUser user) {
+        requireMaster(user);
+        return GetAwardSettingResponse.from(loadOrDefault(), LocalDateTime.now());
+    }
+
+    /**
+     * 설정 행이 없으면 저장하지 않은 기본값(모두 꺼짐)을 돌려준다. 조회는 행을 만들지 않는다.
+     */
+    @Transactional(readOnly = true)
+    public AwardSettingJpaEntity loadOrDefault() {
+        return settingRepository.findById(AwardSettingJpaEntity.SINGLETON_ID)
+                .orElseGet(AwardSettingJpaEntity::defaults);
+    }
+
+    /**
+     * 행을 잠그고 병합한 값으로 검증한 뒤 저장한다. 첫 저장이 동시에 들어오면 PK(id = 1) 충돌,
+     * 잠금 대기 실패·교착은 PessimisticLockingFailureException 으로 나오므로 둘 다 409로 바꾼다.
+     */
+    @Transactional
+    public GetAwardSettingResponse patchSettings(AuthenticatedUser user, PatchAwardSettingRequest request) {
+        requireMaster(user);
+        LocalDateTime now = LocalDateTime.now();
+        try {
+            Optional<AwardSettingJpaEntity> existing = settingRepository.findByIdForUpdate(AwardSettingJpaEntity.SINGLETON_ID);
+            AwardSettingJpaEntity setting = existing.orElseGet(AwardSettingJpaEntity::defaults);
+
+            validateMerged(setting, request, now);
+            setting.update(
+                    request.studentEnabled(), request.teacherEnabled(), request.externalEnabled(), request.worstEnabled(),
+                    request.startAt(), request.endAt(),
+                    request.popularPublished(), request.worstPublished(), request.showVoteCount(),
+                    user.userId(), now);
+
+            if (existing.isPresent()) {
+                settingRepository.flush();
+            } else {
+                setting = settingRepository.saveAndFlush(setting);
+            }
+            return GetAwardSettingResponse.from(setting, now);
+        } catch (DataIntegrityViolationException | PessimisticLockingFailureException e) {
+            throw AwardException.settingsConflict(e);
+        }
+    }
+
+    private static void validateMerged(AwardSettingJpaEntity current, PatchAwardSettingRequest request, LocalDateTime now) {
+        LocalDateTime startAt = request.startAt() != null ? request.startAt() : current.getStartAt();
+        LocalDateTime endAt = request.endAt() != null ? request.endAt() : current.getEndAt();
+        if (startAt != null && endAt != null && !startAt.isBefore(endAt)) {
+            throw AwardException.invalidVotingPeriod();
+        }
+
+        boolean anyPublished = valueOr(request.popularPublished(), current.isPopularPublished())
+                || valueOr(request.worstPublished(), current.isWorstPublished());
+        if (anyPublished && startAt != null && endAt != null && !now.isAfter(endAt)) {
+            throw AwardException.publishWhileVoting();
+        }
+    }
+
+    private static boolean valueOr(Boolean value, boolean current) {
+        return value != null ? value : current;
+    }
+
+    private static void requireMaster(AuthenticatedUser user) {
+        if (user == null || user.role() != Role.ADMIN || user.adminRole() != AdminRole.MASTER) {
+            throw AwardException.settingsForbidden();
+        }
+    }
+}
