@@ -33,5 +33,8 @@ public interface ProjectMemberRepository extends JpaRepository<ProjectMember, Lo
     @Query("SELECT pm.userId FROM ProjectMember pm WHERE pm.project.id = :projectId")
     List<Long> findUserIdsByProjectId(@Param("projectId") Long projectId);
 
+    @Query("SELECT pm.project.id FROM ProjectMember pm WHERE pm.userId = :userId")
+    List<Long> findProjectIdsByUserId(@Param("userId") Long userId);
+
     List<ProjectMember> findAllByProjectIdIn(List<Long> projectIds);
 }
