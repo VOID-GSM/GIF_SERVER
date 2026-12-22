@@ -3,6 +3,8 @@ package com.example.gifserverv2.domain.award.controller;
 import com.example.gifserverv2.domain.award.dto.request.CreateAwardVoteRequest;
 import com.example.gifserverv2.domain.award.dto.response.GetAwardCandidateResponse;
 import com.example.gifserverv2.domain.award.dto.response.GetAwardVoteResponse;
+import com.example.gifserverv2.domain.award.dto.response.GetAwardWinnersResponse;
+import com.example.gifserverv2.domain.award.service.AwardResultService;
 import com.example.gifserverv2.domain.award.service.AwardVoteService;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
 import io.swagger.v3.oas.annotations.Operation;
@@ -35,6 +37,7 @@ import java.util.List;
 public class AwardVoteController {
 
     private final AwardVoteService awardVoteService;
+    private final AwardResultService awardResultService;
 
     @Operation(summary = "학년별 후보 팀 목록", description = """
             해당 학년의 후보 팀을 프로젝트 ID 오름차순으로 반환한다. 후보가 없으면 빈 배열.
@@ -94,5 +97,21 @@ public class AwardVoteController {
             @AuthenticationPrincipal AuthenticatedUser user,
             @Valid @RequestBody CreateAwardVoteRequest request) {
         return ResponseEntity.ok(awardVoteService.saveMyVote(user, request));
+    }
+
+    @Operation(summary = "공개된 수상팀 조회", description = """
+            MASTER가 결과를 공개한 상의 수상팀만 반환한다. 성적 공지(`GET /api/score/notice`)의 `popular`·`worst`와 같은 값이다.
+            - `popular`: 성적 공지를 발행했고 인기상 결과를 공개했을 때만 배열, 아니면 null.
+            - `worst`: 워스트상 결과를 공개했을 때만 배열, 아니면 null.
+            - 공개했는데 득표가 없으면 빈 배열. 학년 1 → 2, 학년 안에서 프로젝트 ID 순. 탈락팀·심사 점수는 주지 않는다.
+            - `voteCount`·`voteRate`는 득표수 공개(`showVoteCount`)가 켜졌을 때만 값이 있다.
+            로그인한 모든 사용자(학생·관리자·외부 사용자, 프로필 미입력 포함)가 호출할 수 있다.""")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "조회 성공"),
+            @ApiResponse(responseCode = "401", description = "로그인하지 않음")
+    })
+    @GetMapping("/winner")
+    public ResponseEntity<GetAwardWinnersResponse> getWinners() {
+        return ResponseEntity.ok(awardResultService.getPublicWinners());
     }
 }
