@@ -219,6 +219,17 @@ class SchemaPatchRunnerTest {
         assertThat(indexNames("SCORE")).contains("UK_SCORE_PROJECT_EVALUATOR");
     }
 
+    @Test
+    void external_profile은_한_번만_등록돼_있다() throws Exception {
+        java.lang.reflect.Field field = SchemaPatchRunner.class.getDeclaredField("REQUIRED_TABLES");
+        field.setAccessible(true);
+        Object[] specs = (Object[]) field.get(null);
+        java.util.Map<String, Long> counts = java.util.Arrays.stream(specs)
+                .map(spec -> spec.toString().split("[=,]")[1])
+                .collect(java.util.stream.Collectors.groupingBy(name -> name, java.util.stream.Collectors.counting()));
+        assertThat(counts).allSatisfy((name, count) -> assertThat(count).as(name).isEqualTo(1L));
+    }
+
     private java.util.List<String> indexNames(String table) {
         return jdbc.queryForList(
                 "SELECT UPPER(INDEX_NAME) FROM INFORMATION_SCHEMA.INDEXES WHERE UPPER(TABLE_NAME) = ?", String.class, table);
