@@ -291,7 +291,7 @@ public class ProjectController {
     @Operation(summary = "프로젝트 링크 추가 (팀원)", description = "팀원만 추가할 수 있다. `url`은 `http://` 또는 `https://`로 시작해야 한다. 응답 본문은 생성된 링크 ID(숫자)다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "추가 성공. 링크 ID 반환"),
-            @ApiResponse(responseCode = "400", description = "올바르지 않은 URL"),
+            @ApiResponse(responseCode = "400", description = "제목·주소 누락, 제목 50자·주소 500자 초과, 올바르지 않은 URL"),
             @ApiResponse(responseCode = "403", description = "팀원이 아님"),
             @ApiResponse(responseCode = "404", description = "존재하지 않는 프로젝트")
     })
@@ -307,7 +307,7 @@ public class ProjectController {
     @Operation(summary = "프로젝트 링크 수정 (팀원)", description = "팀원만 수정할 수 있다. 제목과 URL을 모두 보낸 값으로 바꾼다. `url`은 `http://` 또는 `https://`로 시작해야 한다.")
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "수정 성공"),
-            @ApiResponse(responseCode = "400", description = "올바르지 않은 URL"),
+            @ApiResponse(responseCode = "400", description = "제목·주소 누락, 제목 50자·주소 500자 초과, 올바르지 않은 URL"),
             @ApiResponse(responseCode = "403", description = "팀원이 아님"),
             @ApiResponse(responseCode = "404", description = "링크가 없거나 이 프로젝트의 링크가 아님")
     })
