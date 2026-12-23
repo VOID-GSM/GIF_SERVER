@@ -161,10 +161,14 @@ public class ProjectWriterService {
 
         List<Long> addedIds = new ArrayList<>();
         if (addMemberIds != null) {
-            for (Long memberId : addMemberIds) {
+            List<Long> distinctAddIds = addMemberIds.stream().distinct().toList();
+            for (Long memberId : distinctAddIds) {
                 if (memberMap.containsKey(memberId)) {
                     throw ProjectException.alreadyMember();
                 }
+            }
+            validateJoinableStudents(distinctAddIds);
+            for (Long memberId : distinctAddIds) {
                 ProjectMember newMember = ProjectMember.builder()
                         .project(project)
                         .userId(memberId)
