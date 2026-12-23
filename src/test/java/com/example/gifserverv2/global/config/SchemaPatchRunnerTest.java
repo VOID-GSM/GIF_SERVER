@@ -288,6 +288,21 @@ class SchemaPatchRunnerTest {
     }
 
     @Test
+    void 문의와_팀_참가_요청의_enum_상태_컬럼을_VARCHAR로_바꾼다() {
+        jdbc.execute("CREATE TABLE inquiry (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, status ENUM('PENDING','ANSWERED') NOT NULL)");
+        jdbc.execute("CREATE TABLE team_join_request (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, project_id BIGINT NOT NULL, "
+                + "user_id BIGINT NOT NULL, requested_by BIGINT NOT NULL, status ENUM('PENDING','ACCEPTED') NOT NULL, "
+                + "reject_reason VARCHAR(200) NULL, created_at DATETIME(6) NOT NULL, responded_at DATETIME(6) NULL)");
+
+        runner.run(null);
+
+        jdbc.update("INSERT INTO inquiry (status) VALUES ('NEW_STATUS')");
+        jdbc.update("INSERT INTO team_join_request (project_id, user_id, requested_by, status, created_at) "
+                + "VALUES (1, 2, 3, 'CANCELLED', CURRENT_TIMESTAMP)");
+        assertThat(jdbc.queryForObject("SELECT status FROM inquiry", String.class)).isEqualTo("NEW_STATUS");
+    }
+
+    @Test
     void external_profile은_한_번만_등록돼_있다() throws Exception {
         java.lang.reflect.Field field = SchemaPatchRunner.class.getDeclaredField("REQUIRED_TABLES");
         field.setAccessible(true);

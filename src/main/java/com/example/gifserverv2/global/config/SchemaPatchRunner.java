@@ -489,6 +489,9 @@ public class SchemaPatchRunner implements ApplicationRunner {
             new ColumnTypeSpec("cat_chase_judgment", "confidence", "VARCHAR(20) NULL"),
             // ScoreCategory.VOTE 추가 (#350)
             new ColumnTypeSpec("evaluation_period", "category", "VARCHAR(20) NOT NULL"),
+            // Hibernate 가 enum 으로 만든 상태 컬럼 (#372)
+            new ColumnTypeSpec("inquiry", "status", "VARCHAR(20) NOT NULL"),
+            new ColumnTypeSpec("team_join_request", "status", "VARCHAR(20) NOT NULL"),
     };
 
     /**
