@@ -16,7 +16,7 @@ public record GetEvaluationPeriodResponse(
         LocalDateTime endDate,
         @Schema(description = "지금 기간 안인지", example = "false")
         boolean isOpen,
-        @Schema(description = "설정된 적이 없어 기본 기간(올해 12월 28일 00:00 ~ 12월 29일 23:59:59)인지", example = "true")
+        @Schema(description = "설정된 적이 없어 기본 기간(올해 12월 28일 00:00 ~ 12월 29일 23:59:59, VOTE는 12월 1일 00:00부터)인지", example = "true")
         boolean isDefault
 ) {
 

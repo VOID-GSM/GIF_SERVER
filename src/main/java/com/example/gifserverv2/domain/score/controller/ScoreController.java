@@ -276,7 +276,7 @@ public class ScoreController {
 
     @Operation(summary = "평가 기간 조회 (관리자)", description = """
             영역별 평가 기간을 MAJOR, REPORT, SOCIAL, VOTE(순위 투표) 순서로 모두 반환한다.
-            설정된 적이 없는 영역은 기본 기간(올해 12월 28일 00:00 ~ 12월 29일 23:59:59)을 `isDefault=true`로 돌려준다. 저장·투표 검사도 같은 기본값을 쓴다.
+            설정된 적이 없는 영역은 기본 기간(올해 12월 28일 00:00 ~ 12월 29일 23:59:59, VOTE는 12월 1일 00:00부터)을 `isDefault=true`로 돌려준다. 저장·투표 검사도 같은 기본값을 쓴다.
             `isOpen`은 서버 시각 기준으로 지금 기간 안인지다. 작년에 설정한 기간은 작년 날짜 그대로 보인다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
