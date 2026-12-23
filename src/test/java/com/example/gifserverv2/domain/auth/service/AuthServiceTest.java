@@ -22,6 +22,7 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.server.ResponseStatusException;
 import team.themoment.datagsm.sdk.oauth.DataGsmOAuthClient;
 import team.themoment.datagsm.sdk.oauth.model.AccountObjectType;
@@ -61,6 +62,8 @@ class AuthServiceTest {
     private JwtTokenProvider jwtTokenProvider;
     @Mock
     private ExternalProfileService externalProfileService;
+    @Mock
+    private PlatformTransactionManager transactionManager;
 
     private AuthService authService;
     private TokenResponse tokenResponse;
@@ -70,7 +73,7 @@ class AuthServiceTest {
         OAuthProperties oauthProperties = new OAuthProperties();
         oauthProperties.getDatagsm().setRedirectUris(List.of(REDIRECT_URI));
         authService = new AuthService(dataGsmOAuthClient, userRepository, jwtTokenProvider, oauthProperties,
-                externalProfileService);
+                externalProfileService, transactionManager);
 
         tokenResponse = new TokenResponse();
         tokenResponse.setAccessToken("dg-token");

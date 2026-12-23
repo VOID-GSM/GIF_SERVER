@@ -15,7 +15,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import team.themoment.datagsm.sdk.oauth.DataGsmOAuthClient;
 import team.themoment.datagsm.sdk.oauth.exception.DataGsmException;
@@ -48,6 +50,7 @@ public class AuthService {
     private final JwtTokenProvider jwtTokenProvider;
     private final OAuthProperties oauthProperties;
     private final ExternalProfileService externalProfileService;
+    private final TransactionTemplate transactionTemplate;
 
     @Value("${app.void-emails:}")
     private List<String> voidEmails;
@@ -60,20 +63,21 @@ public class AuthService {
                        UserRepository userRepository,
                        JwtTokenProvider jwtTokenProvider,
                        OAuthProperties oauthProperties,
-                       ExternalProfileService externalProfileService) {
+                       ExternalProfileService externalProfileService,
+                       PlatformTransactionManager transactionManager) {
         this.dataGsmOAuthClient = dataGsmOAuthClient;
         this.userRepository = userRepository;
         this.jwtTokenProvider = jwtTokenProvider;
         this.oauthProperties = oauthProperties;
         this.externalProfileService = externalProfileService;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
-    @Transactional
     public OAuthSignInResponse signIn(OAuthSignInRequest request) {
         return signIn(request.authCode(), request.redirectUri(), request.codeVerifier());
     }
 
-    @Transactional
+    // DataGSM 호출이 느려도 DB 커넥션을 붙잡지 않도록, 사용자 저장만 트랜잭션에서 한다
     public OAuthSignInResponse signIn(String authCode, String redirectUri, String codeVerifier) {
         assertAllowedRedirectUri(redirectUri);
 
@@ -163,25 +167,32 @@ public class AuthService {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "로그인할 수 없는 계정 유형입니다.");
             }
 
-            UserEntity user = findOrCreateUser(email, name, studentNumber, assignedRole, grade, studentCouncil);
-            String accessToken = jwtTokenProvider.createToken(user);
+            String signInName = name;
+            String signInStudentNumber = studentNumber;
+            String signInGrade = grade;
+            Role signInRole = assignedRole;
+            boolean signInStudentCouncil = studentCouncil;
+            return transactionTemplate.execute(status -> {
+                UserEntity user = findOrCreateUser(email, signInName, signInStudentNumber, signInRole, signInGrade, signInStudentCouncil);
+                String accessToken = jwtTokenProvider.createToken(user);
 
-            return new OAuthSignInResponse(
-                    accessToken,
-                    user.getId(),
-                    user.getEmail(),
-                    user.getName(),
-                    user.getStudentNumber(),
-                    user.getGrade(),
-                    user.getRole().name(),
-                    AccountType.of(user).name(),
-                    user.getAdminRole() != null ? user.getAdminRole().name() : null,
-                    user.getAdminTeam(),
-                    user.isGradeHead(),
-                    user.isStudentCouncil(),
-                    user.getClientRole() != null ? user.getClientRole().name() : null,
-                    externalProfileService.isProfileCompleted(user),
-                    null);
+                return new OAuthSignInResponse(
+                        accessToken,
+                        user.getId(),
+                        user.getEmail(),
+                        user.getName(),
+                        user.getStudentNumber(),
+                        user.getGrade(),
+                        user.getRole().name(),
+                        AccountType.of(user).name(),
+                        user.getAdminRole() != null ? user.getAdminRole().name() : null,
+                        user.getAdminTeam(),
+                        user.isGradeHead(),
+                        user.isStudentCouncil(),
+                        user.getClientRole() != null ? user.getClientRole().name() : null,
+                        externalProfileService.isProfileCompleted(user),
+                        null);
+            });
         } catch (DataGsmException e) {
             log.warn("DataGSM OAuth error: status={}, message={}", e.getStatusCode(), e.getMessage());
             throw new ResponseStatusException(resolveStatus(e.getStatusCode()), "OAuth 인증에 실패했습니다.", e);
