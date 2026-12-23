@@ -3,6 +3,7 @@ package com.example.gifserverv2.global.file;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.io.IOException;
@@ -10,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class LocalFileStorageServiceTest {
 
@@ -62,6 +64,21 @@ class LocalFileStorageServiceTest {
         storage.delete(BASE_URL + "/form/..");
 
         assertThat(uploadDir).exists();
+    }
+
+    @Test
+    void SVG는_업로드할_수_없고_PNG는_업로드한다() throws IOException {
+        MockMultipartFile svg = new MockMultipartFile("file", "evil.SVG", "image/svg+xml",
+                "<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>".getBytes());
+        MockMultipartFile png = new MockMultipartFile("file", "logo.png", "image/png", new byte[]{1, 2, 3});
+
+        assertThatThrownBy(() -> storage.save(svg, "form"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("허용되지 않는 파일 형식입니다.");
+        try (var saved = Files.list(uploadDir.resolve("form"))) {
+            assertThat(saved).isEmpty();
+        }
+        assertThat(storage.save(png, "form")).startsWith(BASE_URL + "/form/").endsWith(".png");
     }
 
     @Test
