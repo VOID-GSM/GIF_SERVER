@@ -6,6 +6,7 @@ import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import org.springdoc.core.models.GroupedOpenApi;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -18,8 +19,11 @@ public class SwaggerConfig {
             광주소프트웨어마이스터고 아이디어 페스티벌(GIF) 운영 플랫폼 API.
 
             ## 인증
-            - 로그인(`/api/auth/**`) 응답의 `accessToken`을 `Authorization: Bearer {accessToken}` 헤더로 보낸다. 쿠키는 사용하지 않는다.
-            - 추가 정보 입력·회원 정보 수정처럼 토큰 내용이 바뀌는 API는 새 `accessToken`을 돌려주므로 그 값으로 교체해야 한다.
+            - 로그인(`/api/auth/**`) 응답의 `accessToken`을 `Authorization: Bearer {accessToken}` 헤더로 보낸다.
+            - accessToken 유효 시간은 %d분이다(로그인·재발급 응답의 `accessTokenExpiresIn`, 초).
+            - 로그인 응답은 `Set-Cookie`로 refresh token(`gif_refresh_token`, HttpOnly, Path=`/api/auth`)을 내려준다. 유효 기간은 로그인 시점부터 %d분이며 재발급해도 늘어나지 않는다.
+            - accessToken이 만료되면 `POST /api/auth/reissue`로 새 accessToken을 받는다. 쿠키가 실리도록 `withCredentials: true`로 호출한다.
+            - 추가 정보 입력·회원 정보 수정처럼 토큰 내용이 바뀌는 API는 새 `accessToken`을 돌려주므로 그 값으로 교체해야 한다. refresh token은 그대로 유지된다.
             - 토큰이 없거나 만료·위조되면 **401** (본문 없음)을 응답한다.
             - 오른쪽 위 **Authorize** 버튼에 토큰만 넣으면(`Bearer ` 접두어 제외) Swagger에서 바로 호출할 수 있다.
 
@@ -55,11 +59,12 @@ public class SwaggerConfig {
             """;
 
     @Bean
-    public OpenAPI openAPI() {
+    public OpenAPI openAPI(@Value("${jwt.expiration}") long accessTokenMinutes,
+                           @Value("${jwt.refresh-expiration:20160}") long refreshTokenMinutes) {
         return new OpenAPI()
                 .info(new Info()
                         .title("GIF v2 API")
-                        .description(API_DESCRIPTION)
+                        .description(API_DESCRIPTION.formatted(accessTokenMinutes, refreshTokenMinutes))
                         .version("1.0.0"))
                 .components(new Components()
                         .addSecuritySchemes(BEARER_AUTH, new SecurityScheme()
