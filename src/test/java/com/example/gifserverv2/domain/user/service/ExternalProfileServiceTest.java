@@ -72,7 +72,7 @@ class ExternalProfileServiceTest {
         ExternalProfileJpaEntity saved = externalProfileJpaRepository.findByUserId(user.getId()).orElseThrow();
         assertThat(saved.getName()).isEqualTo("홍길동");
         assertThat(saved.getPhoneEncrypted()).doesNotContain("01012345678");
-        assertThat(phoneNumberCipher.decrypt(saved.getPhoneEncrypted())).isEqualTo("01012345678");
+        assertThat(phoneNumberCipher.decrypt(saved.getPhoneEncrypted(), user.getId())).isEqualTo("01012345678");
         assertThat(saved.getPhoneHash()).isEqualTo(phoneNumberCipher.hash("01012345678"));
         assertThat(saved.isOver14Confirmed()).isTrue();
         assertThat(saved.getTermsAgreedAt()).isEqualTo(saved.getCreatedAt());
@@ -315,13 +315,30 @@ class ExternalProfileServiceTest {
         DataIntegrityViolationException samePhone = captureViolation(
                 ExternalProfileJpaEntity.create(second.getId(), "c", "enc", "hash-1", now));
 
-        assertThat(ExternalProfileService.duplicateException(sameUser).getErrorCode())
+        assertThat(ExternalProfileService.duplicateException(sameUser)).get()
+                .extracting(ExternalProfileException::getErrorCode)
                 .isEqualTo(ExternalProfileErrorCode.PROFILE_ALREADY_COMPLETED);
-        assertThat(ExternalProfileService.duplicateException(samePhone).getErrorCode())
+        assertThat(ExternalProfileService.duplicateException(samePhone)).get()
+                .extracting(ExternalProfileException::getErrorCode)
                 .isEqualTo(ExternalProfileErrorCode.PHONE_ALREADY_REGISTERED);
         assertThat(ExternalProfileService.duplicateException(new DataIntegrityViolationException("x",
-                new RuntimeException("Duplicate entry '7' for key 'external_profile.uk_external_profile_user'")))
-                .getErrorCode()).isEqualTo(ExternalProfileErrorCode.PROFILE_ALREADY_COMPLETED);
+                new RuntimeException("Duplicate entry '7' for key 'external_profile.uk_external_profile_user'"))))
+                .get()
+                .extracting(ExternalProfileException::getErrorCode)
+                .isEqualTo(ExternalProfileErrorCode.PROFILE_ALREADY_COMPLETED);
+    }
+
+    @Test
+    void 두_UNIQUE가_아닌_무결성_위반은_409로_바꾸지_않는다() {
+        UserEntity user = saveExternal("ext@gmail.com");
+        DataIntegrityViolationException tooLong = captureViolation(
+                ExternalProfileJpaEntity.create(user.getId(), "a".repeat(51), "enc", "hash-1", Instant.now()));
+
+        assertThat(ExternalProfileService.duplicateException(tooLong)).isEmpty();
+        assertThat(ExternalProfileService.duplicateException(new DataIntegrityViolationException("x",
+                new RuntimeException("Cannot add or update a child row: a foreign key constraint fails "
+                        + "(`gif`.`external_profile`, CONSTRAINT `fk_external_profile_user` FOREIGN KEY (`user_id`) "
+                        + "REFERENCES `users` (`id`))")))).isEmpty();
     }
 
     private DataIntegrityViolationException captureViolation(ExternalProfileJpaEntity entity) {
