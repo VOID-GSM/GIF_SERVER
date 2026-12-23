@@ -178,7 +178,7 @@ public class FormController {
             @ApiResponse(responseCode = "200", description = "제출 성공. 제출 ID 반환"),
             @ApiResponse(responseCode = "400", description = "공지되지 않은 양식, 필수 답변 누락, 10000자 초과, 날짜 형식(yyyy-MM-dd)·기간 오류"),
             @ApiResponse(responseCode = "403", description = "해당 프로젝트 팀원이 아님"),
-            @ApiResponse(responseCode = "404", description = "존재하지 않는 양식 또는 항목"),
+            @ApiResponse(responseCode = "404", description = "존재하지 않는 양식 또는 항목 (다른 양식의 항목이면 400)"),
             @ApiResponse(responseCode = "409", description = "이미 제출한 양식")
     })
     @PostMapping("/submit")
