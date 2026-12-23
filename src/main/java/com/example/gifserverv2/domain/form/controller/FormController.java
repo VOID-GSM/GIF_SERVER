@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -40,7 +41,7 @@ public class FormController {
             FILE 항목의 `allowedExtensions`를 비우면 서버가 허용하는 모든 확장자를 받는다. 마감일은 현재 이후여야 한다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "생성 성공. 양식 ID 반환"),
-            @ApiResponse(responseCode = "400", description = "마감일이 과거, 지원하지 않는 확장자"),
+            @ApiResponse(responseCode = "400", description = "제목·마감일·항목 제목·항목 유형 누락, 제목·항목 제목 50자·항목 설명 200자 초과, 마감일이 과거, 지원하지 않는 확장자"),
             @ApiResponse(responseCode = "401", description = "사용자를 찾을 수 없음"),
             @ApiResponse(responseCode = "403", description = "선생님이 아니거나 MASTER·VOID가 아님")
     })
@@ -48,7 +49,7 @@ public class FormController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Long> createForm(
             @AuthenticationPrincipal AuthenticatedUser user,
-            @RequestBody CreateFormRequest request
+            @Valid @RequestBody CreateFormRequest request
     ) {
         return ResponseEntity.ok(adminFormService.createForm(user.userId(), request));
     }
@@ -60,7 +61,7 @@ public class FormController {
             - 필수 항목을 선택 항목으로 바꿀 수는 없다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "수정 성공"),
-            @ApiResponse(responseCode = "400", description = "마감일이 과거, 필수→선택 변경, 지원하지 않는 확장자"),
+            @ApiResponse(responseCode = "400", description = "제목·마감일·항목 제목·항목 유형 누락, 제목·항목 제목 50자·설명 1000자·항목 설명 200자 초과, 마감일이 과거, 필수→선택 변경, 지원하지 않는 확장자"),
             @ApiResponse(responseCode = "401", description = "사용자를 찾을 수 없음"),
             @ApiResponse(responseCode = "403", description = "선생님이 아니거나 MASTER·VOID가 아님"),
             @ApiResponse(responseCode = "404", description = "존재하지 않는 양식"),
@@ -71,7 +72,7 @@ public class FormController {
     public ResponseEntity<Void> updateForm(
             @AuthenticationPrincipal AuthenticatedUser user,
             @Parameter(description = "양식 ID", example = "3") @RequestParam Long formId,
-            @RequestBody UpdateFormRequest request
+            @Valid @RequestBody UpdateFormRequest request
     ) {
         adminFormService.updateForm(user.userId(), formId, request);
         return ResponseEntity.noContent().build();
