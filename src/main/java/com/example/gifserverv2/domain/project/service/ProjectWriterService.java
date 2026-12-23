@@ -70,6 +70,7 @@ public class ProjectWriterService {
                 .teamName(request.teamName())
                 .description(request.description())
                 .grade(request.grade())
+                .logo(saveLogoUntilRollback(request.logo()))
                 .build();
 
         Project savedProject = projectRepository.save(project);

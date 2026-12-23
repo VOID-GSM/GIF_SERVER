@@ -73,11 +73,6 @@ public class CommandProjectService {
     public Long createProject(Long userId, CreateProjectRequest request) {
         ProjectWriterService.CreatedProject created = projectWriter.createProject(userId, request);
 
-        if (request.logo() != null && !request.logo().isEmpty()) {
-            String logoUrl = projectLogoStorageService.save(request.logo());
-            projectWriter.setLogo(created.projectId(), logoUrl);
-        }
-
         List<Long> teacherIds = userRepository.findAllByAdminRoleIsNotNull().stream()
                 .map(UserEntity::getId)
                 .toList();
