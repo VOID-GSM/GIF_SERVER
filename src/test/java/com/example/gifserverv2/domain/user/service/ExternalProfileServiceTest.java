@@ -10,8 +10,11 @@ import com.example.gifserverv2.domain.user.exception.ExternalProfileErrorCode;
 import com.example.gifserverv2.domain.user.exception.ExternalProfileException;
 import com.example.gifserverv2.domain.user.repository.ExternalProfileJpaRepository;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
+import com.example.gifserverv2.global.exception.ConstraintViolations;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.hibernate.exception.ConstraintViolationException;
+import org.hibernate.exception.ConstraintViolationException.ConstraintKind;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -25,6 +28,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 
@@ -315,6 +319,8 @@ class ExternalProfileServiceTest {
         DataIntegrityViolationException samePhone = captureViolation(
                 ExternalProfileJpaEntity.create(second.getId(), "c", "enc", "hash-1", now));
 
+        assertThat(ConstraintViolations.isUniqueViolation(sameUser)).isTrue();
+        assertThat(ConstraintViolations.constraintName(samePhone)).containsIgnoringCase("uk_external_profile_phone_hash");
         assertThat(ExternalProfileService.duplicateException(sameUser)).get()
                 .extracting(ExternalProfileException::getErrorCode)
                 .isEqualTo(ExternalProfileErrorCode.PROFILE_ALREADY_COMPLETED);
@@ -329,12 +335,25 @@ class ExternalProfileServiceTest {
     }
 
     @Test
+    void DB_원문_메시지가_없어도_Hibernate가_뽑은_제약_이름으로_409를_고른다() {
+        DataIntegrityViolationException noMessage = new DataIntegrityViolationException("x",
+                new ConstraintViolationException(null, new SQLException(), null,
+                        ConstraintKind.UNIQUE,
+                        "uk_external_profile_phone_hash"));
+
+        assertThat(ExternalProfileService.duplicateException(noMessage)).get()
+                .extracting(ExternalProfileException::getErrorCode)
+                .isEqualTo(ExternalProfileErrorCode.PHONE_ALREADY_REGISTERED);
+    }
+
+    @Test
     void 두_UNIQUE가_아닌_무결성_위반은_409로_바꾸지_않는다() {
         UserEntity user = saveExternal("ext@gmail.com");
         DataIntegrityViolationException tooLong = captureViolation(
                 ExternalProfileJpaEntity.create(user.getId(), "a".repeat(51), "enc", "hash-1", Instant.now()));
 
         assertThat(ExternalProfileService.duplicateException(tooLong)).isEmpty();
+        assertThat(ConstraintViolations.isUniqueViolation(tooLong)).isFalse();
         assertThat(ExternalProfileService.duplicateException(new DataIntegrityViolationException("x",
                 new RuntimeException("Cannot add or update a child row: a foreign key constraint fails "
                         + "(`gif`.`external_profile`, CONSTRAINT `fk_external_profile_user` FOREIGN KEY (`user_id`) "
