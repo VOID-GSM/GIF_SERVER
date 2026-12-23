@@ -81,7 +81,10 @@ public class EvaluationPeriodService {
     private EvaluationPeriod getDefaultPeriod(ScoreCategory category) {
         int currentYear = LocalDateTime.now().getYear();
         LocalDateTime defaultEndDate = getFixedEndDate(currentYear);
-        LocalDateTime defaultStartDate = LocalDateTime.of(currentYear, 12, 28, 0, 0, 0);
+        // 순위 투표는 행사 전에 미리 할 수 있도록 12월 1일부터 연다 (#385)
+        LocalDateTime defaultStartDate = category == ScoreCategory.VOTE
+                ? LocalDateTime.of(currentYear, 12, 1, 0, 0, 0)
+                : LocalDateTime.of(currentYear, 12, 28, 0, 0, 0);
 
         return new EvaluationPeriod(category, defaultStartDate, defaultEndDate);
     }
