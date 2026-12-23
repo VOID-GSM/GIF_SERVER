@@ -237,6 +237,53 @@ class SchemaPatchRunnerTest {
     }
 
     @Test
+    void 도입_뒤_Entity로만_추가된_컬럼을_기존_테이블에_넣는다() {
+        jdbc.execute("CREATE TABLE project (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY)");
+        jdbc.execute("CREATE TABLE project_member (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, project_id BIGINT NOT NULL, user_id BIGINT NOT NULL)");
+        jdbc.execute("CREATE TABLE notifications (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY)");
+        jdbc.update("INSERT INTO users (id, email) VALUES (1, 'a@gsm.hs.kr')");
+
+        runner.run(null);
+
+        jdbc.update("UPDATE users SET github_username = 'octocat', github_avatar_url = 'a', github_access_token = 't' WHERE id = 1");
+        jdbc.update("INSERT INTO project (id, class_no, team_no) VALUES (1, 2, 3)");
+        jdbc.update("INSERT INTO project_member (project_id, user_id, part) VALUES (1, 1, '백엔드')");
+        jdbc.update("INSERT INTO notifications (target_url) VALUES ('/project/1')");
+        assertThat(jdbc.queryForObject("SELECT coin_balance FROM users WHERE id = 1", Integer.class)).isZero();
+    }
+
+    @Test
+    void 이전_모양으로_있던_테이블에_나중에_추가된_컬럼을_넣는다() {
+        jdbc.execute("CREATE TABLE project (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY)");
+        jdbc.execute("CREATE TABLE cat_chase_round (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, user_id BIGINT NOT NULL, "
+                + "created_at DATETIME(6) NOT NULL)");
+        jdbc.execute("CREATE TABLE cat_chase_judgment (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, round_id BIGINT NOT NULL)");
+        jdbc.execute("CREATE TABLE road_making_round (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, user_id BIGINT NOT NULL)");
+        jdbc.execute("CREATE TABLE road_making_problem (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, round_id BIGINT NOT NULL)");
+        jdbc.execute("CREATE TABLE retrospective_related_work (retrospective_id BIGINT NOT NULL, work_title VARCHAR(200))");
+        jdbc.execute("CREATE TABLE score_area (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, name VARCHAR(100) NOT NULL)");
+        jdbc.execute("CREATE TABLE score_item (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, area_id BIGINT NOT NULL, "
+                + "name VARCHAR(100) NOT NULL)");
+        jdbc.update("INSERT INTO cat_chase_round (user_id, created_at) VALUES (1, CURRENT_TIMESTAMP)");
+        jdbc.update("INSERT INTO score_area (name) VALUES ('기획')");
+
+        runner.run(null);
+
+        jdbc.update("INSERT INTO project (advisor_teacher_id) VALUES (7)");
+        jdbc.update("INSERT INTO cat_chase_judgment (round_id, question_id) VALUES (1, 1)");
+        jdbc.update("INSERT INTO road_making_round (user_id) VALUES (1)");
+        jdbc.update("INSERT INTO road_making_problem (round_id, submitted_fences) VALUES (1, '[]')");
+        jdbc.update("INSERT INTO retrospective_related_work (retrospective_id, work_url) VALUES (1, 'https://a.com')");
+        jdbc.update("INSERT INTO score_item (area_id, name) VALUES (1, '완성도')");
+        assertThat(jdbc.queryForObject("SELECT question_count + answered_count + correct_count FROM cat_chase_round",
+                Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT completed FROM road_making_round", Boolean.class)).isFalse();
+        assertThat(jdbc.queryForObject("SELECT answered FROM road_making_problem", Boolean.class)).isFalse();
+        assertThat(jdbc.queryForObject("SELECT delete_token FROM score_area", Long.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT delete_token FROM score_item", Long.class)).isZero();
+    }
+
+    @Test
     void external_profile은_한_번만_등록돼_있다() throws Exception {
         java.lang.reflect.Field field = SchemaPatchRunner.class.getDeclaredField("REQUIRED_TABLES");
         field.setAccessible(true);
