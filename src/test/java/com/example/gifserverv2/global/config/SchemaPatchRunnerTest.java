@@ -233,6 +233,8 @@ class SchemaPatchRunnerTest {
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE UPPER(TABLE_NAME) = ?",
                     Integer.class, table.toUpperCase())).as(table).isEqualTo(1);
         }
+        assertThat(indexNames("CAT_CHASE_ROUND")).contains("IDX_CAT_CHASE_ROUND_RANKING");
+        assertThat(indexNames("ROAD_MAKING_ROUND")).contains("IDX_ROAD_MAKING_ROUND_RANKING");
         assertThatCode(() -> runner.run(null)).doesNotThrowAnyException();
     }
 
@@ -281,6 +283,8 @@ class SchemaPatchRunnerTest {
         assertThat(jdbc.queryForObject("SELECT answered FROM road_making_problem", Boolean.class)).isFalse();
         assertThat(jdbc.queryForObject("SELECT delete_token FROM score_area", Long.class)).isZero();
         assertThat(jdbc.queryForObject("SELECT delete_token FROM score_item", Long.class)).isZero();
+        assertThat(indexNames("CAT_CHASE_ROUND")).contains("IDX_CAT_CHASE_ROUND_RANKING");
+        assertThat(indexNames("ROAD_MAKING_ROUND")).contains("IDX_ROAD_MAKING_ROUND_RANKING");
     }
 
     @Test

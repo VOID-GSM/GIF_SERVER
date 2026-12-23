@@ -388,6 +388,7 @@ public class SchemaPatchRunner implements ApplicationRunner {
 
     /**
      * 이미 있는 테이블에 나중에 추가한 인덱스. ddl-auto=update 는 기존 테이블에 인덱스를 추가하지 않는다.
+     * 컬럼 추가보다 뒤에 실행된다.
      * 테이블이 없으면 건너뛴다. (그때는 엔티티로 테이블을 만들 때 인덱스도 함께 생긴다)
      */
     private static final TableIndexSpec[] REQUIRED_INDEXES = {
@@ -400,6 +401,9 @@ public class SchemaPatchRunner implements ApplicationRunner {
             new TableIndexSpec("project_like", new IndexSpec("idx_project_like_user", "user_id, created_at")),
             // 같은 아이템 중복 보유 방지 (#363). 기존 중복 행이 있으면 만들지 못하고 에러 로그만 남긴다
             new TableIndexSpec("user_item", IndexSpec.unique("uk_user_item_user_item", "user_id, item_id")),
+            // 역량검사 랭킹 (#372). 기존 테이블은 REQUIRED_COLUMNS 로 컬럼이 생긴 뒤에 만든다
+            new TableIndexSpec("cat_chase_round", new IndexSpec("idx_cat_chase_round_ranking", "completed, question_count")),
+            new TableIndexSpec("road_making_round", new IndexSpec("idx_road_making_round_ranking", "completed, question_count")),
     };
 
     /**
@@ -504,11 +508,11 @@ public class SchemaPatchRunner implements ApplicationRunner {
             for (TableSpec spec : REQUIRED_TABLES) {
                 ensureTable(connection, spec);
             }
-            for (TableIndexSpec spec : REQUIRED_INDEXES) {
-                ensureIndexIfTableExists(connection, spec);
-            }
             for (ColumnSpec spec : REQUIRED_COLUMNS) {
                 ensureColumn(connection, spec);
+            }
+            for (TableIndexSpec spec : REQUIRED_INDEXES) {
+                ensureIndexIfTableExists(connection, spec);
             }
             for (ColumnTypeSpec spec : ENUM_COLUMNS_TO_VARCHAR) {
                 convertEnumColumn(connection, spec);
