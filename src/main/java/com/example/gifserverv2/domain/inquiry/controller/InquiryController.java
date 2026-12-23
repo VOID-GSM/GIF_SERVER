@@ -84,6 +84,7 @@ public class InquiryController {
     @Operation(summary = "전체 문의 목록 (VOID)", description = "VOID 계정만 조회할 수 있다. `page`(0부터), `size`, `sort`로 페이지를 지정한다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
+            @ApiResponse(responseCode = "400", description = "정렬할 수 없는 항목(id, title, status, createdAt, answeredAt만 가능)"),
             @ApiResponse(responseCode = "403", description = "VOID 계정이 아님")
     })
     @GetMapping("/admin")
