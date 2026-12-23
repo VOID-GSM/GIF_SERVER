@@ -48,6 +48,8 @@ public class ProjectWriterService {
 
     public record MemberReconciliation(List<Long> addedMemberIds, List<Long> removedMemberIds) {}
 
+    public record ProjectUpdateResult(String projectName, MemberReconciliation reconciliation) {}
+
     public record LeaderTransferResult(
             List<Long> memberUserIds,
             List<Long> teacherIds,
@@ -107,9 +109,24 @@ public class ProjectWriterService {
         project.updateLogo(logoUrl);
     }
 
-    @Transactional(readOnly = true)
-    public String getCurrentLogo(Long projectId) {
-        return projectRepository.findById(projectId).orElseThrow(ProjectException::notFound).getLogo();
+    // 이름·설명·학년·팀원·로고를 한 트랜잭션에서 바꿔, 중간에 실패하면 아무것도 바뀌지 않게 한다.
+    @Transactional
+    public ProjectUpdateResult updateProject(Long projectId, Long userId, UpdateProjectRequest request, MultipartFile logo) {
+        ProjectMutationResult coreResult = updateCoreFields(projectId, userId, request);
+
+        MemberReconciliation reconciliation = new MemberReconciliation(List.of(), List.of());
+        if (request.getAddMemberIds() != null || request.getRemoveMemberIds() != null) {
+            reconciliation = reconcileMembers(projectId, request.getAddMemberIds(), request.getRemoveMemberIds());
+        }
+
+        if (logo != null && !logo.isEmpty()) {
+            Project project = projectRepository.findById(projectId).orElseThrow(ProjectException::notFound);
+            String oldLogoUrl = project.getLogo();
+            project.updateLogo(saveLogoUntilRollback(logo));
+            deleteLogoAfterCommit(oldLogoUrl);
+        }
+
+        return new ProjectUpdateResult(coreResult.projectName(), reconciliation);
     }
 
     @Transactional(readOnly = true)

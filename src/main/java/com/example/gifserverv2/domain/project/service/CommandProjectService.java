@@ -33,40 +33,26 @@ public class CommandProjectService {
     private final ApplicationEventPublisher eventPublisher;
 
     public void updateProject(Long projectId, Long userId, UpdateProjectRequest request, MultipartFile logo) {
-        ProjectWriterService.ProjectMutationResult coreResult =
-                projectWriter.updateCoreFields(projectId, userId, request);
+        ProjectWriterService.ProjectUpdateResult result = projectWriter.updateProject(projectId, userId, request, logo);
+        ProjectWriterService.MemberReconciliation reconciliation = result.reconciliation();
 
-        if (logo != null && !logo.isEmpty()) {
-            String oldLogoUrl = projectWriter.getCurrentLogo(projectId);
-            String newLogoUrl = projectLogoStorageService.save(logo);
-            projectWriter.setLogo(projectId, newLogoUrl);
-            if (oldLogoUrl != null && !oldLogoUrl.isBlank()) {
-                projectLogoStorageService.delete(oldLogoUrl);
-            }
+        if (!reconciliation.addedMemberIds().isEmpty()) {
+            pushSenderService.sendBulkNotifications(
+                    reconciliation.addedMemberIds(),
+                    PushMessageTemplate.TEAM_MEMBER_ADDED.getTitle(),
+                    PushMessageTemplate.TEAM_MEMBER_ADDED.formatBody(result.projectName()),
+                    PushMessageTemplate.TEAM_MEMBER_ADDED.formatTargetUrl(projectId),
+                    PushMessageTemplate.TEAM_MEMBER_ADDED.formatTag(projectId)
+            );
         }
-
-        if (request.getAddMemberIds() != null || request.getRemoveMemberIds() != null) {
-            ProjectWriterService.MemberReconciliation reconciliation =
-                    projectWriter.reconcileMembers(projectId, request.getAddMemberIds(), request.getRemoveMemberIds());
-
-            if (!reconciliation.addedMemberIds().isEmpty()) {
-                pushSenderService.sendBulkNotifications(
-                        reconciliation.addedMemberIds(),
-                        PushMessageTemplate.TEAM_MEMBER_ADDED.getTitle(),
-                        PushMessageTemplate.TEAM_MEMBER_ADDED.formatBody(coreResult.projectName()),
-                        PushMessageTemplate.TEAM_MEMBER_ADDED.formatTargetUrl(projectId),
-                        PushMessageTemplate.TEAM_MEMBER_ADDED.formatTag(projectId)
-                );
-            }
-            if (!reconciliation.removedMemberIds().isEmpty()) {
-                pushSenderService.sendBulkNotifications(
-                        reconciliation.removedMemberIds(),
-                        PushMessageTemplate.TEAM_MEMBER_REMOVED.getTitle(),
-                        PushMessageTemplate.TEAM_MEMBER_REMOVED.formatBody(coreResult.projectName()),
-                        PushMessageTemplate.TEAM_MEMBER_REMOVED.formatTargetUrl(),
-                        PushMessageTemplate.TEAM_MEMBER_REMOVED.formatTag(projectId)
-                );
-            }
+        if (!reconciliation.removedMemberIds().isEmpty()) {
+            pushSenderService.sendBulkNotifications(
+                    reconciliation.removedMemberIds(),
+                    PushMessageTemplate.TEAM_MEMBER_REMOVED.getTitle(),
+                    PushMessageTemplate.TEAM_MEMBER_REMOVED.formatBody(result.projectName()),
+                    PushMessageTemplate.TEAM_MEMBER_REMOVED.formatTargetUrl(),
+                    PushMessageTemplate.TEAM_MEMBER_REMOVED.formatTag(projectId)
+            );
         }
     }
 
