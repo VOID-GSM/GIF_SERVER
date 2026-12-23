@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -92,6 +93,12 @@ public class GlobalExceptionHandler {
         }
         log.error("Data integrity violation on {} {}", request.getMethod(), request.getRequestURI(), e);
         return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, INTERNAL_ERROR_MESSAGE, request);
+    }
+
+    @ExceptionHandler(PessimisticLockingFailureException.class)
+    public ResponseEntity<Map<String, Object>> handleLockFailure(PessimisticLockingFailureException e, HttpServletRequest request) {
+        log.warn("Lock acquisition failed on {} {}: {}", request.getMethod(), request.getRequestURI(), e.getClass().getSimpleName());
+        return buildResponse(HttpStatus.SERVICE_UNAVAILABLE, "요청이 몰려 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.", request);
     }
 
     @ExceptionHandler(Exception.class)
