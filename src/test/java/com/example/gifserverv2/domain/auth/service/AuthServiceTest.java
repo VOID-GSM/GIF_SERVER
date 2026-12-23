@@ -16,6 +16,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -43,6 +44,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -380,6 +382,30 @@ class AuthServiceTest {
         givenUserInfo(teacherInfo(" "));
 
         assertSignInFails(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void 사용자_저장_트랜잭션은_DataGSM_호출이_끝난_뒤에_시작한다() {
+        givenUserInfo(teacherInfo("김선생"));
+        when(userRepository.findByEmail(TEACHER_EMAIL)).thenReturn(Optional.empty());
+
+        signIn();
+
+        InOrder inOrder = inOrder(dataGsmOAuthClient, transactionManager);
+        inOrder.verify(dataGsmOAuthClient).exchangeCodeForToken("code", REDIRECT_URI, "verifier");
+        inOrder.verify(dataGsmOAuthClient).getUserInfo("dg-token");
+        inOrder.verify(transactionManager).getTransaction(any());
+    }
+
+    @Test
+    void 로그인이_거부되면_트랜잭션을_시작하지_않는다() {
+        UserInfo userInfo = teacherInfo("김선생");
+        userInfo.setStatus(AccountStatus.PENDING);
+        givenUserInfo(userInfo);
+
+        assertSignInFails(HttpStatus.FORBIDDEN);
+
+        verify(transactionManager, never()).getTransaction(any());
     }
 
     @Test
