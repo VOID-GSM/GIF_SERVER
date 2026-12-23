@@ -177,7 +177,7 @@ public class FormController {
             마감 이후에도 제출할 수 있으며, 이 경우 `deadlineComplied`가 false가 된다. 응답 본문은 제출 ID(숫자)다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "제출 성공. 제출 ID 반환"),
-            @ApiResponse(responseCode = "400", description = "공지되지 않은 양식, 필수 답변 누락, 10000자 초과, 날짜 형식(yyyy-MM-dd)·기간 오류"),
+            @ApiResponse(responseCode = "400", description = "formId·projectId·answers·fieldId 누락, 일정 이름·날짜 누락, 공지되지 않은 양식, 필수 답변 누락, 10000자 초과, 날짜 형식(yyyy-MM-dd)·기간 오류"),
             @ApiResponse(responseCode = "403", description = "해당 프로젝트 팀원이 아님"),
             @ApiResponse(responseCode = "404", description = "존재하지 않는 양식 또는 항목"),
             @ApiResponse(responseCode = "409", description = "이미 제출한 양식")
@@ -185,7 +185,7 @@ public class FormController {
     @PostMapping("/submit")
     public ResponseEntity<Long> submitForm(
             @AuthenticationPrincipal AuthenticatedUser user,
-            @RequestBody SubmitFormRequest request
+            @Valid @RequestBody SubmitFormRequest request
     ) {
         return ResponseEntity.ok(clientFormService.submitForm(user.userId(), request));
     }
@@ -246,14 +246,14 @@ public class FormController {
             필수 항목 규칙과 10000자 제한은 제출과 같다. 마지막 제출자가 호출한 사용자로 바뀌고 AI 요약이 초기화된다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "수정 성공"),
-            @ApiResponse(responseCode = "400", description = "answers 누락, 필수 답변 누락, 이 양식에 없는 항목, 10000자 초과, 날짜 기간 오류"),
+            @ApiResponse(responseCode = "400", description = "submitId·answers·fieldId 누락, 일정 이름·날짜 누락, 필수 답변 누락, 이 양식에 없는 항목, 10000자 초과, 날짜 기간 오류"),
             @ApiResponse(responseCode = "403", description = "해당 프로젝트 팀원이 아님"),
             @ApiResponse(responseCode = "404", description = "제출 내역 또는 항목을 찾을 수 없음")
     })
     @PatchMapping("/submit")
     public ResponseEntity<Void> updateSubmit(
             @AuthenticationPrincipal AuthenticatedUser user,
-            @RequestBody UpdateSubmitRequest request
+            @Valid @RequestBody UpdateSubmitRequest request
     ) {
         clientFormService.updateSubmit(user.userId(), request);
         return ResponseEntity.noContent().build();
