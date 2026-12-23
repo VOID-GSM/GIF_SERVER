@@ -303,7 +303,8 @@ public class SchemaPatchRunner implements ApplicationRunner {
             if (indexExists(connection, table, index.name())) {
                 return;
             }
-            execute(connection, "CREATE INDEX " + index.name() + " ON " + table + " (" + index.columns() + ")");
+            execute(connection, "CREATE " + (index.unique() ? "UNIQUE " : "") + "INDEX " + index.name()
+                    + " ON " + table + " (" + index.columns() + ")");
             log.warn("[SchemaPatch] Table {}: created missing index {}.", table, index.name());
         } catch (Exception e) {
             log.error("[SchemaPatch] Error while checking/creating index {}.{}.", table, index.name(), e);
@@ -444,7 +445,14 @@ public class SchemaPatchRunner implements ApplicationRunner {
         }
     }
 
-    private record IndexSpec(String name, String columns) {
+    private record IndexSpec(String name, String columns, boolean unique) {
+        IndexSpec(String name, String columns) {
+            this(name, columns, false);
+        }
+
+        static IndexSpec unique(String name, String columns) {
+            return new IndexSpec(name, columns, true);
+        }
     }
 
     private record TableIndexSpec(String table, IndexSpec index) {
