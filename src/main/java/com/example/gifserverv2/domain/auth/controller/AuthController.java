@@ -1,11 +1,14 @@
 package com.example.gifserverv2.domain.auth.controller;
 
 import com.example.gifserverv2.domain.auth.dto.request.OAuthSignInRequest;
+import com.example.gifserverv2.domain.auth.dto.response.CreateAccessTokenResponse;
 import com.example.gifserverv2.domain.auth.dto.response.OAuthSignInResponse;
 import com.example.gifserverv2.domain.auth.service.AuthService;
 import com.example.gifserverv2.domain.auth.service.DgOAuthFlowService;
 import com.example.gifserverv2.domain.auth.service.GoogleOAuthFlowService;
 import com.example.gifserverv2.domain.auth.service.IssuedRefreshToken;
+import com.example.gifserverv2.domain.auth.service.RefreshTokenService;
+import com.example.gifserverv2.domain.auth.service.ReissueResult;
 import com.example.gifserverv2.domain.auth.service.SignInResult;
 import com.example.gifserverv2.global.security.RefreshTokenCookieFactory;
 import io.swagger.v3.oas.annotations.Operation;
@@ -28,6 +31,7 @@ import java.net.URI;
         로그인 흐름: `/start`로 이동 → 각 OAuth 서버 로그인 → `redirectUri`로 `code`, `state`가 전달됨 →
         프론트가 그 값으로 `/callback`을 호출해 `accessToken`을 받는다.
         로그인 응답은 `Set-Cookie`로 refresh token(`gif_refresh_token`, HttpOnly, Path=`/api/auth`)도 내려준다.
+        accessToken이 만료되면(401) `POST /api/auth/reissue`로 새 accessToken을 받는다. 쿠키를 주고받으려면 `withCredentials: true`로 호출한다.
         이 태그의 API는 모두 로그인 없이 호출한다.""")
 @SecurityRequirements
 @RestController
@@ -38,6 +42,7 @@ public class AuthController {
     private final AuthService authService;
     private final DgOAuthFlowService dgOAuthFlowService;
     private final GoogleOAuthFlowService googleOAuthFlowService;
+    private final RefreshTokenService refreshTokenService;
     private final RefreshTokenCookieFactory refreshTokenCookieFactory;
 
     @Operation(summary = "DataGSM 로그인 시작", description = """
@@ -130,6 +135,32 @@ public class AuthController {
             @Valid @RequestBody OAuthSignInRequest request,
             @Parameter(hidden = true) @CookieValue(name = RefreshTokenCookieFactory.COOKIE_NAME, required = false) String previousRefreshToken) {
         return signedIn(authService.signIn(request, previousRefreshToken));
+    }
+
+    @Operation(summary = "accessToken 재발급", description = """
+            refresh token 쿠키(`gif_refresh_token`)로 새 `accessToken`을 발급한다. accessToken 없이(만료된 상태에서) 호출한다.
+            `withCredentials: true`로 호출해야 쿠키가 실린다. 요청 본문은 없다.
+            호출할 때마다 refresh token을 새 값으로 바꾸고(rotation) 응답 `Set-Cookie`로 내려준다. refresh token 만료 시각은 로그인 시점 기준으로 고정이며 재발급해도 늘어나지 않는다.
+            새 accessToken은 DB의 최신 사용자 정보로 만든다.
+            이미 사용한(교체된) refresh token을 다시 보내면 탈취로 보고 그 사용자의 모든 기기에서 로그아웃시킨다. 여러 탭이 같은 쿠키로 동시에 호출해도 이 경우에 해당하므로, 프론트는 재발급 요청을 하나로 묶어야 한다.
+            이 API의 401은 다시 로그인해야 한다는 뜻이다. 재시도하지 말고 로그인 페이지로 보낸다. 401 본문의 `code`로 이유를 구분한다.""")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "재발급 성공. `Set-Cookie`로 새 refresh token"),
+            @ApiResponse(responseCode = "401", description = """
+                    `REFRESH_TOKEN_MISSING`(쿠키 없음), `REFRESH_TOKEN_INVALID`(위조·로그아웃된 토큰), `REFRESH_TOKEN_EXPIRED`(만료),
+                    `REFRESH_TOKEN_REUSED`(이미 사용된 토큰. 모든 기기 로그아웃됨), `USER_NOT_FOUND`(사용자 없음)"""),
+            @ApiResponse(responseCode = "503", description = "요청이 몰려 처리하지 못함. 잠시 후 다시 시도")
+    })
+    @PostMapping("/reissue")
+    public ResponseEntity<CreateAccessTokenResponse> reissue(
+            @Parameter(hidden = true) @CookieValue(name = RefreshTokenCookieFactory.COOKIE_NAME, required = false) String refreshToken) {
+        ReissueResult result = refreshTokenService.reissue(refreshToken);
+        if (result.refreshToken() == null) {
+            return ResponseEntity.ok(result.response());
+        }
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, refreshCookie(result.refreshToken()))
+                .body(result.response());
     }
 
     private ResponseEntity<OAuthSignInResponse> signedIn(SignInResult result) {
