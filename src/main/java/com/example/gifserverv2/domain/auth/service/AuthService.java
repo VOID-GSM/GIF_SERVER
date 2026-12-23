@@ -268,6 +268,11 @@ public class AuthService {
     private UserEntity findOrCreateExternalUser(String email, String name) {
         return userRepository.findByEmail(email)
                 .map(existing -> {
+                    // VOID 이메일에서 빠진 교외 Google 계정은 외부 사용자로 되돌린다
+                    if (existing.getAdminRole() == AdminRole.VOID && !isVoidEmail(email)
+                            && !SCHOOL_EMAIL.matcher(email).matches()) {
+                        existing.revokeAdminRole(Role.EXTERNAL);
+                    }
                     if (existing.getEffectiveRole() != Role.EXTERNAL) {
                         log.warn("Google login blocked for non-external account: email='{}'", email);
                         throw new ResponseStatusException(HttpStatus.FORBIDDEN, "교내 계정은 DataGSM 로그인을 이용해주세요.");
