@@ -10,6 +10,8 @@ import lombok.NoArgsConstructor;
 import java.util.Objects;
 
 @Entity
+@Table(name = "score", uniqueConstraints = @UniqueConstraint(
+        name = "uk_score_project_evaluator", columnNames = {"project_id", "evaluator_id"}))
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Score {
