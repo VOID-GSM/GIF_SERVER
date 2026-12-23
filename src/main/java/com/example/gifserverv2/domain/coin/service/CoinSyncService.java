@@ -2,6 +2,7 @@ package com.example.gifserverv2.domain.coin.service;
 
 import com.example.gifserverv2.domain.coin.entity.CoinAccount;
 import com.example.gifserverv2.domain.coin.entity.RewardedCommit;
+import com.example.gifserverv2.domain.coin.exception.CoinException;
 import com.example.gifserverv2.domain.coin.repository.RewardedCommitRepository;
 import com.example.gifserverv2.domain.coin.service.GithubFetchService.PushedCommit;
 import com.example.gifserverv2.domain.user.entity.UserEntity;
@@ -37,7 +38,7 @@ public class CoinSyncService {
 
         String githubUsername = user.getGithubUsername();
         if (githubUsername == null || githubUsername.isBlank()) {
-            throw new IllegalStateException("연동된 GitHub 계정이 없습니다. 마이페이지에서 GitHub 아이디를 먼저 등록해 주세요.");
+            throw CoinException.githubNotLinked();
         }
 
         // 동시에 동기화하면 같은 커밋을 두 번 지급할 수 있어 계정 행을 잠근 채 진행한다
