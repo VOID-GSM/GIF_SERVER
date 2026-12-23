@@ -10,7 +10,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 @Entity
-@Table(name = "form_submit")
+@Table(name = "form_submit", uniqueConstraints = @UniqueConstraint(
+        name = "uk_form_submit_form_project", columnNames = {"form_id", "project_id"}))
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor
