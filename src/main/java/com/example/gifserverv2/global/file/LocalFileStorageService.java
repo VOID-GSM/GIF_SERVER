@@ -1,15 +1,19 @@
 package com.example.gifserverv2.global.file;
 
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Optional;
 import java.util.UUID;
 
+@Slf4j
 @Component
 public class LocalFileStorageService implements FileStorageService {
 
@@ -49,12 +53,31 @@ public class LocalFileStorageService implements FileStorageService {
 
     @Override
     public void delete(String fileUrl) {
+        Optional<Path> filePath = resolveInUploadDir(fileUrl);
+        if (filePath.isEmpty()) {
+            log.warn("Skipped deleting file outside upload dir: {}", fileUrl);
+            return;
+        }
         try {
-            String relativePath = fileUrl.replace(baseUrl + "/", "");
-            Path filePath = Paths.get(uploadDir, relativePath);
-            Files.deleteIfExists(filePath);
+            Files.deleteIfExists(filePath.get());
         } catch (IOException e) {
             throw new RuntimeException("파일 삭제에 실패했습니다.", e);
+        }
+    }
+
+    private Optional<Path> resolveInUploadDir(String fileUrl) {
+        if (!isStoredFileUrl(fileUrl)) {
+            return Optional.empty();
+        }
+        Path root = Paths.get(uploadDir).toAbsolutePath().normalize();
+        try {
+            Path resolved = root.resolve(fileUrl.substring(baseUrl.length() + 1)).normalize();
+            if (!resolved.startsWith(root) || resolved.equals(root)) {
+                return Optional.empty();
+            }
+            return Optional.of(resolved);
+        } catch (InvalidPathException e) {
+            return Optional.empty();
         }
     }
 
