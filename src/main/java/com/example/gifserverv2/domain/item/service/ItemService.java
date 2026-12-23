@@ -12,6 +12,8 @@ import com.example.gifserverv2.domain.item.repository.UserItemRepository;
 import com.example.gifserverv2.domain.user.entity.UserEntity;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,6 +27,8 @@ import com.example.gifserverv2.domain.item.dto.response.MyItemsResponse;
 @Service
 @RequiredArgsConstructor
 public class ItemService {
+
+    private static final String USER_ITEM_UNIQUE = "uk_user_item_user_item";
 
     private final ItemRepository itemRepository;
     private final UserItemRepository userItemRepository;
@@ -55,7 +59,7 @@ public class ItemService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "존재하지 않는 아이템입니다."));
 
         if (userItemRepository.existsByUserIdAndItemId(userId, item.getId())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "이미 보유한 아이템입니다.");
+            throw alreadyOwned();
         }
 
         coinService.spend(userId, item.getPrice());
@@ -65,7 +69,14 @@ public class ItemService {
                 .item(item)
                 .isEquipped(false)
                 .build();
-        userItemRepository.save(userItem);
+        try {
+            userItemRepository.saveAndFlush(userItem);
+        } catch (DataIntegrityViolationException e) {
+            if (isUserItemDuplicate(e)) {
+                throw alreadyOwned();
+            }
+            throw e;
+        }
 
         return new ItemResponse(
                 item.getId(),
@@ -125,6 +136,16 @@ public class ItemService {
         }
 
         return getAllItems(userId);
+    }
+
+    private static ResponseStatusException alreadyOwned() {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, "이미 보유한 아이템입니다.");
+    }
+
+    private static boolean isUserItemDuplicate(DataIntegrityViolationException e) {
+        return e.getCause() instanceof ConstraintViolationException violation
+                && violation.getConstraintName() != null
+                && violation.getConstraintName().toLowerCase(Locale.ROOT).contains(USER_ITEM_UNIQUE);
     }
 
     private List<ItemResponse> mapToItemResponses(Long userId, List<Item> items) {
