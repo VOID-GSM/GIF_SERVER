@@ -163,6 +163,23 @@ public class AuthController {
                 .body(result.response());
     }
 
+    @Operation(summary = "로그아웃", description = """
+            이 브라우저의 refresh token을 폐기하고 쿠키를 지운다. 다른 기기의 로그인은 유지된다.
+            accessToken이 만료된 상태에서도 호출할 수 있다. 쿠키가 없거나 이미 폐기된 토큰이어도 204를 돌려준다(여러 번 호출해도 같다).
+            이미 발급된 accessToken은 만료 전까지 유효하므로 프론트가 저장한 accessToken은 직접 지운다.""")
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "로그아웃 완료. `Set-Cookie`로 refresh token 쿠키 삭제"),
+            @ApiResponse(responseCode = "503", description = "요청이 몰려 처리하지 못함. 잠시 후 다시 시도")
+    })
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(
+            @Parameter(hidden = true) @CookieValue(name = RefreshTokenCookieFactory.COOKIE_NAME, required = false) String refreshToken) {
+        refreshTokenService.revoke(refreshToken);
+        return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE, refreshTokenCookieFactory.expire().toString())
+                .build();
+    }
+
     private ResponseEntity<OAuthSignInResponse> signedIn(SignInResult result) {
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, refreshCookie(result.refreshToken()))
