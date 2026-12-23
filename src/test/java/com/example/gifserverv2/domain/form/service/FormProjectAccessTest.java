@@ -13,6 +13,7 @@ import com.example.gifserverv2.domain.push.service.PushSenderService;
 import com.example.gifserverv2.domain.user.entity.AdminRole;
 import com.example.gifserverv2.domain.user.entity.ClientRole;
 import com.example.gifserverv2.domain.user.entity.Role;
+import com.example.gifserverv2.global.file.FileStorageService;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -50,6 +51,7 @@ class FormProjectAccessTest {
     @Autowired ProjectRepository projectRepository;
     @Autowired ProjectMemberRepository projectMemberRepository;
     @MockitoBean PushSenderService pushSenderService;
+    @MockitoBean FileStorageService fileStorageService;
 
     private Long projectId;
     private Form form;
