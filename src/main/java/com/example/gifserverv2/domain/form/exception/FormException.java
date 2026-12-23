@@ -86,6 +86,10 @@ public class FormException extends ResponseStatusException {
         return new FormException(HttpStatus.BAD_REQUEST, "허용되지 않는 파일 형식입니다.");
     }
 
+    public static FormException invalidFilePath() {
+        return new FormException(HttpStatus.BAD_REQUEST, "업로드한 파일 경로가 올바르지 않습니다.");
+    }
+
     public static FormException invalidAllowedExtension(List<String> unsupportedExtensions) {
         return new FormException(HttpStatus.BAD_REQUEST,
                 "지원하지 않는 확장자가 포함되어 있습니다: " + String.join(", ", unsupportedExtensions));
