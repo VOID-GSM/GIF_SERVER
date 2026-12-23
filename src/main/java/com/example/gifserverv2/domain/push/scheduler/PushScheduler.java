@@ -12,23 +12,27 @@ import com.example.gifserverv2.domain.project.repository.ProjectRepository;
 import com.example.gifserverv2.domain.push.entity.PushMessageTemplate;
 import com.example.gifserverv2.domain.push.entity.PushOptions;
 import com.example.gifserverv2.domain.push.service.PushSenderService;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+/**
+ * 대상 조회만 읽기 전용 트랜잭션에서 하고, 전송은 트랜잭션 밖에서 한다.
+ * 전송 중 알림 이력 저장·만료 구독 삭제는 Repository 의 쓰기 트랜잭션으로 각각 커밋된다. (#373)
+ */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class PushScheduler {
 
     private final FormRepository formRepository;
@@ -37,17 +41,51 @@ public class PushScheduler {
     private final PushSenderService pushSenderService;
     private final ProjectRepository projectRepository;
     private final CalendarEventRepository calendarEventRepository;
+    private final TransactionTemplate readOnlyTransaction;
+
+    public PushScheduler(FormRepository formRepository,
+                         FormSubmitRepository formSubmitRepository,
+                         ProjectMemberRepository projectMemberRepository,
+                         PushSenderService pushSenderService,
+                         ProjectRepository projectRepository,
+                         CalendarEventRepository calendarEventRepository,
+                         PlatformTransactionManager transactionManager) {
+        this.formRepository = formRepository;
+        this.formSubmitRepository = formSubmitRepository;
+        this.projectMemberRepository = projectMemberRepository;
+        this.pushSenderService = pushSenderService;
+        this.projectRepository = projectRepository;
+        this.calendarEventRepository = calendarEventRepository;
+        this.readOnlyTransaction = new TransactionTemplate(transactionManager);
+        this.readOnlyTransaction.setReadOnly(true);
+    }
 
     @Scheduled(cron = "0 0 * * * *")
-    @Transactional(readOnly = true)
     public void sendFormDeadlineNotifications() {
-        LocalDateTime now = LocalDateTime.now();
+        send(readOnlyTransaction.execute(status -> collectFormDeadlineNotifications(LocalDateTime.now())));
+    }
+
+    @Scheduled(cron = "0 0 9 * * *")
+    public void sendCurrentPeriodScheduleNotifications() {
+        send(readOnlyTransaction.execute(status -> collectCurrentPeriodScheduleNotifications(LocalDate.now())));
+    }
+
+    private void send(List<PendingPush> pushes) {
+        if (pushes == null) return;
+        for (PendingPush push : pushes) {
+            pushSenderService.sendBulkNotifications(push.userIds(), push.title(), push.body(), push.targetUrl(),
+                    push.tag(), push.options());
+        }
+    }
+
+    List<PendingPush> collectFormDeadlineNotifications(LocalDateTime now) {
+        List<PendingPush> pushes = new ArrayList<>();
 
         List<Form> activeForms = formRepository.findAllByAnnouncedTrueAndDeadlineAfter(now.minusHours(2));
-        if (activeForms.isEmpty()) return;
+        if (activeForms.isEmpty()) return pushes;
 
         List<Project> allProjects = projectRepository.findAll();
-        if (allProjects.isEmpty()) return;
+        if (allProjects.isEmpty()) return pushes;
 
         List<Long> formIds = activeForms.stream().map(Form::getId).toList();
         List<Long> projectIds = allProjects.stream().map(Project::getId).toList();
@@ -86,11 +124,12 @@ public class PushScheduler {
                 if (!submittedKeySet.contains(key)) {
                     List<Long> targetUserIds = projectUserIdsMap.getOrDefault(project.getId(), List.of());
                     if (!targetUserIds.isEmpty()) {
-                        pushSenderService.sendBulkNotifications(targetUserIds, title, body, targetUrl, tag, options);
+                        pushes.add(new PendingPush(targetUserIds, title, body, targetUrl, tag, options));
                     }
                 }
             }
         }
+        return pushes;
     }
 
     static PushMessageTemplate deadlineTemplate(long hoursLeft) {
@@ -117,13 +156,11 @@ public class PushScheduler {
         return options.withTtlAtMost(untilDeadline);
     }
 
-    @Scheduled(cron = "0 0 9 * * *")
-    @Transactional(readOnly = true)
-    public void sendCurrentPeriodScheduleNotifications() {
-        LocalDate today = LocalDate.now();
+    List<PendingPush> collectCurrentPeriodScheduleNotifications(LocalDate today) {
+        List<PendingPush> pushes = new ArrayList<>();
 
         List<CalendarEvent> activeEvents = calendarEventRepository.findAllActiveEventsOnDate(today);
-        if (activeEvents.isEmpty()) return;
+        if (activeEvents.isEmpty()) return pushes;
 
         List<Long> projectIds = activeEvents.stream()
                 .map(event -> event.getFormFieldAnswer().getFormSubmit().getProjectId())
@@ -151,7 +188,7 @@ public class PushScheduler {
             String startDateStr = event.getStartDate().toString();
             String endDateStr = event.getEndDate().toString();
 
-            pushSenderService.sendBulkNotifications(
+            pushes.add(new PendingPush(
                     memberUserIds,
                     PushMessageTemplate.SCHEDULE_CURRENT_PERIOD.getTitle(),
                     PushMessageTemplate.SCHEDULE_CURRENT_PERIOD.formatBody(
@@ -161,8 +198,14 @@ public class PushScheduler {
                             endDateStr
                     ),
                     PushMessageTemplate.SCHEDULE_CURRENT_PERIOD.formatTargetUrl(projectId),
-                    PushMessageTemplate.SCHEDULE_CURRENT_PERIOD.formatTag(event.getId(), today)
-            );
+                    PushMessageTemplate.SCHEDULE_CURRENT_PERIOD.formatTag(event.getId(), today),
+                    PushOptions.DEFAULT
+            ));
         }
+        return pushes;
+    }
+
+    record PendingPush(List<Long> userIds, String title, String body, String targetUrl, String tag,
+                       PushOptions options) {
     }
 }
