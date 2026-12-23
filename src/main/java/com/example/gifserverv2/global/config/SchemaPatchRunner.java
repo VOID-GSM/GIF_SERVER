@@ -384,6 +384,20 @@ public class SchemaPatchRunner implements ApplicationRunner {
                             "content varchar(2000) not null, " +
                             "status varchar(20) not null, " +
                             "primary key (id))"),
+            // 리프레시 토큰 (#389)
+            new TableSpec("refresh_token",
+                    "CREATE TABLE IF NOT EXISTS refresh_token (" +
+                            "id BIGINT NOT NULL AUTO_INCREMENT, " +
+                            "user_id BIGINT NOT NULL, " +
+                            "token_hash VARCHAR(64) NOT NULL, " +
+                            "expires_at DATETIME(6) NOT NULL, " +
+                            "created_at DATETIME(6) NOT NULL, " +
+                            "revoked_at DATETIME(6) NULL, " +
+                            "revoke_reason VARCHAR(20) NULL, " +
+                            "replaced_by_id BIGINT NULL, " +
+                            "PRIMARY KEY (id), " +
+                            "CONSTRAINT uk_refresh_token_token_hash UNIQUE (token_hash))",
+                    new IndexSpec("idx_refresh_token_user_id", "user_id")),
     };
 
     /**
@@ -492,6 +506,8 @@ public class SchemaPatchRunner implements ApplicationRunner {
             // Hibernate 가 enum 으로 만든 상태 컬럼 (#372)
             new ColumnTypeSpec("inquiry", "status", "VARCHAR(20) NOT NULL"),
             new ColumnTypeSpec("team_join_request", "status", "VARCHAR(20) NOT NULL"),
+            // ddl-auto=update 가 먼저 만들면 enum 타입이 된다 (#389)
+            new ColumnTypeSpec("refresh_token", "revoke_reason", "VARCHAR(20) NULL"),
     };
 
     /**

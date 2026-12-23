@@ -187,6 +187,11 @@ cd GIF_SERVER
 | 변수 | 설명 |
 |---|---|
 | `REDIS_HOST` · `REDIS_PORT` · `REDIS_PASSWORD` | Redis 접속 정보 (기본 `localhost:6379`) |
+| `JWT_REFRESH_EXPIRATION` | refresh token 유효 기간(분, 기본 `20160` = 14일). 로그인 시점부터 고정 |
+| `JWT_REFRESH_REUSE_GRACE_SECONDS` | 이미 rotation된 refresh token을 이 시간(초) 안에 다시 내면 accessToken만 발급 (기본 `0` = 끔, 재사용으로 보고 전 기기 로그아웃) |
+| `REFRESH_COOKIE_SECURE` | refresh token 쿠키 `Secure` (기본 `true`) |
+| `REFRESH_COOKIE_SAME_SITE` | refresh token 쿠키 `SameSite` (`Strict`·`Lax`·`None`, 기본 `None`). `None`이면 `REFRESH_COOKIE_SECURE=true`여야 한다. 로컬 http에서는 `REFRESH_COOKIE_SECURE=false` + `REFRESH_COOKIE_SAME_SITE=Lax` |
+| `REFRESH_COOKIE_DOMAIN` | refresh token 쿠키 `Domain` (기본 비움 = host-only) |
 | `DATAGSM_CLIENT_ID` · `DATAGSM_CLIENT_SECRET` · `DATAGSM_REDIRECT_URIS` | DataGSM OAuth |
 | `OAUTH_GOOGLE_CLIENT_ID` · `OAUTH_GOOGLE_CLIENT_SECRET` · `OAUTH_GOOGLE_REDIRECT_URIS` | Google OAuth |
 | `OAUTH_GITHUB_CLIENT_ID` · `OAUTH_GITHUB_CLIENT_SECRET` | GitHub 연동 (커밋 코인) |

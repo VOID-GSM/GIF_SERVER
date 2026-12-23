@@ -1,10 +1,16 @@
 package com.example.gifserverv2.domain.auth.controller;
 
 import com.example.gifserverv2.domain.auth.dto.request.OAuthSignInRequest;
+import com.example.gifserverv2.domain.auth.dto.response.CreateAccessTokenResponse;
 import com.example.gifserverv2.domain.auth.dto.response.OAuthSignInResponse;
 import com.example.gifserverv2.domain.auth.service.AuthService;
 import com.example.gifserverv2.domain.auth.service.DgOAuthFlowService;
 import com.example.gifserverv2.domain.auth.service.GoogleOAuthFlowService;
+import com.example.gifserverv2.domain.auth.service.IssuedRefreshToken;
+import com.example.gifserverv2.domain.auth.service.RefreshTokenService;
+import com.example.gifserverv2.domain.auth.service.ReissueResult;
+import com.example.gifserverv2.domain.auth.service.SignInResult;
+import com.example.gifserverv2.global.security.RefreshTokenCookieFactory;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -13,6 +19,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -23,6 +30,8 @@ import java.net.URI;
         DataGSM(학생·선생님) / Google(외부 사용자·지정된 관리자) OAuth 로그인.
         로그인 흐름: `/start`로 이동 → 각 OAuth 서버 로그인 → `redirectUri`로 `code`, `state`가 전달됨 →
         프론트가 그 값으로 `/callback`을 호출해 `accessToken`을 받는다.
+        로그인 응답은 `Set-Cookie`로 refresh token(`gif_refresh_token`, HttpOnly, Path=`/api/auth`)도 내려준다.
+        accessToken이 만료되면(401) `POST /api/auth/reissue`로 새 accessToken을 받는다. 쿠키를 주고받으려면 `withCredentials: true`로 호출한다.
         이 태그의 API는 모두 로그인 없이 호출한다.""")
 @SecurityRequirements
 @RestController
@@ -33,6 +42,8 @@ public class AuthController {
     private final AuthService authService;
     private final DgOAuthFlowService dgOAuthFlowService;
     private final GoogleOAuthFlowService googleOAuthFlowService;
+    private final RefreshTokenService refreshTokenService;
+    private final RefreshTokenCookieFactory refreshTokenCookieFactory;
 
     @Operation(summary = "DataGSM 로그인 시작", description = """
             DataGSM 로그인 페이지로 302 리다이렉트한다. 브라우저에서 이 URL로 직접 이동해야 하며 fetch/axios로 호출하지 않는다.
@@ -55,17 +66,20 @@ public class AuthController {
             redirectUri로 전달받은 `code`, `state`로 로그인을 완료하고 `accessToken`을 발급한다.
             처음 로그인하면 계정이 생성된다. 선생님은 `role=ADMIN`, 학생은 `role=USER`가 된다.
             `adminRole`(선생님) 또는 `clientRole`(학생)이 null이면 추가 정보 입력(`/api/additional-info/**`)이 필요하다.
-            3학년 학생과 승인되지 않은 DataGSM 계정은 로그인할 수 없다. `state`는 한 번만 사용할 수 있다.""")
+            3학년 학생과 승인되지 않은 DataGSM 계정은 로그인할 수 없다. `state`는 한 번만 사용할 수 있다.
+            응답 `Set-Cookie`로 refresh token(`gif_refresh_token`, HttpOnly)이 내려간다. 프론트는 `withCredentials: true`로 받아야 저장된다.
+            이 브라우저에 이전 refresh token 쿠키가 있으면 로그인 성공 뒤 그 토큰은 폐기된다.""")
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "로그인 성공"),
+            @ApiResponse(responseCode = "200", description = "로그인 성공. `Set-Cookie`로 refresh token 쿠키 발급"),
             @ApiResponse(responseCode = "400", description = "code/state 누락, 만료·재사용된 state, DataGSM 사용자 정보 오류"),
             @ApiResponse(responseCode = "403", description = "승인되지 않은 계정, 3학년 학생, 로그인할 수 없는 계정 유형")
     })
     @GetMapping("/dg/callback")
-    public OAuthSignInResponse dgCallback(
+    public ResponseEntity<OAuthSignInResponse> dgCallback(
             @Parameter(description = "DataGSM이 전달한 인가 코드") @RequestParam String code,
-            @Parameter(description = "DataGSM이 전달한 state") @RequestParam String state) {
-        return dgOAuthFlowService.completeLogin(code, state);
+            @Parameter(description = "DataGSM이 전달한 state") @RequestParam String state,
+            @Parameter(hidden = true) @CookieValue(name = RefreshTokenCookieFactory.COOKIE_NAME, required = false) String previousRefreshToken) {
+        return signedIn(dgOAuthFlowService.completeLogin(code, state, previousRefreshToken));
     }
 
     @Operation(summary = "Google 로그인 시작 (외부 사용자·관리자)", description = """
@@ -89,30 +103,90 @@ public class AuthController {
             redirectUri로 전달받은 `code`, `state`로 로그인을 완료하고 `accessToken`을 발급한다.
             처음 로그인하면 외부 사용자(`role=EXTERNAL`) 계정이 생성된다.
             서버에 지정된 관리자 이메일(`APP_VOID_EMAILS`)이면 `role=ADMIN`, `adminRole=VOID`로 로그인되며 관리자 페이지로 이동시키면 된다.
-            같은 이메일의 교내 계정이 이미 있으면 거부되며, DataGSM 로그인을 이용해야 한다.""")
+            같은 이메일의 교내 계정이 이미 있으면 거부되며, DataGSM 로그인을 이용해야 한다.
+            응답 `Set-Cookie`로 refresh token(`gif_refresh_token`, HttpOnly)이 내려간다. 프론트는 `withCredentials: true`로 받아야 저장된다.
+            이 브라우저에 이전 refresh token 쿠키가 있으면 로그인 성공 뒤 그 토큰은 폐기된다.""")
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "로그인 성공"),
+            @ApiResponse(responseCode = "200", description = "로그인 성공. `Set-Cookie`로 refresh token 쿠키 발급"),
             @ApiResponse(responseCode = "400", description = "code/state 누락, 만료·재사용된 state, 이메일 정보 없음"),
             @ApiResponse(responseCode = "403", description = "교내 계정의 Google 로그인 시도"),
             @ApiResponse(responseCode = "502", description = "Google 토큰 교환·사용자 정보 조회 실패")
     })
     @GetMapping("/google/callback")
-    public OAuthSignInResponse googleCallback(
+    public ResponseEntity<OAuthSignInResponse> googleCallback(
             @Parameter(description = "Google이 전달한 인가 코드") @RequestParam String code,
-            @Parameter(description = "Google이 전달한 state") @RequestParam String state) {
-        return googleOAuthFlowService.completeLogin(code, state);
+            @Parameter(description = "Google이 전달한 state") @RequestParam String state,
+            @Parameter(hidden = true) @CookieValue(name = RefreshTokenCookieFactory.COOKIE_NAME, required = false) String previousRefreshToken) {
+        return signedIn(googleOAuthFlowService.completeLogin(code, state, previousRefreshToken));
     }
 
     @Operation(summary = "DataGSM 로그인 (PKCE 직접 처리)", description = """
             프론트가 PKCE를 직접 처리하는 경우에 쓴다. DataGSM에서 받은 인가 코드와 code_verifier로 로그인한다.
-            일반적으로는 `/dg/start` → `/dg/callback` 흐름을 사용한다. 계정 생성·로그인 제한 규칙은 `/dg/callback`과 같다.""")
+            일반적으로는 `/dg/start` → `/dg/callback` 흐름을 사용한다. 계정 생성·로그인 제한 규칙은 `/dg/callback`과 같다.
+            응답 `Set-Cookie`로 refresh token(`gif_refresh_token`, HttpOnly)이 내려간다. 프론트는 `withCredentials: true`로 받아야 저장된다.
+            이 브라우저에 이전 refresh token 쿠키가 있으면 로그인 성공 뒤 그 토큰은 폐기된다.""")
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "로그인 성공"),
+            @ApiResponse(responseCode = "200", description = "로그인 성공. `Set-Cookie`로 refresh token 쿠키 발급"),
             @ApiResponse(responseCode = "400", description = "필수 값 누락, 허용되지 않은 redirectUri, DataGSM 사용자 정보 오류"),
             @ApiResponse(responseCode = "403", description = "승인되지 않은 계정, 3학년 학생, 로그인할 수 없는 계정 유형")
     })
     @PostMapping("/signin")
-    public OAuthSignInResponse signIn(@Valid @RequestBody OAuthSignInRequest request) {
-        return authService.signIn(request);
+    public ResponseEntity<OAuthSignInResponse> signIn(
+            @Valid @RequestBody OAuthSignInRequest request,
+            @Parameter(hidden = true) @CookieValue(name = RefreshTokenCookieFactory.COOKIE_NAME, required = false) String previousRefreshToken) {
+        return signedIn(authService.signIn(request, previousRefreshToken));
+    }
+
+    @Operation(summary = "accessToken 재발급", description = """
+            refresh token 쿠키(`gif_refresh_token`)로 새 `accessToken`을 발급한다. accessToken 없이(만료된 상태에서) 호출한다.
+            `withCredentials: true`로 호출해야 쿠키가 실린다. 요청 본문은 없다.
+            호출할 때마다 refresh token을 새 값으로 바꾸고(rotation) 응답 `Set-Cookie`로 내려준다. refresh token 만료 시각은 로그인 시점 기준으로 고정이며 재발급해도 늘어나지 않는다.
+            새 accessToken은 DB의 최신 사용자 정보로 만든다.
+            이미 사용한(교체된) refresh token을 다시 보내면 탈취로 보고 그 사용자의 모든 기기에서 로그아웃시킨다. 여러 탭이 같은 쿠키로 동시에 호출해도 이 경우에 해당하므로, 프론트는 재발급 요청을 하나로 묶어야 한다.
+            이 API의 401은 다시 로그인해야 한다는 뜻이다. 재시도하지 말고 로그인 페이지로 보낸다. 401 본문의 `code`로 이유를 구분한다.""")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "재발급 성공. `Set-Cookie`로 새 refresh token"),
+            @ApiResponse(responseCode = "401", description = """
+                    `REFRESH_TOKEN_MISSING`(쿠키 없음), `REFRESH_TOKEN_INVALID`(위조·로그아웃된 토큰), `REFRESH_TOKEN_EXPIRED`(만료),
+                    `REFRESH_TOKEN_REUSED`(이미 사용된 토큰. 모든 기기 로그아웃됨), `USER_NOT_FOUND`(사용자 없음)"""),
+            @ApiResponse(responseCode = "503", description = "요청이 몰려 처리하지 못함. 잠시 후 다시 시도")
+    })
+    @PostMapping("/reissue")
+    public ResponseEntity<CreateAccessTokenResponse> reissue(
+            @Parameter(hidden = true) @CookieValue(name = RefreshTokenCookieFactory.COOKIE_NAME, required = false) String refreshToken) {
+        ReissueResult result = refreshTokenService.reissue(refreshToken);
+        if (result.refreshToken() == null) {
+            return ResponseEntity.ok(result.response());
+        }
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, refreshCookie(result.refreshToken()))
+                .body(result.response());
+    }
+
+    @Operation(summary = "로그아웃", description = """
+            이 브라우저의 refresh token을 폐기하고 쿠키를 지운다. 다른 기기의 로그인은 유지된다.
+            accessToken이 만료된 상태에서도 호출할 수 있다. 쿠키가 없거나 이미 폐기된 토큰이어도 204를 돌려준다(여러 번 호출해도 같다).
+            이미 발급된 accessToken은 만료 전까지 유효하므로 프론트가 저장한 accessToken은 직접 지운다.""")
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "로그아웃 완료. `Set-Cookie`로 refresh token 쿠키 삭제"),
+            @ApiResponse(responseCode = "503", description = "요청이 몰려 처리하지 못함. 잠시 후 다시 시도")
+    })
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(
+            @Parameter(hidden = true) @CookieValue(name = RefreshTokenCookieFactory.COOKIE_NAME, required = false) String refreshToken) {
+        refreshTokenService.revoke(refreshToken);
+        return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE, refreshTokenCookieFactory.expire().toString())
+                .build();
+    }
+
+    private ResponseEntity<OAuthSignInResponse> signedIn(SignInResult result) {
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, refreshCookie(result.refreshToken()))
+                .body(result.response());
+    }
+
+    private String refreshCookie(IssuedRefreshToken refreshToken) {
+        return refreshTokenCookieFactory.create(refreshToken.value(), refreshToken.maxAgeSeconds()).toString();
     }
 }

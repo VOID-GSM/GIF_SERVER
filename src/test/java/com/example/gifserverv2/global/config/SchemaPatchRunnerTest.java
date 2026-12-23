@@ -313,6 +313,34 @@ class SchemaPatchRunnerTest {
         assertThat(counts).allSatisfy((name, count) -> assertThat(count).as(name).isEqualTo(1L));
     }
 
+    @Test
+    void 리프레시_토큰_테이블과_사용자_인덱스를_만들고_해시는_UNIQUE다() {
+        runner.run(null);
+
+        assertThat(indexNames("REFRESH_TOKEN")).contains("IDX_REFRESH_TOKEN_USER_ID");
+        jdbc.update("INSERT INTO refresh_token (user_id, token_hash, expires_at, created_at, revoked_at, revoke_reason, replaced_by_id) "
+                + "VALUES (1, 'hash-a', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, NULL, NULL, NULL)");
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO refresh_token (user_id, token_hash, expires_at, created_at) "
+                + "VALUES (2, 'hash-a', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        assertThatCode(() -> runner.run(null)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void ddl_auto가_enum으로_만든_폐기_사유_컬럼을_VARCHAR로_바꾼다() {
+        jdbc.execute("CREATE TABLE refresh_token (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, "
+                + "user_id BIGINT NOT NULL, token_hash VARCHAR(64) NOT NULL, expires_at DATETIME(6) NOT NULL, "
+                + "created_at DATETIME(6) NOT NULL, revoked_at DATETIME(6) NULL, "
+                + "revoke_reason ENUM('ROTATED','LOGOUT') NULL, replaced_by_id BIGINT NULL)");
+
+        runner.run(null);
+
+        jdbc.update("INSERT INTO refresh_token (user_id, token_hash, expires_at, created_at, revoked_at, revoke_reason) "
+                + "VALUES (1, 'hash-a', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 'REUSE_DETECTED')");
+        assertThat(jdbc.queryForObject("SELECT revoke_reason FROM refresh_token", String.class)).isEqualTo("REUSE_DETECTED");
+        assertThat(indexNames("REFRESH_TOKEN")).contains("IDX_REFRESH_TOKEN_USER_ID");
+    }
+
     private java.util.List<String> indexNames(String table) {
         return jdbc.queryForList(
                 "SELECT UPPER(INDEX_NAME) FROM INFORMATION_SCHEMA.INDEXES WHERE UPPER(TABLE_NAME) = ?", String.class, table);
