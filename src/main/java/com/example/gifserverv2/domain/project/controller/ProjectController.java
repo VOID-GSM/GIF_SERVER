@@ -45,14 +45,16 @@ public class ProjectController {
 
     @Operation(summary = "프로젝트 생성", description = """
             `multipart/form-data`로 보낸다. 호출한 사용자가 팀장(LEADER)이 되고 `memberIds`의 사용자는 팀원(MEMBER)이 된다.
+            학생은 한 프로젝트에만 소속될 수 있어, 호출자와 `memberIds` 모두 소속 프로젝트가 없는 학생이어야 한다.
             `logo`는 png/jpg/jpeg/webp, 최대 10MB.
             생성 후 모든 선생님에게 '프로젝트 생성' 알림이 발송되고, 팀에 들어간 학생의 대기 중인 팀 배정 요청은 취소된다.
             응답 본문은 생성된 프로젝트 ID(숫자)다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "생성 성공. 프로젝트 ID 반환"),
-            @ApiResponse(responseCode = "400", description = "필수 값 누락·길이 초과, 학년 범위(1~2) 오류, 로고 형식·크기 오류"),
+            @ApiResponse(responseCode = "400", description = "필수 값 누락·길이 초과, 학년 범위(1~2) 오류, 로고 형식·크기 오류, memberIds에 학생이 아닌 사용자가 있음"),
+            @ApiResponse(responseCode = "403", description = "호출자가 학생이 아님"),
             @ApiResponse(responseCode = "404", description = "memberIds에 존재하지 않는 사용자가 있음"),
-            @ApiResponse(responseCode = "409", description = "memberIds에 이미 다른 프로젝트에 소속된 사용자가 있음")
+            @ApiResponse(responseCode = "409", description = "호출자나 memberIds의 사용자가 이미 다른 프로젝트에 소속됨")
     })
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<Long> createProject(
@@ -133,18 +135,19 @@ public class ProjectController {
             `multipart/form-data`로 보낸다. 팀원이면 누구나 이름·설명·로고를 수정할 수 있다.
             팀명은 팀장도 수정할 수 없으며 `teamName`을 보내도 무시된다.
             보낸 필드만 바뀌고, 생략한(null) 필드는 기존 값을 유지한다.
-            - `addMemberIds`(팀장만): 추가할 팀원 userId 목록. 추가된 학생에게 알림이 발송된다.
+            - `addMemberIds`(팀장만): 추가할 팀원 userId 목록. 소속 프로젝트가 없는 학생만 추가할 수 있다. 추가된 학생에게 알림이 발송된다.
             - `removeMemberIds`(팀장만): 제외할 팀원 userId 목록. 팀장은 제외할 수 없으며, 제외된 학생에게 알림이 발송된다.
             - `grade`: 기존과 다른 값으로 바꾸는 것은 팀장만 할 수 있다.
             - `logo`: 새 로고 파일(png/jpg/jpeg/webp, 최대 10MB). 보내면 기존 로고 파일은 삭제된다.
 
+            모든 변경은 함께 저장되어, 하나라도 실패하면 아무것도 바뀌지 않는다. 기존 로고 파일은 저장에 성공한 뒤 삭제된다.
             이름·설명이 바뀌면 저장된 AI 요약이 초기화된다. 설명이 바뀌면 일본어 번역을 뒤에서 새로 만든다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "수정 성공"),
-            @ApiResponse(responseCode = "400", description = "학년 범위 오류, 팀장 제외 시도, 로고 형식·크기 오류"),
+            @ApiResponse(responseCode = "400", description = "학년 범위 오류, 팀장 제외 시도, 로고 형식·크기 오류, 학생이 아닌 사용자를 추가"),
             @ApiResponse(responseCode = "403", description = "팀원이 아님 / 팀장이 아닌데 팀원 추가·제외나 학년 변경을 요청함 / 제외 대상이 팀원이 아님"),
-            @ApiResponse(responseCode = "404", description = "존재하지 않는 프로젝트"),
-            @ApiResponse(responseCode = "409", description = "이미 팀원인 사용자를 추가")
+            @ApiResponse(responseCode = "404", description = "존재하지 않는 프로젝트, 추가 대상 사용자가 없음"),
+            @ApiResponse(responseCode = "409", description = "이미 팀원인 사용자를 추가, 다른 프로젝트에 소속된 학생을 추가")
     })
     @io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(mediaType = MediaType.MULTIPART_FORM_DATA_VALUE,
             schema = @Schema(implementation = UpdateProjectRequest.class)))
