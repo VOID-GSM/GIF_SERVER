@@ -60,6 +60,9 @@ class FormSubmitConcurrencyTest {
 
     @BeforeEach
     void setUp() {
+        // 같은 H2 를 쓰는 다른 테스트가 남긴 제출 행을 세지 않도록 비우고 시작한다
+        formSubmitRepository.deleteAll();
+        formRepository.deleteAll();
         Project project = projectRepository.save(Project.builder().name("지프").teamName("헬로로").build());
         projectId = project.getId();
         for (long userId = 100; userId < 100 + THREADS; userId++) {
