@@ -190,6 +190,12 @@ public class ClientFormService {
         validateRequiredFieldsIncluded(submit.getForm(), answerMap.keySet());
 
         List<FormFieldAnswer> existing = formFieldAnswerRepository.findAllByFormSubmitId(request.submitId());
+        Map<Long, String> existingFilePaths = new HashMap<>();
+        for (FormFieldAnswer answer : existing) {
+            if (answer.getFilePath() != null) {
+                existingFilePaths.put(answer.getFormField().getId(), answer.getFilePath());
+            }
+        }
         formFieldAnswerRepository.deleteAll(existing);
 
         List<FormField> fields = formFieldRepository.findAllById(answerMap.keySet());
@@ -206,6 +212,7 @@ public class ClientFormService {
             UpdateSubmitAnswerRequest answerReq = answerMap.get(field.getId());
 
             validateAnswerNotEmpty(field, answerReq.textAnswer(), answerReq.filePath(), answerReq.dateAnswer());
+            validateFilePath(answerReq.filePath(), existingFilePaths.get(field.getId()));
 
             if (field.getType() == FormField.FieldType.TEXT
                     && answerReq.textAnswer() != null
