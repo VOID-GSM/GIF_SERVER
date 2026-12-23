@@ -2,6 +2,7 @@ package com.example.gifserverv2.domain.user.service;
 
 import com.example.gifserverv2.domain.auth.dto.response.GithubUserInfo;
 import com.example.gifserverv2.domain.auth.service.GithubOAuthClient;
+import com.example.gifserverv2.domain.coin.exception.CoinException;
 import com.example.gifserverv2.domain.coin.service.CoinAccountOpener;
 import com.example.gifserverv2.domain.coin.service.CoinService;
 import com.example.gifserverv2.domain.coin.service.CoinSyncService;
@@ -110,7 +111,9 @@ class GithubReconnectTest {
         assertThat(user(userId).getGithubUsername()).isNull();
         assertThat(user(userId).getGithubAccessToken()).isNull();
         assertThat(user(userId).getGithubAvatarUrl()).isNull();
-        assertThatThrownBy(() -> sync(userId)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> sync(userId))
+                .isInstanceOfSatisfying(CoinException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
     }
 
     @Test

@@ -116,7 +116,7 @@ public class UserController {
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "동기화 성공"),
             @ApiResponse(responseCode = "401", description = "로그인하지 않음"),
-            @ApiResponse(responseCode = "500", description = "GitHub 계정이 연동되지 않음"),
+            @ApiResponse(responseCode = "409", description = "GitHub 계정이 연동되지 않음"),
             @ApiResponse(responseCode = "502", description = "GitHub API 호출 실패 (`code`: GITHUB_TOKEN_EXPIRED, GITHUB_RATE_LIMITED, GITHUB_UNAVAILABLE)")
     })
     @PostMapping("/me/github/sync")

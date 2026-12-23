@@ -4,6 +4,8 @@ import com.example.gifserverv2.domain.auth.dto.response.OAuthSignInResponse;
 import com.example.gifserverv2.domain.auth.store.OAuthStateStore;
 import org.springframework.beans.factory.annotation.Value;
 import com.example.gifserverv2.global.config.OAuthProperties;
+import com.example.gifserverv2.global.config.RestTemplateConfig;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -11,6 +13,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -26,12 +29,13 @@ import java.util.UUID;
 import java.util.List;
 import java.util.Arrays;
 
+@Slf4j
 @Service
 public class GoogleOAuthFlowService {
 
     private static final Duration STATE_TTL = Duration.ofMinutes(5);
 
-    private final RestTemplate restTemplate = new RestTemplate();
+    private final RestTemplate restTemplate = new RestTemplate(RestTemplateConfig.timeoutRequestFactory());
     private final AuthService authService;
     private final OAuthStateStore oauthStateStore;
     private final OAuthProperties oauthProperties;
@@ -113,7 +117,13 @@ public class GoogleOAuthFlowService {
         headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
         HttpEntity<MultiValueMap<String, String>> request = new HttpEntity<>(body, headers);
 
-        ResponseEntity<Map> tokenResponse = restTemplate.postForEntity(tokenUri, request, Map.class);
+        ResponseEntity<Map> tokenResponse;
+        try {
+            tokenResponse = restTemplate.postForEntity(tokenUri, request, Map.class);
+        } catch (RestClientException e) {
+            log.warn("Google token request failed: {}", e.getMessage());
+            throw new ResponseStatusException(org.springframework.http.HttpStatus.BAD_GATEWAY, "토큰 교환에 실패했습니다.", e);
+        }
         Map tokenBody = tokenResponse.getBody();
         if (tokenBody == null || tokenBody.get("access_token") == null) {
             throw new ResponseStatusException(org.springframework.http.HttpStatus.BAD_GATEWAY, "토큰 교환에 실패했습니다.");
@@ -124,7 +134,13 @@ public class GoogleOAuthFlowService {
         HttpHeaders userHeaders = new HttpHeaders();
         userHeaders.setBearerAuth(accessToken);
         HttpEntity<Void> userReq = new HttpEntity<>(userHeaders);
-        ResponseEntity<Map> userInfoResp = restTemplate.exchange(userInfoUri, org.springframework.http.HttpMethod.GET, userReq, Map.class);
+        ResponseEntity<Map> userInfoResp;
+        try {
+            userInfoResp = restTemplate.exchange(userInfoUri, org.springframework.http.HttpMethod.GET, userReq, Map.class);
+        } catch (RestClientException e) {
+            log.warn("Google user info request failed: {}", e.getMessage());
+            throw new ResponseStatusException(org.springframework.http.HttpStatus.BAD_GATEWAY, "사용자 정보를 가져오지 못했습니다.", e);
+        }
         Map userInfo = userInfoResp.getBody();
         if (userInfo == null || userInfo.get("email") == null) {
             throw new ResponseStatusException(org.springframework.http.HttpStatus.BAD_GATEWAY, "사용자 정보를 가져오지 못했습니다.");
