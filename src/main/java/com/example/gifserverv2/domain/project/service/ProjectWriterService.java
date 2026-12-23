@@ -20,7 +20,10 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.CollectionUtils;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -37,6 +40,7 @@ public class ProjectWriterService {
     private final UserRepository userRepository;
     private final TeamJoinRequestRepository teamJoinRequestRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final ProjectLogoStorageService projectLogoStorageService;
 
     public record CreatedProject(Long projectId, String projectName) {}
 
@@ -281,6 +285,35 @@ public class ProjectWriterService {
 
     private static boolean isStudent(UserEntity user) {
         return user.getAdminRole() == null && user.getRole() == Role.USER;
+    }
+
+    // 트랜잭션이 롤백되면 방금 저장한 로고 파일을 지운다.
+    private String saveLogoUntilRollback(MultipartFile logo) {
+        if (logo == null || logo.isEmpty()) {
+            return null;
+        }
+        String logoUrl = projectLogoStorageService.save(logo);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status != STATUS_COMMITTED) {
+                    projectLogoStorageService.delete(logoUrl);
+                }
+            }
+        });
+        return logoUrl;
+    }
+
+    private void deleteLogoAfterCommit(String logoUrl) {
+        if (logoUrl == null || logoUrl.isBlank()) {
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                projectLogoStorageService.delete(logoUrl);
+            }
+        });
     }
 
     private boolean changesLeaderOnlyFields(Project project, UpdateProjectRequest request) {
