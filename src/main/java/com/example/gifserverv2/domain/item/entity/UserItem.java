@@ -11,7 +11,8 @@ import jakarta.persistence.PrePersist;
 
 
 @Entity
-@Table(name = "user_item")
+@Table(name = "user_item", uniqueConstraints = @UniqueConstraint(
+        name = "uk_user_item_user_item", columnNames = {"user_id", "item_id"}))
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class UserItem {

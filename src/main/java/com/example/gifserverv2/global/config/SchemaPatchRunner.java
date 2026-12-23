@@ -177,6 +177,8 @@ public class SchemaPatchRunner implements ApplicationRunner {
             // 마이페이지 내가 쓴 댓글·좋아요한 프로젝트 목록 (#248)
             new TableIndexSpec("project_comment", new IndexSpec("idx_project_comment_user", "user_id, created_at")),
             new TableIndexSpec("project_like", new IndexSpec("idx_project_like_user", "user_id, created_at")),
+            // 같은 아이템 중복 보유 방지 (#363). 기존 중복 행이 있으면 만들지 못하고 에러 로그만 남긴다
+            new TableIndexSpec("user_item", IndexSpec.unique("uk_user_item_user_item", "user_id, item_id")),
     };
 
     /**
@@ -303,7 +305,8 @@ public class SchemaPatchRunner implements ApplicationRunner {
             if (indexExists(connection, table, index.name())) {
                 return;
             }
-            execute(connection, "CREATE INDEX " + index.name() + " ON " + table + " (" + index.columns() + ")");
+            execute(connection, "CREATE " + (index.unique() ? "UNIQUE " : "") + "INDEX " + index.name()
+                    + " ON " + table + " (" + index.columns() + ")");
             log.warn("[SchemaPatch] Table {}: created missing index {}.", table, index.name());
         } catch (Exception e) {
             log.error("[SchemaPatch] Error while checking/creating index {}.{}.", table, index.name(), e);
@@ -444,7 +447,14 @@ public class SchemaPatchRunner implements ApplicationRunner {
         }
     }
 
-    private record IndexSpec(String name, String columns) {
+    private record IndexSpec(String name, String columns, boolean unique) {
+        IndexSpec(String name, String columns) {
+            this(name, columns, false);
+        }
+
+        static IndexSpec unique(String name, String columns) {
+            return new IndexSpec(name, columns, true);
+        }
     }
 
     private record TableIndexSpec(String table, IndexSpec index) {
