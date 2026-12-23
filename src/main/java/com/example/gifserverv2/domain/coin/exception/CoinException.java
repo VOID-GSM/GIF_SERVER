@@ -12,4 +12,9 @@ public class CoinException extends ResponseStatusException {
     public static CoinException insufficientBalance() {
         return new CoinException(HttpStatus.BAD_REQUEST, "코인이 부족합니다.");
     }
+
+    public static CoinException githubNotLinked() {
+        return new CoinException(HttpStatus.CONFLICT,
+                "연동된 GitHub 계정이 없습니다. 마이페이지에서 GitHub 아이디를 먼저 등록해 주세요.");
+    }
 }
