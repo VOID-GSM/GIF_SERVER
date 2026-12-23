@@ -60,7 +60,8 @@ public class ScoreController {
             @ApiResponse(responseCode = "201", description = "저장 성공"),
             @ApiResponse(responseCode = "400", description = "평가 기간이 아님, projectId 또는 점수 누락"),
             @ApiResponse(responseCode = "403", description = "선생님이 아니거나 MAJOR_TEACHER·MASTER가 아님, VOID 계정"),
-            @ApiResponse(responseCode = "404", description = "존재하지 않는 프로젝트")
+            @ApiResponse(responseCode = "404", description = "존재하지 않는 프로젝트"),
+            @ApiResponse(responseCode = "409", description = "같은 선생님의 첫 채점이 동시에 들어옴")
     })
     @PostMapping("/major")
     public ResponseEntity<Void> createMajor(@AuthenticationPrincipal AuthenticatedUser user,
@@ -117,7 +118,8 @@ public class ScoreController {
             @ApiResponse(responseCode = "201", description = "저장 성공"),
             @ApiResponse(responseCode = "400", description = "평가 기간이 아님, projectId 또는 점수 누락"),
             @ApiResponse(responseCode = "403", description = "선생님이 아니거나 학년부장가 아님, VOID 계정"),
-            @ApiResponse(responseCode = "404", description = "존재하지 않는 프로젝트")
+            @ApiResponse(responseCode = "404", description = "존재하지 않는 프로젝트"),
+            @ApiResponse(responseCode = "409", description = "같은 선생님의 첫 채점이 동시에 들어옴")
     })
     @PostMapping("/report")
     public ResponseEntity<Void> createReport(@AuthenticationPrincipal AuthenticatedUser user,
@@ -174,7 +176,8 @@ public class ScoreController {
             @ApiResponse(responseCode = "201", description = "저장 성공"),
             @ApiResponse(responseCode = "400", description = "평가 기간이 아님, projectId 또는 점수 누락"),
             @ApiResponse(responseCode = "403", description = "선생님이 아니거나 GENERAL_TEACHER가 아님, VOID 계정"),
-            @ApiResponse(responseCode = "404", description = "존재하지 않는 프로젝트")
+            @ApiResponse(responseCode = "404", description = "존재하지 않는 프로젝트"),
+            @ApiResponse(responseCode = "409", description = "같은 선생님의 첫 채점이 동시에 들어옴")
     })
     @PostMapping("/social")
     public ResponseEntity<Void> createSocial(@AuthenticationPrincipal AuthenticatedUser user,

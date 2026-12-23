@@ -3,6 +3,7 @@ package com.example.gifserverv2.domain.user.service;
 import com.example.gifserverv2.domain.auth.dto.response.GithubUserInfo;
 import com.example.gifserverv2.domain.auth.service.GithubOAuthClient;
 import com.example.gifserverv2.domain.coin.exception.CoinException;
+import com.example.gifserverv2.domain.coin.service.CoinAccountOpener;
 import com.example.gifserverv2.domain.coin.service.CoinService;
 import com.example.gifserverv2.domain.coin.service.CoinSyncService;
 import com.example.gifserverv2.domain.coin.service.GithubFetchService;
@@ -38,7 +39,7 @@ import static org.mockito.BDDMockito.given;
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
-@Import({UserService.class, CoinSyncService.class, CoinService.class,
+@Import({UserService.class, CoinSyncService.class, CoinService.class, CoinAccountOpener.class,
         ExternalProfileService.class, PhoneNumberCipher.class})
 class GithubReconnectTest {
 

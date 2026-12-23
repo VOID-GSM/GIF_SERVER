@@ -6,6 +6,7 @@ import com.example.gifserverv2.domain.score.entity.Score;
 import com.example.gifserverv2.domain.score.repository.ScoreRepository;
 import com.example.gifserverv2.domain.user.entity.AdminRole;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
@@ -79,7 +80,14 @@ public class ScoreSupport {
                     updateConsumer.accept(score);
                     return score;
                 })
-                .orElseGet(() -> scoreRepository.save(createSupplier.get()));
+                .orElseGet(() -> {
+                    // 같은 선생님의 동시 첫 채점은 uk_score_project_evaluator 에서 막힌다
+                    try {
+                        return scoreRepository.saveAndFlush(createSupplier.get());
+                    } catch (DataIntegrityViolationException e) {
+                        throw new ResponseStatusException(HttpStatus.CONFLICT, "동시에 채점 요청이 들어왔습니다. 다시 시도해 주세요.", e);
+                    }
+                });
     }
 }
 

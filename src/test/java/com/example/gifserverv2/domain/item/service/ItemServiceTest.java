@@ -3,6 +3,7 @@ package com.example.gifserverv2.domain.item.service;
 import com.example.gifserverv2.domain.coin.entity.CoinAccount;
 import com.example.gifserverv2.domain.coin.exception.CoinException;
 import com.example.gifserverv2.domain.coin.repository.CoinAccountRepository;
+import com.example.gifserverv2.domain.coin.service.CoinAccountOpener;
 import com.example.gifserverv2.domain.coin.service.CoinService;
 import com.example.gifserverv2.domain.item.dto.request.BuyItemRequest;
 import com.example.gifserverv2.domain.item.dto.request.EquipItemsRequest;
@@ -43,7 +44,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
-@Import({ItemService.class, CoinService.class})
+@Import({ItemService.class, CoinService.class, CoinAccountOpener.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class ItemServiceTest {
 

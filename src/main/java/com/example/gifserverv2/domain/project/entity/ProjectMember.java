@@ -5,7 +5,8 @@ import jakarta.persistence.*;
 import lombok.*;
 
 @Entity
-@Table(name = "project_member")
+@Table(name = "project_member", uniqueConstraints = @UniqueConstraint(
+        name = "uk_project_member_project_user", columnNames = {"project_id", "user_id"}))
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor
