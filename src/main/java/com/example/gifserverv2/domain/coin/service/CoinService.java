@@ -5,6 +5,7 @@ import com.example.gifserverv2.domain.coin.exception.CoinException;
 import com.example.gifserverv2.domain.coin.repository.CoinAccountRepository;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,11 +16,18 @@ public class CoinService {
 
     private final CoinAccountRepository coinAccountRepository;
     private final UserRepository userRepository;
+    private final CoinAccountOpener coinAccountOpener;
 
     @Transactional
     public CoinAccount lockAccount(Long userId) {
-        return coinAccountRepository.findByUserId(userId)
-                .orElseGet(() -> coinAccountRepository.save(CoinAccount.open(userId)));
+        return coinAccountRepository.findByUserId(userId).orElseGet(() -> {
+            try {
+                coinAccountOpener.openIfAbsent(userId);
+            } catch (DataIntegrityViolationException e) {
+                // 다른 요청이 먼저 만들었다. 그 계좌를 잠가 쓴다
+            }
+            return coinAccountRepository.findByUserId(userId).orElseThrow();
+        });
     }
 
     @Transactional
