@@ -82,6 +82,10 @@ public class UserService {
             if (validationMessage != null) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, validationMessage);
             }
+            String selfAssignmentMessage = AdminRole.selfAssignmentMessage(newAdminRole, user.getAdminRole());
+            if (selfAssignmentMessage != null) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, selfAssignmentMessage);
+            }
 
             String newAdminTeam = request.adminTeam() != null ? request.adminTeam() : user.getAdminTeam();
 
