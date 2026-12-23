@@ -144,7 +144,7 @@ public class ProjectController {
             이름·설명이 바뀌면 저장된 AI 요약이 초기화된다. 설명이 바뀌면 일본어 번역을 뒤에서 새로 만든다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "수정 성공"),
-            @ApiResponse(responseCode = "400", description = "학년 범위 오류, 팀장 제외 시도, 로고 형식·크기 오류, 학생이 아닌 사용자를 추가"),
+            @ApiResponse(responseCode = "400", description = "이름이 비었거나 20자 초과, 설명 500자 초과, 학년 범위 오류, 팀장 제외 시도, 로고 형식·크기 오류, 학생이 아닌 사용자를 추가"),
             @ApiResponse(responseCode = "403", description = "팀원이 아님 / 팀장이 아닌데 팀원 추가·제외나 학년 변경을 요청함 / 제외 대상이 팀원이 아님"),
             @ApiResponse(responseCode = "404", description = "존재하지 않는 프로젝트, 추가 대상 사용자가 없음"),
             @ApiResponse(responseCode = "409", description = "이미 팀원인 사용자를 추가, 다른 프로젝트에 소속된 학생을 추가")
