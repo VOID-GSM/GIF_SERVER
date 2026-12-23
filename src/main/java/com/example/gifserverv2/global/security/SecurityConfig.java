@@ -96,9 +96,9 @@ public class SecurityConfig {
                         // 역량검사: 일반 사용자(USER)와 외부 사용자(EXTERNAL)만 접근 가능
                         .requestMatchers("/api/assessment/**").hasAnyRole("USER", "EXTERNAL")
 
-                        // 인기상·워스트상 투표: 후보·내 투표·투표 저장만 외부 사용자에게 연다. 설정·결과는 anyRequest + @PreAuthorize.
+                        // 인기상·워스트상 투표: 후보·내 투표·투표 저장·공개된 수상팀만 외부 사용자에게 연다. 설정·결과는 anyRequest + @PreAuthorize.
                         // 선생님(ADMIN)도 투표하므로 hasAnyRole("USER", "EXTERNAL")로 쓰지 않는다. VOID 등은 서비스에서 거른다.
-                        .requestMatchers(HttpMethod.GET, "/api/award/candidates", "/api/award/vote").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/award/candidates", "/api/award/vote", "/api/award/winner").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/award/vote").authenticated()
 
                         .requestMatchers("/api/notifications/**", "/api/push/**").authenticated()
