@@ -134,6 +134,7 @@ public class ClientFormService {
             FormField field = fieldsById.get(answerReq.fieldId());
 
             validateAnswerNotEmpty(field, answerReq.textAnswer(), answerReq.filePath(), answerReq.dateAnswer());
+            validateFilePath(answerReq.filePath(), null);
 
             if (field.getType() == FormField.FieldType.TEXT
                     && answerReq.textAnswer() != null
