@@ -51,6 +51,10 @@ public class JwtTokenProvider {
         return builder.compact();
     }
 
+    public long getAccessTokenValiditySeconds() {
+        return validityInMinutes * 60;
+    }
+
     public Claims parseClaims(String token) {
         return Jwts.parser().verifyWith(secretKey).build().parseSignedClaims(token).getPayload();
     }
