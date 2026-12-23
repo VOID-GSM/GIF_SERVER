@@ -7,7 +7,7 @@ import com.example.gifserverv2.domain.form.repository.FormRepository;
 import com.example.gifserverv2.domain.form.repository.FormSubmitRepository;
 import com.example.gifserverv2.domain.project.repository.ProjectMemberRepository;
 import com.example.gifserverv2.domain.project.repository.ProjectRepository;
-import com.example.gifserverv2.domain.push.service.PushSenderService;
+import org.springframework.context.ApplicationEventPublisher;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
 import com.example.gifserverv2.global.file.FileStorageService;
 import jakarta.persistence.EntityManager;
@@ -50,7 +50,7 @@ class AdminFormServiceUpdateFieldTest {
     void setUp() {
         adminFormService = new AdminFormService(formRepository, formSubmitRepository, formFieldAnswerRepository,
                 new QueryFormService(formRepository), projectRepository, projectMemberRepository, userRepository,
-                mock(PushSenderService.class), mock(FileStorageService.class));
+                mock(ApplicationEventPublisher.class), mock(FileStorageService.class));
 
         insert("insert into users(id, email, name, role, admin_role, grade_head, student_council) values (1, 'admin@gsm.hs.kr', '선생님', 'ADMIN', 'MASTER', false, false)");
         insert("insert into form(id, title, deadline, announced, created_at) values (1, '계획서', dateadd('DAY', 1, now()), true, now())");
