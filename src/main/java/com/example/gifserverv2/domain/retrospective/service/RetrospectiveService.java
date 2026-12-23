@@ -136,7 +136,8 @@ public class RetrospectiveService {
 
     @Transactional
     public BookmarkToggleResponse toggleBookmark(Long userId, Long id) {
-        Retrospective retrospective = retrospectiveRepository.findById(id)
+        // 북마크 수를 동시에 바꾸지 않도록, 같은 사용자의 연타가 앞선 토글 결과를 읽도록 글 행을 잠근다
+        Retrospective retrospective = retrospectiveRepository.findByIdForUpdate(id)
                 .filter(r -> !r.isDraft())
                 .orElseThrow(RetrospectiveException::notFound);
 
