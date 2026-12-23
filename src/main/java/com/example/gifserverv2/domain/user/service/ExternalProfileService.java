@@ -8,6 +8,7 @@ import com.example.gifserverv2.domain.user.entity.UserEntity;
 import com.example.gifserverv2.domain.user.exception.ExternalProfileException;
 import com.example.gifserverv2.domain.user.repository.ExternalProfileJpaRepository;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
+import com.example.gifserverv2.global.exception.ConstraintViolations;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -165,8 +166,11 @@ public class ExternalProfileService {
      * 두 UNIQUE 가 아닌 위반(FK·길이 초과 등)은 비우고, 호출부가 원래 예외를 그대로 던진다
      */
     static Optional<ExternalProfileException> duplicateException(DataIntegrityViolationException e) {
+        // Hibernate 가 뽑은 제약 이름을 먼저 보고, 뽑지 못한 경우를 위해 DB 원문 메시지도 함께 본다
+        String constraintName = ConstraintViolations.constraintName(e);
         String message = e.getMostSpecificCause().getMessage();
-        String lower = message == null ? "" : message.toLowerCase(Locale.ROOT);
+        String lower = ((constraintName == null ? "" : constraintName) + " " + (message == null ? "" : message))
+                .toLowerCase(Locale.ROOT);
         if (lower.contains(USER_UNIQUE_CONSTRAINT)) {
             return Optional.of(ExternalProfileException.alreadyCompleted());
         }
