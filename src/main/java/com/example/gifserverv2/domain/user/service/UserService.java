@@ -56,19 +56,15 @@ public class UserService {
             throw new AccessDeniedException(AccessDeniedCode.EXTERNAL_USER_FORBIDDEN.getMessage());
         }
 
-        String newName = (request.name() != null && !request.name().isBlank()) ? request.name() : user.getName();
-        String newStudentNumber = (request.studentNumber() != null && !request.studentNumber().isBlank()) ? request.studentNumber() : user.getStudentNumber();
-
-        if (request.studentNumber() != null && !request.studentNumber().isBlank()) {
-            try {
-                Long.parseLong(request.studentNumber());
-            } catch (NumberFormatException e) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "학번 형식이 유효하지 않습니다.");
-            }
+        // 학번은 DataGSM 로그인 때만 바뀐다. 양식 제출 기록과 미가입 명단 판정이 학번을 쓰므로 직접 바꾸지 못하게 한다
+        if (request.studentNumber() != null && !request.studentNumber().isBlank()
+                && !request.studentNumber().equals(user.getStudentNumber())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "학번은 DataGSM 정보로만 바뀝니다.");
         }
 
-        if (!newName.equals(user.getName()) || (newStudentNumber != null && !newStudentNumber.equals(user.getStudentNumber())) || (newStudentNumber == null && user.getStudentNumber() != null)) {
-            user.updateProfile(newName, newStudentNumber);
+        String newName = (request.name() != null && !request.name().isBlank()) ? request.name() : user.getName();
+        if (!newName.equals(user.getName())) {
+            user.updateProfile(newName, user.getStudentNumber());
             changed = true;
         }
 

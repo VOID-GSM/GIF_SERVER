@@ -134,6 +134,9 @@ public class ClientFormService {
         if (fieldsById.size() != new HashSet<>(fieldIds).size()) {
             throw FormException.fieldNotFound();
         }
+        if (fieldsById.values().stream().anyMatch(field -> !field.getForm().getId().equals(form.getId()))) {
+            throw FormException.fieldNotInForm();
+        }
 
         List<FormFieldAnswer> newAnswers = new ArrayList<>();
         for (SubmitFormRequest.AnswerRequest answerReq : request.answers()) {
