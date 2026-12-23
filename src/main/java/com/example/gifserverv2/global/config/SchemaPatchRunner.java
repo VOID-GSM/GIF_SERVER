@@ -167,6 +167,20 @@ public class SchemaPatchRunner implements ApplicationRunner {
                             "updated_at DATETIME(6) NULL, " +
                             "updated_by BIGINT NULL, " +
                             "PRIMARY KEY (id))"),
+            // 리프레시 토큰 (#389)
+            new TableSpec("refresh_token",
+                    "CREATE TABLE IF NOT EXISTS refresh_token (" +
+                            "id BIGINT NOT NULL AUTO_INCREMENT, " +
+                            "user_id BIGINT NOT NULL, " +
+                            "token_hash VARCHAR(64) NOT NULL, " +
+                            "expires_at DATETIME(6) NOT NULL, " +
+                            "created_at DATETIME(6) NOT NULL, " +
+                            "revoked_at DATETIME(6) NULL, " +
+                            "revoke_reason VARCHAR(20) NULL, " +
+                            "replaced_by_id BIGINT NULL, " +
+                            "PRIMARY KEY (id), " +
+                            "CONSTRAINT uk_refresh_token_token_hash UNIQUE (token_hash))",
+                    new IndexSpec("idx_refresh_token_user_id", "user_id")),
     };
 
     /**
@@ -241,6 +255,8 @@ public class SchemaPatchRunner implements ApplicationRunner {
             new ColumnTypeSpec("cat_chase_judgment", "confidence", "VARCHAR(20) NULL"),
             // ScoreCategory.VOTE 추가 (#350)
             new ColumnTypeSpec("evaluation_period", "category", "VARCHAR(20) NOT NULL"),
+            // ddl-auto=update 가 먼저 만들면 enum 타입이 된다 (#389)
+            new ColumnTypeSpec("refresh_token", "revoke_reason", "VARCHAR(20) NULL"),
     };
 
     /**
