@@ -155,6 +155,41 @@ class SchemaPatchRunnerTest {
                 .isEqualTo(1);
     }
 
+    @Test
+    void 동시_요청_중복을_막는_UNIQUE_인덱스를_추가한다() {
+        jdbc.execute("CREATE TABLE form_submit (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, "
+                + "form_id BIGINT NOT NULL, project_id BIGINT NOT NULL)");
+        jdbc.execute("CREATE TABLE score (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, "
+                + "project_id BIGINT NOT NULL, evaluator_id VARCHAR(255) NOT NULL)");
+        jdbc.execute("CREATE TABLE project_member (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, "
+                + "project_id BIGINT NOT NULL, user_id BIGINT NOT NULL)");
+
+        runner.run(null);
+
+        assertThat(indexNames("FORM_SUBMIT")).contains("UK_FORM_SUBMIT_FORM_PROJECT");
+        assertThat(indexNames("SCORE")).contains("UK_SCORE_PROJECT_EVALUATOR");
+        assertThat(indexNames("PROJECT_MEMBER")).contains("UK_PROJECT_MEMBER_PROJECT_USER");
+        jdbc.update("INSERT INTO project_member (project_id, user_id) VALUES (1, 1)");
+        jdbc.update("INSERT INTO project_member (project_id, user_id) VALUES (2, 1)");
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO project_member (project_id, user_id) VALUES (1, 1)"))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void 기존_중복_행이_있는_테이블은_UNIQUE_인덱스를_건너뛰고_나머지는_만든다() {
+        jdbc.execute("CREATE TABLE form_submit (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, "
+                + "form_id BIGINT NOT NULL, project_id BIGINT NOT NULL)");
+        jdbc.execute("CREATE TABLE score (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, "
+                + "project_id BIGINT NOT NULL, evaluator_id VARCHAR(255) NOT NULL)");
+        jdbc.update("INSERT INTO form_submit (form_id, project_id) VALUES (1, 1)");
+        jdbc.update("INSERT INTO form_submit (form_id, project_id) VALUES (1, 1)");
+
+        assertThatCode(() -> runner.run(null)).doesNotThrowAnyException();
+
+        assertThat(indexNames("FORM_SUBMIT")).doesNotContain("UK_FORM_SUBMIT_FORM_PROJECT");
+        assertThat(indexNames("SCORE")).contains("UK_SCORE_PROJECT_EVALUATOR");
+    }
+
     private java.util.List<String> indexNames(String table) {
         return jdbc.queryForList(
                 "SELECT UPPER(INDEX_NAME) FROM INFORMATION_SCHEMA.INDEXES WHERE UPPER(TABLE_NAME) = ?", String.class, table);
