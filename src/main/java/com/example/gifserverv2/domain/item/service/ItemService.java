@@ -45,6 +45,9 @@ public class ItemService {
 
     @Transactional
     public ItemResponse buyItem(Long userId, BuyItemRequest request) {
+        // 보유 확인보다 먼저 코인 계좌를 잠가, 같은 사용자의 동시 구매가 앞선 구매의 커밋 뒤에 보유 여부를 읽게 한다
+        coinService.lockAccount(userId);
+
         UserEntity user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "사용자를 찾을 수 없습니다."));
 
