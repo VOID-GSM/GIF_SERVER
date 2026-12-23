@@ -12,6 +12,7 @@ import com.example.gifserverv2.domain.project.repository.ProjectRepository;
 import com.example.gifserverv2.domain.student.repository.TeamJoinRequestRepository;
 import com.example.gifserverv2.domain.user.entity.AdminRole;
 import com.example.gifserverv2.domain.user.entity.ClientRole;
+import com.example.gifserverv2.domain.user.entity.Role;
 import com.example.gifserverv2.domain.user.entity.UserEntity;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -256,6 +257,41 @@ public class ProjectWriterService {
     }
 
     // 프론트는 학년을 바꾸지 않아도 기존 값을 함께 보내므로, 학년은 값이 달라질 때만 팀장인지 확인한다.
+    private void validateCreator(Long userId) {
+        UserEntity creator = userRepository.findById(userId)
+                .orElseThrow(() -> ProjectException.userNotFound(userId));
+        if (!isStudent(creator)) {
+            throw ProjectException.creatorNotStudent();
+        }
+        if (projectMemberRepository.existsByUserId(userId)) {
+            throw ProjectException.alreadyInProject();
+        }
+    }
+
+    // 학생은 한 프로젝트에만 소속된다. (TeamJoinRequestService, AdminStudentService 와 같은 규칙)
+    private void validateJoinableStudents(List<Long> userIds) {
+        if (userIds.isEmpty()) {
+            return;
+        }
+        List<UserEntity> users = userRepository.findAllById(userIds);
+        Set<Long> foundIds = users.stream().map(UserEntity::getId).collect(Collectors.toSet());
+        for (Long userId : userIds) {
+            if (!foundIds.contains(userId)) {
+                throw ProjectException.userNotFound(userId);
+            }
+        }
+        if (users.stream().anyMatch(user -> !isStudent(user))) {
+            throw ProjectException.memberNotStudent();
+        }
+        if (!projectMemberRepository.findAllByUserIdIn(userIds).isEmpty()) {
+            throw ProjectException.memberInOtherProject();
+        }
+    }
+
+    private static boolean isStudent(UserEntity user) {
+        return user.getAdminRole() == null && user.getRole() == Role.USER;
+    }
+
     private boolean changesLeaderOnlyFields(Project project, UpdateProjectRequest request) {
         boolean changesMembers = !CollectionUtils.isEmpty(request.getAddMemberIds())
                 || !CollectionUtils.isEmpty(request.getRemoveMemberIds());
