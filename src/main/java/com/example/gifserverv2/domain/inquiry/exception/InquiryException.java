@@ -9,6 +9,10 @@ public class InquiryException extends ResponseStatusException {
         super(status, message);
     }
 
+    public static InquiryException invalidSort(String property) {
+        return new InquiryException(HttpStatus.BAD_REQUEST, "정렬할 수 없는 항목입니다: " + property);
+    }
+
     public static InquiryException notFound() {
         return new InquiryException(HttpStatus.NOT_FOUND, "문의를 찾을 수 없습니다.");
     }

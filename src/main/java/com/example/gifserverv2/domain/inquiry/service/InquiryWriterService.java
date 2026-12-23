@@ -66,7 +66,7 @@ public class InquiryWriterService {
             throw InquiryException.alreadyAnswered();
         }
 
-        inquiry.update(title, content);
+        inquiry.update(title != null ? title : inquiry.getTitle(), content != null ? content : inquiry.getContent());
 
         if (fileReplaced) {
             String oldFilePath = inquiry.getFilePath();

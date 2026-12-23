@@ -228,7 +228,7 @@ class AccountTypeAccessTest {
     void 재학생은_팀_관리_API를_사용할_수_있다() throws Exception {
         mockMvc.perform(get("/api/project/me").with(as(Role.USER))).andExpect(status().isOk());
         mockMvc.perform(post("/api/form/submit").with(as(Role.USER))
-                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"formId\":1,\"projectId\":1,\"answers\":[]}"))
                 .andExpect(status().isOk());
         mockMvc.perform(post("/api/project/1/like").with(as(Role.USER))).andExpect(status().isOk());
     }

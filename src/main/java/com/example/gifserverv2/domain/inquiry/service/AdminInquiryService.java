@@ -30,9 +30,17 @@ public class AdminInquiryService {
     private final UserRepository userRepository;
     private final PushSenderService pushSenderService;
 
+    // 없는 필드로 정렬하면 JPA 가 500 을 내므로 미리 막는다
+    private static final Set<String> SORTABLE_PROPERTIES = Set.of("id", "title", "status", "createdAt", "answeredAt");
+
     @Transactional(readOnly = true)
     public Page<ListInquiryResponse> getAllInquiries(String email, Pageable pageable) {
         validateVoidAdmin(email);
+        for (Sort.Order order : pageable.getSort()) {
+            if (!SORTABLE_PROPERTIES.contains(order.getProperty())) {
+                throw InquiryException.invalidSort(order.getProperty());
+            }
+        }
 
         Pageable sorted = pageable.getSort().isSorted()
                 ? pageable

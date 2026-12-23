@@ -3,6 +3,8 @@ package com.example.gifserverv2.domain.project.dto.request;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -16,8 +18,11 @@ import java.util.List;
 @NoArgsConstructor
 public class UpdateProjectRequest {
     @Schema(description = "프로젝트 이름", example = "GIF")
+    @Size(max = 20, message = "프로젝트 이름은 20자 이하여야 합니다.")
+    @Pattern(regexp = "(?s).*\\S.*", message = "프로젝트 이름은 비워 둘 수 없습니다.")
     private String name;
     @Schema(description = "프로젝트 설명", example = "수정된 설명")
+    @Size(max = 500, message = "설명은 500자 이하여야 합니다.")
     private String description;
     @Schema(description = "추가할 팀원 userId 목록 (팀장만)", example = "[21]")
     private List<Long> addMemberIds;
