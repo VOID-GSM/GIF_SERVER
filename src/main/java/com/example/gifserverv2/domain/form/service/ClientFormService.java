@@ -25,6 +25,7 @@ import com.example.gifserverv2.domain.push.service.PushSenderService;
 import com.example.gifserverv2.domain.user.entity.Role;
 import com.example.gifserverv2.domain.user.entity.UserEntity;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
+import com.example.gifserverv2.global.file.FileStorageService;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -49,6 +50,7 @@ public class ClientFormService {
     private final ProjectRepository projectRepository;
     private final UserRepository userRepository;
     private final PushSenderService pushSenderService;
+    private final FileStorageService fileStorageService;
 
     public List<ListFormResponse> getAnnouncedForms(AuthenticatedUser viewer, Long projectId) {
         if (projectId != null) {
@@ -138,6 +140,7 @@ public class ClientFormService {
             FormField field = fieldsById.get(answerReq.fieldId());
 
             validateAnswerNotEmpty(field, answerReq.textAnswer(), answerReq.filePath(), answerReq.dateAnswer());
+            validateFilePath(answerReq.filePath(), null);
 
             if (field.getType() == FormField.FieldType.TEXT
                     && answerReq.textAnswer() != null
@@ -193,6 +196,12 @@ public class ClientFormService {
         validateRequiredFieldsIncluded(submit.getForm(), answerMap.keySet());
 
         List<FormFieldAnswer> existing = formFieldAnswerRepository.findAllByFormSubmitId(request.submitId());
+        Map<Long, String> existingFilePaths = new HashMap<>();
+        for (FormFieldAnswer answer : existing) {
+            if (answer.getFilePath() != null) {
+                existingFilePaths.put(answer.getFormField().getId(), answer.getFilePath());
+            }
+        }
         formFieldAnswerRepository.deleteAll(existing);
 
         List<FormField> fields = formFieldRepository.findAllById(answerMap.keySet());
@@ -209,6 +218,7 @@ public class ClientFormService {
             UpdateSubmitAnswerRequest answerReq = answerMap.get(field.getId());
 
             validateAnswerNotEmpty(field, answerReq.textAnswer(), answerReq.filePath(), answerReq.dateAnswer());
+            validateFilePath(answerReq.filePath(), existingFilePaths.get(field.getId()));
 
             if (field.getType() == FormField.FieldType.TEXT
                     && answerReq.textAnswer() != null
@@ -284,6 +294,13 @@ public class ClientFormService {
                     && !answeredFieldIds.contains(field.getId())) {
                 throw FormException.requiredAnswerMissing(field.getTitle());
             }
+        }
+    }
+
+    // 서버 저장소 경로는 업로드 API가 이 항목에 저장한 값만 유지할 수 있다. 외부 링크는 그대로 받는다
+    private void validateFilePath(String filePath, String existingFilePath) {
+        if (fileStorageService.isStoredFileUrl(filePath) && !filePath.equals(existingFilePath)) {
+            throw FormException.invalidFilePath();
         }
     }
 

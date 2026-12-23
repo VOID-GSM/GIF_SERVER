@@ -236,6 +236,13 @@ public class UserEntity {
         }
     }
 
+    public void revokeAdminRole(Role role) {
+        this.adminRole = null;
+        this.adminTeam = null;
+        this.gradeHead = false;
+        this.role = role;
+    }
+
     public void updateClientAdditionalInfo(ClientRole clientRole) {
         this.clientRole = clientRole;
         if (clientRole != null) {

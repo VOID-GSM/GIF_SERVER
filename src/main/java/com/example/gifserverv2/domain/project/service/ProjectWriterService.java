@@ -12,6 +12,7 @@ import com.example.gifserverv2.domain.project.repository.ProjectRepository;
 import com.example.gifserverv2.domain.student.repository.TeamJoinRequestRepository;
 import com.example.gifserverv2.domain.user.entity.AdminRole;
 import com.example.gifserverv2.domain.user.entity.ClientRole;
+import com.example.gifserverv2.domain.user.entity.Role;
 import com.example.gifserverv2.domain.user.entity.UserEntity;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -19,7 +20,10 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.CollectionUtils;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -36,12 +40,15 @@ public class ProjectWriterService {
     private final UserRepository userRepository;
     private final TeamJoinRequestRepository teamJoinRequestRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final ProjectLogoStorageService projectLogoStorageService;
 
     public record CreatedProject(Long projectId, String projectName) {}
 
     public record ProjectMutationResult(String projectName) {}
 
     public record MemberReconciliation(List<Long> addedMemberIds, List<Long> removedMemberIds) {}
+
+    public record ProjectUpdateResult(String projectName, MemberReconciliation reconciliation) {}
 
     public record LeaderTransferResult(
             List<Long> memberUserIds,
@@ -53,11 +60,19 @@ public class ProjectWriterService {
 
     @Transactional
     public CreatedProject createProject(Long userId, CreateProjectRequest request) {
+        validateCreator(userId);
+        List<Long> memberIds = request.memberIds() == null ? List.of() : request.memberIds().stream()
+                .filter(id -> !id.equals(userId))
+                .distinct()
+                .toList();
+        validateJoinableStudents(memberIds);
+
         Project project = Project.builder()
                 .name(request.name())
                 .teamName(request.teamName())
                 .description(request.description())
                 .grade(request.grade())
+                .logo(saveLogoUntilRollback(request.logo()))
                 .build();
 
         Project savedProject = projectRepository.save(project);
@@ -69,39 +84,19 @@ public class ProjectWriterService {
                 .build();
         projectMemberRepository.save(leader);
 
-        if (request.memberIds() != null) {
-            List<Long> memberIds = request.memberIds().stream()
-                    .filter(id -> !id.equals(userId))
-                    .toList();
-
-            List<ProjectMember> existingMembers = projectMemberRepository.findAllByUserIdIn(memberIds);
-            if (!existingMembers.isEmpty()) {
-                throw new ProjectException(HttpStatus.CONFLICT, "이미 다른 프로젝트에 소속된 팀원이 포함되어 있습니다.");
-            }
-
-            if (!memberIds.isEmpty()) {
-                List<UserEntity> foundUsers = userRepository.findAllById(memberIds);
-                if (foundUsers.size() != memberIds.size()) {
-                    Set<Long> foundIds = foundUsers.stream().map(UserEntity::getId).collect(Collectors.toSet());
-                    Long missingId = memberIds.stream().filter(id -> !foundIds.contains(id)).findFirst().orElse(null);
-                    throw new ProjectException(HttpStatus.NOT_FOUND, "존재하지 않는 유저입니다. userId: " + missingId);
-                }
-
-                List<ProjectMember> members = memberIds.stream()
-                        .map(memberId -> ProjectMember.builder()
-                                .project(savedProject)
-                                .userId(memberId)
-                                .role(ClientRole.MEMBER)
-                                .build())
-                        .toList();
-                projectMemberRepository.saveAll(members);
-            }
-        }
+        List<ProjectMember> members = memberIds.stream()
+                .map(memberId -> ProjectMember.builder()
+                        .project(savedProject)
+                        .userId(memberId)
+                        .role(ClientRole.MEMBER)
+                        .build())
+                .toList();
+        projectMemberRepository.saveAll(members);
 
         // 관리자 팀 배정 요청을 기다리던 학생이 이 경로로 팀에 들어가면 그 요청은 더는 수락할 수 없다. (#136)
         List<Long> joinedUserIds = new ArrayList<>();
         joinedUserIds.add(userId);
-        if (request.memberIds() != null) joinedUserIds.addAll(request.memberIds());
+        joinedUserIds.addAll(memberIds);
         teamJoinRequestRepository.cancelPendingByUserIds(joinedUserIds);
 
         requestTranslationIfDescribed(savedProject);
@@ -114,9 +109,24 @@ public class ProjectWriterService {
         project.updateLogo(logoUrl);
     }
 
-    @Transactional(readOnly = true)
-    public String getCurrentLogo(Long projectId) {
-        return projectRepository.findById(projectId).orElseThrow(ProjectException::notFound).getLogo();
+    // 이름·설명·학년·팀원·로고를 한 트랜잭션에서 바꿔, 중간에 실패하면 아무것도 바뀌지 않게 한다.
+    @Transactional
+    public ProjectUpdateResult updateProject(Long projectId, Long userId, UpdateProjectRequest request, MultipartFile logo) {
+        ProjectMutationResult coreResult = updateCoreFields(projectId, userId, request);
+
+        MemberReconciliation reconciliation = new MemberReconciliation(List.of(), List.of());
+        if (request.getAddMemberIds() != null || request.getRemoveMemberIds() != null) {
+            reconciliation = reconcileMembers(projectId, request.getAddMemberIds(), request.getRemoveMemberIds());
+        }
+
+        if (logo != null && !logo.isEmpty()) {
+            Project project = projectRepository.findById(projectId).orElseThrow(ProjectException::notFound);
+            String oldLogoUrl = project.getLogo();
+            project.updateLogo(saveLogoUntilRollback(logo));
+            deleteLogoAfterCommit(oldLogoUrl);
+        }
+
+        return new ProjectUpdateResult(coreResult.projectName(), reconciliation);
     }
 
     @Transactional(readOnly = true)
@@ -173,10 +183,14 @@ public class ProjectWriterService {
 
         List<Long> addedIds = new ArrayList<>();
         if (addMemberIds != null) {
-            for (Long memberId : addMemberIds) {
+            List<Long> distinctAddIds = addMemberIds.stream().distinct().toList();
+            for (Long memberId : distinctAddIds) {
                 if (memberMap.containsKey(memberId)) {
                     throw ProjectException.alreadyMember();
                 }
+            }
+            validateJoinableStudents(distinctAddIds);
+            for (Long memberId : distinctAddIds) {
                 ProjectMember newMember = ProjectMember.builder()
                         .project(project)
                         .userId(memberId)
@@ -256,6 +270,70 @@ public class ProjectWriterService {
     }
 
     // 프론트는 학년을 바꾸지 않아도 기존 값을 함께 보내므로, 학년은 값이 달라질 때만 팀장인지 확인한다.
+    private void validateCreator(Long userId) {
+        UserEntity creator = userRepository.findById(userId)
+                .orElseThrow(() -> ProjectException.userNotFound(userId));
+        if (!isStudent(creator)) {
+            throw ProjectException.creatorNotStudent();
+        }
+        if (projectMemberRepository.existsByUserId(userId)) {
+            throw ProjectException.alreadyInProject();
+        }
+    }
+
+    // 학생은 한 프로젝트에만 소속된다. (TeamJoinRequestService, AdminStudentService 와 같은 규칙)
+    private void validateJoinableStudents(List<Long> userIds) {
+        if (userIds.isEmpty()) {
+            return;
+        }
+        List<UserEntity> users = userRepository.findAllById(userIds);
+        Set<Long> foundIds = users.stream().map(UserEntity::getId).collect(Collectors.toSet());
+        for (Long userId : userIds) {
+            if (!foundIds.contains(userId)) {
+                throw ProjectException.userNotFound(userId);
+            }
+        }
+        if (users.stream().anyMatch(user -> !isStudent(user))) {
+            throw ProjectException.memberNotStudent();
+        }
+        if (!projectMemberRepository.findAllByUserIdIn(userIds).isEmpty()) {
+            throw ProjectException.memberInOtherProject();
+        }
+    }
+
+    private static boolean isStudent(UserEntity user) {
+        return user.getAdminRole() == null && user.getRole() == Role.USER;
+    }
+
+    // 트랜잭션이 롤백되면 방금 저장한 로고 파일을 지운다.
+    private String saveLogoUntilRollback(MultipartFile logo) {
+        if (logo == null || logo.isEmpty()) {
+            return null;
+        }
+        String logoUrl = projectLogoStorageService.save(logo);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status != STATUS_COMMITTED) {
+                    projectLogoStorageService.delete(logoUrl);
+                }
+            }
+        });
+        return logoUrl;
+    }
+
+    private void deleteLogoAfterCommit(String logoUrl) {
+        if (logoUrl == null || logoUrl.isBlank()) {
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                projectLogoStorageService.delete(logoUrl);
+            }
+        });
+    }
+
     private boolean changesLeaderOnlyFields(Project project, UpdateProjectRequest request) {
         boolean changesMembers = !CollectionUtils.isEmpty(request.getAddMemberIds())
                 || !CollectionUtils.isEmpty(request.getRemoveMemberIds());
