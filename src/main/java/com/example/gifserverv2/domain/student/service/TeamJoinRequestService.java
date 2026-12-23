@@ -48,14 +48,14 @@ public class TeamJoinRequestService {
      */
     @Transactional(noRollbackFor = StudentException.class)
     public void respond(AuthenticatedUser caller, Long requestId, boolean accept, String rejectReason) {
-        TeamJoinRequest request = teamJoinRequestRepository.findById(requestId)
+        // 같은 요청의 동시 수락과, 같은 학생에 대한 배정·이동과 겹치지 않도록 요청·학생 행을 먼저 잠근다.
+        // 잠근 뒤에 읽어야 다른 트랜잭션이 커밋한 소속을 본다.
+        TeamJoinRequest request = teamJoinRequestRepository.findByIdForUpdate(requestId)
                 .orElseThrow(StudentException::requestNotFound);
-        Project project = request.getProject();
-        requireLeader(project.getId(), caller.userId());
-
-        // 같은 학생에 대한 배정·이동과 겹치지 않도록 학생 행을 잠근 뒤 상태를 다시 확인한다.
         UserEntity student = userRepository.findByIdForUpdate(request.getUserId())
                 .orElseThrow(StudentException::studentNotFound);
+        Project project = request.getProject();
+        requireLeader(project.getId(), caller.userId());
         if (!request.isPending()) {
             throw StudentException.requestClosed();
         }
