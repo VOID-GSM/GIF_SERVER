@@ -5,6 +5,7 @@ import com.example.gifserverv2.global.security.AccessDeniedCode;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -80,6 +81,17 @@ public class GlobalExceptionHandler {
         ResponseEntity<Map<String, Object>> response = buildResponse(HttpStatus.FORBIDDEN, code.getMessage(), request);
         response.getBody().put("code", code.name());
         return response;
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<Map<String, Object>> handleDataIntegrity(DataIntegrityViolationException e, HttpServletRequest request) {
+        if (ConstraintViolations.isUniqueViolation(e)) {
+            log.warn("Unique constraint violation on {} {}: constraint={}", request.getMethod(), request.getRequestURI(),
+                    ConstraintViolations.constraintName(e));
+            return buildResponse(HttpStatus.CONFLICT, "이미 저장된 내용이거나 다른 요청과 겹쳤습니다. 다시 시도해 주세요.", request);
+        }
+        log.error("Data integrity violation on {} {}", request.getMethod(), request.getRequestURI(), e);
+        return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, INTERNAL_ERROR_MESSAGE, request);
     }
 
     @ExceptionHandler(Exception.class)
