@@ -55,7 +55,7 @@ public class TeacherRankVoteController {
             - null이 아닌 칸끼리 같은 팀을 고를 수 없다.
             - 고른 팀은 모두 존재하고 그 학년에 속해야 한다.
             - 다른 학년의 내 투표는 바뀌지 않는다. 같은 본문을 다시 보내도 결과가 같다(멱등).
-            투표 기간(`GET /api/score/period`의 VOTE. 기본 12월 28일 00:00 ~ 12월 29일 23:59:59, 시작일은 MASTER가 변경)에만 저장할 수 있다.
+            투표 기간(`GET /api/score/period`의 VOTE. 기본 12월 1일 00:00 ~ 12월 29일 23:59:59, 시작일은 MASTER가 변경)에만 저장할 수 있다.
             선생님(`adminRole` = MAJOR_TEACHER·GENERAL_TEACHER·MASTER)만 호출할 수 있다. VOID 계정과 `adminRole`이 없는 관리자는 403.
             검사 순서: 본문 형식(grade 1·2) → 권한 → 기간 → 중복 → 존재 → 학년 소속. 그래서 권한이 없어도 본문이 잘못되면 400이다. 응답은 저장 직후 값이다.""")
     @ApiResponses({

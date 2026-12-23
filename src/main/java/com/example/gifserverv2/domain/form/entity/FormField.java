@@ -1,5 +1,6 @@
 package com.example.gifserverv2.domain.form.entity;
 
+import com.example.gifserverv2.global.file.AllowedFileExtensions;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -78,7 +79,11 @@ public class FormField {
         if (normalized.startsWith(".")) {
             normalized = normalized.substring(1);
         }
-        List<String> allowed = getAllowedExtensionList();
+        // "url"은 외부 링크 제출 허용 표시일 뿐 파일 확장자가 아니다.
+        // 링크만 체크한 항목은 확장자 제한이 없는 것으로 본다(클라이언트와 동일한 해석).
+        List<String> allowed = getAllowedExtensionList().stream()
+                .filter(ext -> !AllowedFileExtensions.LINK.equals(ext))
+                .toList();
         return allowed.isEmpty() || allowed.contains(normalized);
     }
 }
