@@ -54,6 +54,13 @@ public class ProjectWriterService {
 
     @Transactional
     public CreatedProject createProject(Long userId, CreateProjectRequest request) {
+        validateCreator(userId);
+        List<Long> memberIds = request.memberIds() == null ? List.of() : request.memberIds().stream()
+                .filter(id -> !id.equals(userId))
+                .distinct()
+                .toList();
+        validateJoinableStudents(memberIds);
+
         Project project = Project.builder()
                 .name(request.name())
                 .teamName(request.teamName())
@@ -70,39 +77,19 @@ public class ProjectWriterService {
                 .build();
         projectMemberRepository.save(leader);
 
-        if (request.memberIds() != null) {
-            List<Long> memberIds = request.memberIds().stream()
-                    .filter(id -> !id.equals(userId))
-                    .toList();
-
-            List<ProjectMember> existingMembers = projectMemberRepository.findAllByUserIdIn(memberIds);
-            if (!existingMembers.isEmpty()) {
-                throw new ProjectException(HttpStatus.CONFLICT, "이미 다른 프로젝트에 소속된 팀원이 포함되어 있습니다.");
-            }
-
-            if (!memberIds.isEmpty()) {
-                List<UserEntity> foundUsers = userRepository.findAllById(memberIds);
-                if (foundUsers.size() != memberIds.size()) {
-                    Set<Long> foundIds = foundUsers.stream().map(UserEntity::getId).collect(Collectors.toSet());
-                    Long missingId = memberIds.stream().filter(id -> !foundIds.contains(id)).findFirst().orElse(null);
-                    throw new ProjectException(HttpStatus.NOT_FOUND, "존재하지 않는 유저입니다. userId: " + missingId);
-                }
-
-                List<ProjectMember> members = memberIds.stream()
-                        .map(memberId -> ProjectMember.builder()
-                                .project(savedProject)
-                                .userId(memberId)
-                                .role(ClientRole.MEMBER)
-                                .build())
-                        .toList();
-                projectMemberRepository.saveAll(members);
-            }
-        }
+        List<ProjectMember> members = memberIds.stream()
+                .map(memberId -> ProjectMember.builder()
+                        .project(savedProject)
+                        .userId(memberId)
+                        .role(ClientRole.MEMBER)
+                        .build())
+                .toList();
+        projectMemberRepository.saveAll(members);
 
         // 관리자 팀 배정 요청을 기다리던 학생이 이 경로로 팀에 들어가면 그 요청은 더는 수락할 수 없다. (#136)
         List<Long> joinedUserIds = new ArrayList<>();
         joinedUserIds.add(userId);
-        if (request.memberIds() != null) joinedUserIds.addAll(request.memberIds());
+        joinedUserIds.addAll(memberIds);
         teamJoinRequestRepository.cancelPendingByUserIds(joinedUserIds);
 
         requestTranslationIfDescribed(savedProject);
