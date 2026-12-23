@@ -23,7 +23,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
-@Import(CoinService.class)
+@Import({CoinService.class, CoinAccountOpener.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class CoinServiceTest {
 

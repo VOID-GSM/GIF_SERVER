@@ -18,6 +18,7 @@ import com.example.gifserverv2.domain.assessment.roadmaking.model.Position;
 import com.example.gifserverv2.domain.assessment.roadmaking.model.Vehicle;
 import com.example.gifserverv2.domain.coin.entity.CoinAccount;
 import com.example.gifserverv2.domain.coin.repository.CoinAccountRepository;
+import com.example.gifserverv2.domain.coin.service.CoinAccountOpener;
 import com.example.gifserverv2.domain.coin.service.CoinService;
 import com.example.gifserverv2.domain.user.entity.Role;
 import com.example.gifserverv2.domain.user.entity.UserEntity;
@@ -46,7 +47,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
-@Import({RoadMakingService.class, ProblemGenerator.class, BoardMapper.class, CoinService.class, AssessmentRankingCalculator.class,
+@Import({RoadMakingService.class, ProblemGenerator.class, BoardMapper.class, CoinService.class, CoinAccountOpener.class, AssessmentRankingCalculator.class,
         RoadMakingServiceTest.Config.class})
 class RoadMakingServiceTest {
 
