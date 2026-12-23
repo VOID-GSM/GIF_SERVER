@@ -31,6 +31,10 @@ public class AdditionalInfoService {
         if (validationMessage != null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, validationMessage);
         }
+        String selfAssignmentMessage = AdminRole.selfAssignmentMessage(request.adminRole(), user.getAdminRole());
+        if (selfAssignmentMessage != null) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, selfAssignmentMessage);
+        }
 
         user.updateAdminAdditionalInfo(
                 request.adminRole(),
