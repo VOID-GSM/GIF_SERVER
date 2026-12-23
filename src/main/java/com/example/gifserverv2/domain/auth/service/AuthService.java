@@ -363,6 +363,10 @@ public class AuthService {
                     }
                     if (isVoidUser) {
                         existing.updateAdminAdditionalInfo(AdminRole.VOID, existing.getName(), existing.getAdminTeam(), existing.isGradeHead());
+                    } else if (existing.getAdminRole() != null
+                            && (role == Role.USER || existing.getAdminRole() == AdminRole.VOID)) {
+                        // 관리자 테스트 이메일이나 VOID 이메일에서 빠진 계정에 남아 있던 관리자 권한을 회수한다
+                        existing.revokeAdminRole(role);
                     }
                     return existing;
                 })
