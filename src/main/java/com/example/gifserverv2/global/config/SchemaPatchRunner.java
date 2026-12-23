@@ -177,6 +177,7 @@ public class SchemaPatchRunner implements ApplicationRunner {
             // 동시 요청 중복 행 방지 (#366). 기존 중복 행이 있으면 만들지 못하고 에러 로그만 남긴다
             new TableIndexSpec("form_submit", IndexSpec.unique("uk_form_submit_form_project", "form_id, project_id")),
             new TableIndexSpec("score", IndexSpec.unique("uk_score_project_evaluator", "project_id, evaluator_id")),
+            new TableIndexSpec("project_member", IndexSpec.unique("uk_project_member_project_user", "project_id, user_id")),
             // 마이페이지 내가 쓴 댓글·좋아요한 프로젝트 목록 (#248)
             new TableIndexSpec("project_comment", new IndexSpec("idx_project_comment_user", "user_id, created_at")),
             new TableIndexSpec("project_like", new IndexSpec("idx_project_like_user", "user_id, created_at")),
