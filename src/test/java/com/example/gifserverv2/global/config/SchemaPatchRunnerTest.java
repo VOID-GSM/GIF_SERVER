@@ -155,6 +155,35 @@ class SchemaPatchRunnerTest {
                 .isEqualTo(1);
     }
 
+    @Test
+    void 아이템_보유_테이블에_사용자_아이템_UNIQUE_인덱스를_추가한다() {
+        createUserItemTable();
+
+        runner.run(null);
+
+        assertThat(indexNames("USER_ITEM")).contains("UK_USER_ITEM_USER_ITEM");
+        jdbc.update("INSERT INTO user_item (user_id, item_id, is_equipped) VALUES (1, 1, FALSE)");
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO user_item (user_id, item_id, is_equipped) VALUES (1, 1, FALSE)"))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void 아이템_보유_중복_행이_있으면_UNIQUE_인덱스를_만들지_못해도_실행은_계속된다() {
+        createUserItemTable();
+        jdbc.update("INSERT INTO user_item (user_id, item_id, is_equipped) VALUES (1, 1, FALSE)");
+        jdbc.update("INSERT INTO user_item (user_id, item_id, is_equipped) VALUES (1, 1, FALSE)");
+
+        assertThatCode(() -> runner.run(null)).doesNotThrowAnyException();
+
+        assertThat(indexNames("USER_ITEM")).doesNotContain("UK_USER_ITEM_USER_ITEM");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM user_item", Integer.class)).isEqualTo(2);
+    }
+
+    private void createUserItemTable() {
+        jdbc.execute("CREATE TABLE user_item (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, "
+                + "user_id BIGINT NOT NULL, item_id BIGINT NOT NULL, is_equipped BOOLEAN NOT NULL)");
+    }
+
     private java.util.List<String> indexNames(String table) {
         return jdbc.queryForList(
                 "SELECT UPPER(INDEX_NAME) FROM INFORMATION_SCHEMA.INDEXES WHERE UPPER(TABLE_NAME) = ?", String.class, table);

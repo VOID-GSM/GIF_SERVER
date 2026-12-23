@@ -66,6 +66,7 @@ class GoogleOAuthFlowServiceReturnToTest {
 
         assertThat(response.returnTo()).isEqualTo("/projects/12?tab=comments");
         assertThat(response.accessToken()).isEqualTo("jwt");
+        assertThat(response.profileCompleted()).isFalse();
         googleServer.verify();
     }
 
@@ -102,6 +103,6 @@ class GoogleOAuthFlowServiceReturnToTest {
 
     private OAuthSignInResponse signedIn() {
         return new OAuthSignInResponse("jwt", 2L, "guest@gmail.com", "게스트", null, null, "EXTERNAL",
-                "EXTERNAL", null, null, false, false, null, null);
+                "EXTERNAL", null, null, false, false, null, false, null);
     }
 }

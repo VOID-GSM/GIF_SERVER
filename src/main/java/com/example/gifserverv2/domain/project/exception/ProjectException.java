@@ -29,6 +29,26 @@ public class ProjectException extends ResponseStatusException {
         return new ProjectException(HttpStatus.CONFLICT, "이미 팀원으로 등록된 유저입니다.");
     }
 
+    public static ProjectException alreadyInProject() {
+        return new ProjectException(HttpStatus.CONFLICT, "이미 다른 프로젝트에 소속되어 있습니다.");
+    }
+
+    public static ProjectException memberInOtherProject() {
+        return new ProjectException(HttpStatus.CONFLICT, "이미 다른 프로젝트에 소속된 팀원이 포함되어 있습니다.");
+    }
+
+    public static ProjectException creatorNotStudent() {
+        return new ProjectException(HttpStatus.FORBIDDEN, "학생만 프로젝트를 만들 수 있습니다.");
+    }
+
+    public static ProjectException memberNotStudent() {
+        return new ProjectException(HttpStatus.BAD_REQUEST, "학생만 팀원으로 추가할 수 있습니다.");
+    }
+
+    public static ProjectException userNotFound(Long userId) {
+        return new ProjectException(HttpStatus.NOT_FOUND, "존재하지 않는 유저입니다. userId: " + userId);
+    }
+
     public static ProjectException linkNotFound() {
         return new ProjectException(HttpStatus.NOT_FOUND, "링크를 찾을 수 없습니다.");
     }

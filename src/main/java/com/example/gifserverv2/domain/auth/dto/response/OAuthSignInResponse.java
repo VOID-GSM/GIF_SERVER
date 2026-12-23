@@ -30,6 +30,8 @@ public record OAuthSignInResponse(
         boolean studentCouncil,
         @Schema(description = "학생 팀 내 역할. LEADER / MEMBER. 학생이 아니거나 추가 정보 미입력이면 null", example = "LEADER")
         String clientRole,
+        @Schema(description = "외부 사용자가 이름·휴대전화번호를 입력했는지. 학생·선생님·Google 관리자는 항상 true. false면 `POST /api/auth/external/profile`로 입력받는다", example = "true")
+        boolean profileCompleted,
         @Schema(description = "로그인 시작 시 넘긴 복귀 경로. 없거나 허용되지 않은 경로면 null", example = "/project/1")
         String returnTo) {
 
@@ -38,6 +40,6 @@ public record OAuthSignInResponse(
      */
     public OAuthSignInResponse withReturnTo(String returnTo) {
         return new OAuthSignInResponse(accessToken, userId, email, name, studentNumber, grade, role,
-                accountType, adminRole, adminTeam, gradeHead, studentCouncil, clientRole, returnTo);
+                accountType, adminRole, adminTeam, gradeHead, studentCouncil, clientRole, profileCompleted, returnTo);
     }
 }

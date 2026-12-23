@@ -92,6 +92,81 @@ public class SchemaPatchRunner implements ApplicationRunner {
                             "teacher_id BIGINT NOT NULL, " +
                             "PRIMARY KEY (notice_id, teacher_id), " +
                             "CONSTRAINT fk_notice_tagged_teacher_notice FOREIGN KEY (notice_id) REFERENCES notice (id))"),
+            // 외부 사용자 이름·전화번호. 2027-01-08 파기 (#351)
+            new TableSpec("external_profile",
+                    "CREATE TABLE IF NOT EXISTS external_profile (" +
+                            "id BIGINT NOT NULL AUTO_INCREMENT, " +
+                            "user_id BIGINT NOT NULL, " +
+                            "name VARCHAR(50) NULL, " +
+                            "phone_encrypted VARCHAR(255) NULL, " +
+                            "phone_hash VARCHAR(64) NULL, " +
+                            "over14_confirmed TINYINT(1) NOT NULL DEFAULT 0, " +
+                            "terms_agreed_at DATETIME(6) NOT NULL, " +
+                            "created_at DATETIME(6) NOT NULL, " +
+                            "purged_at DATETIME(6) NULL, " +
+                            "PRIMARY KEY (id), " +
+                            "CONSTRAINT uk_external_profile_user UNIQUE (user_id), " +
+                            "CONSTRAINT uk_external_profile_phone_hash UNIQUE (phone_hash), " +
+                            "CONSTRAINT fk_external_profile_user FOREIGN KEY (user_id) REFERENCES users (id))"),
+            // 선생님 순위 투표 (#350)
+            new TableSpec("teacher_rank_vote",
+                    "CREATE TABLE IF NOT EXISTS teacher_rank_vote (" +
+                            "id BIGINT NOT NULL AUTO_INCREMENT, " +
+                            "evaluator_id BIGINT NOT NULL, " +
+                            "grade INT NOT NULL, " +
+                            "vote_rank INT NOT NULL, " +
+                            "project_id BIGINT NOT NULL, " +
+                            "created_at DATETIME(6) NOT NULL, " +
+                            "updated_at DATETIME(6) NOT NULL, " +
+                            "PRIMARY KEY (id), " +
+                            "CONSTRAINT uk_teacher_rank_vote_evaluator_grade_rank UNIQUE (evaluator_id, grade, vote_rank), " +
+                            "CONSTRAINT uk_teacher_rank_vote_evaluator_grade_project UNIQUE (evaluator_id, grade, project_id))",
+                    new IndexSpec("idx_teacher_rank_vote_grade", "grade")),
+            // 외부 사용자 이름·전화번호. 2027-01-08 파기 (#351)
+            new TableSpec("external_profile",
+                    "CREATE TABLE IF NOT EXISTS external_profile (" +
+                            "id BIGINT NOT NULL AUTO_INCREMENT, " +
+                            "user_id BIGINT NOT NULL, " +
+                            "name VARCHAR(50) NULL, " +
+                            "phone_encrypted VARCHAR(255) NULL, " +
+                            "phone_hash VARCHAR(64) NULL, " +
+                            "over14_confirmed TINYINT(1) NOT NULL DEFAULT 0, " +
+                            "terms_agreed_at DATETIME(6) NOT NULL, " +
+                            "created_at DATETIME(6) NOT NULL, " +
+                            "purged_at DATETIME(6) NULL, " +
+                            "PRIMARY KEY (id), " +
+                            "CONSTRAINT uk_external_profile_user UNIQUE (user_id), " +
+                            "CONSTRAINT uk_external_profile_phone_hash UNIQUE (phone_hash), " +
+                            "CONSTRAINT fk_external_profile_user FOREIGN KEY (user_id) REFERENCES users (id))"),
+            // 인기상·워스트상 투표 (#352)
+            new TableSpec("award_vote",
+                    "CREATE TABLE IF NOT EXISTS award_vote (" +
+                            "id BIGINT NOT NULL AUTO_INCREMENT, " +
+                            "user_id BIGINT NOT NULL, " +
+                            "account_type VARCHAR(20) NOT NULL, " +
+                            "award_type VARCHAR(20) NOT NULL, " +
+                            "grade INT NOT NULL, " +
+                            "project_id BIGINT NOT NULL, " +
+                            "created_at DATETIME(6) NOT NULL, " +
+                            "updated_at DATETIME(6) NOT NULL, " +
+                            "PRIMARY KEY (id), " +
+                            "CONSTRAINT uk_award_vote_user_type_grade UNIQUE (user_id, award_type, grade))",
+                    new IndexSpec("idx_award_vote_type_grade", "award_type, grade")),
+            new TableSpec("award_setting",
+                    "CREATE TABLE IF NOT EXISTS award_setting (" +
+                            "id BIGINT NOT NULL, " +
+                            "student_enabled TINYINT(1) NOT NULL DEFAULT 0, " +
+                            "teacher_enabled TINYINT(1) NOT NULL DEFAULT 0, " +
+                            "external_enabled TINYINT(1) NOT NULL DEFAULT 0, " +
+                            "worst_enabled TINYINT(1) NOT NULL DEFAULT 0, " +
+                            "start_at DATETIME(6) NULL, " +
+                            "end_at DATETIME(6) NULL, " +
+                            "popular_published TINYINT(1) NOT NULL DEFAULT 0, " +
+                            "worst_published TINYINT(1) NOT NULL DEFAULT 0, " +
+                            "show_vote_count TINYINT(1) NOT NULL DEFAULT 0, " +
+                            "updated_at DATETIME(6) NULL, " +
+                            "updated_by BIGINT NULL, " +
+                            "PRIMARY KEY (id))"),
     };
 
     /**
@@ -102,6 +177,8 @@ public class SchemaPatchRunner implements ApplicationRunner {
             // 마이페이지 내가 쓴 댓글·좋아요한 프로젝트 목록 (#248)
             new TableIndexSpec("project_comment", new IndexSpec("idx_project_comment_user", "user_id, created_at")),
             new TableIndexSpec("project_like", new IndexSpec("idx_project_like_user", "user_id, created_at")),
+            // 같은 아이템 중복 보유 방지 (#363). 기존 중복 행이 있으면 만들지 못하고 에러 로그만 남긴다
+            new TableIndexSpec("user_item", IndexSpec.unique("uk_user_item_user_item", "user_id, item_id")),
     };
 
     /**
@@ -158,6 +235,8 @@ public class SchemaPatchRunner implements ApplicationRunner {
             new ColumnTypeSpec("users", "client_role", "VARCHAR(20) NULL"),
             new ColumnTypeSpec("cat_chase_judgment", "judgment", "VARCHAR(20) NOT NULL"),
             new ColumnTypeSpec("cat_chase_judgment", "confidence", "VARCHAR(20) NULL"),
+            // ScoreCategory.VOTE 추가 (#350)
+            new ColumnTypeSpec("evaluation_period", "category", "VARCHAR(20) NOT NULL"),
     };
 
     /**
@@ -226,7 +305,8 @@ public class SchemaPatchRunner implements ApplicationRunner {
             if (indexExists(connection, table, index.name())) {
                 return;
             }
-            execute(connection, "CREATE INDEX " + index.name() + " ON " + table + " (" + index.columns() + ")");
+            execute(connection, "CREATE " + (index.unique() ? "UNIQUE " : "") + "INDEX " + index.name()
+                    + " ON " + table + " (" + index.columns() + ")");
             log.warn("[SchemaPatch] Table {}: created missing index {}.", table, index.name());
         } catch (Exception e) {
             log.error("[SchemaPatch] Error while checking/creating index {}.{}.", table, index.name(), e);
@@ -367,7 +447,14 @@ public class SchemaPatchRunner implements ApplicationRunner {
         }
     }
 
-    private record IndexSpec(String name, String columns) {
+    private record IndexSpec(String name, String columns, boolean unique) {
+        IndexSpec(String name, String columns) {
+            this(name, columns, false);
+        }
+
+        static IndexSpec unique(String name, String columns) {
+            return new IndexSpec(name, columns, true);
+        }
     }
 
     private record TableIndexSpec(String table, IndexSpec index) {

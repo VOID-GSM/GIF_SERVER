@@ -1,0 +1,113 @@
+package com.example.gifserverv2.domain.award.entity;
+
+import com.example.gifserverv2.domain.user.entity.AccountType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDateTime;
+
+/**
+ * 인기상·워스트상 투표 설정(#352). 행은 하나(id = 1)뿐이고 첫 PATCH 때 만든다.
+ * 행이 없으면 defaults() 로 모두 꺼진 상태를 쓴다(아무도 투표 못 하고 아무것도 공개 안 됨).
+ */
+@Entity
+@Table(name = "award_setting")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class AwardSettingJpaEntity {
+
+    public static final Long SINGLETON_ID = 1L;
+
+    @Id
+    @Column(name = "id")
+    private Long id;
+
+    @Column(name = "student_enabled", nullable = false)
+    private boolean studentEnabled;
+
+    @Column(name = "teacher_enabled", nullable = false)
+    private boolean teacherEnabled;
+
+    @Column(name = "external_enabled", nullable = false)
+    private boolean externalEnabled;
+
+    @Column(name = "worst_enabled", nullable = false)
+    private boolean worstEnabled;
+
+    @Column(name = "start_at")
+    private LocalDateTime startAt;
+
+    @Column(name = "end_at")
+    private LocalDateTime endAt;
+
+    @Column(name = "popular_published", nullable = false)
+    private boolean popularPublished;
+
+    @Column(name = "worst_published", nullable = false)
+    private boolean worstPublished;
+
+    @Column(name = "show_vote_count", nullable = false)
+    private boolean showVoteCount;
+
+    @Column(name = "updated_at")
+    private LocalDateTime updatedAt;
+
+    @Column(name = "updated_by")
+    private Long updatedBy;
+
+    public static AwardSettingJpaEntity defaults() {
+        AwardSettingJpaEntity setting = new AwardSettingJpaEntity();
+        setting.id = SINGLETON_ID;
+        return setting;
+    }
+
+    public boolean isVoterEnabled(AccountType accountType) {
+        return switch (accountType) {
+            case STUDENT -> studentEnabled;
+            case TEACHER -> teacherEnabled;
+            case EXTERNAL -> externalEnabled;
+        };
+    }
+
+    public boolean isTypeEnabled(AwardType type) {
+        return type != AwardType.WORST || worstEnabled;
+    }
+
+    public boolean isPublished(AwardType type) {
+        return switch (type) {
+            case POPULAR -> popularPublished;
+            case WORST -> worstPublished;
+        };
+    }
+
+    public boolean isVotingOpen(LocalDateTime now) {
+        return startAt != null && endAt != null && !now.isBefore(startAt) && !now.isAfter(endAt);
+    }
+
+    /** null 인자는 기존 값을 유지한다(부분 수정). */
+    public void update(Boolean studentEnabled, Boolean teacherEnabled, Boolean externalEnabled, Boolean worstEnabled,
+                       LocalDateTime startAt, LocalDateTime endAt,
+                       Boolean popularPublished, Boolean worstPublished, Boolean showVoteCount,
+                       Long updatedBy, LocalDateTime now) {
+        this.studentEnabled = valueOr(studentEnabled, this.studentEnabled);
+        this.teacherEnabled = valueOr(teacherEnabled, this.teacherEnabled);
+        this.externalEnabled = valueOr(externalEnabled, this.externalEnabled);
+        this.worstEnabled = valueOr(worstEnabled, this.worstEnabled);
+        this.startAt = startAt != null ? startAt : this.startAt;
+        this.endAt = endAt != null ? endAt : this.endAt;
+        this.popularPublished = valueOr(popularPublished, this.popularPublished);
+        this.worstPublished = valueOr(worstPublished, this.worstPublished);
+        this.showVoteCount = valueOr(showVoteCount, this.showVoteCount);
+        this.updatedBy = updatedBy;
+        this.updatedAt = now;
+    }
+
+    private static boolean valueOr(Boolean value, boolean current) {
+        return value != null ? value : current;
+    }
+}

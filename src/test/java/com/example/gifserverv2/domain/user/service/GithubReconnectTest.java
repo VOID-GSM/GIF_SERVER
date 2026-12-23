@@ -37,7 +37,8 @@ import static org.mockito.BDDMockito.given;
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
-@Import({UserService.class, CoinSyncService.class, CoinService.class})
+@Import({UserService.class, CoinSyncService.class, CoinService.class,
+        ExternalProfileService.class, PhoneNumberCipher.class})
 class GithubReconnectTest {
 
     @Autowired UserService userService;

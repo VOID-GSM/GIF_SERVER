@@ -7,6 +7,7 @@ import com.example.gifserverv2.domain.user.entity.AdminRole;
 import com.example.gifserverv2.domain.user.entity.Role;
 import com.example.gifserverv2.domain.user.entity.UserEntity;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
+import com.example.gifserverv2.domain.user.service.ExternalProfileService;
 import com.example.gifserverv2.global.config.OAuthProperties;
 import com.example.gifserverv2.global.security.JwtTokenProvider;
 import org.slf4j.Logger;
@@ -46,6 +47,7 @@ public class AuthService {
     private final UserRepository userRepository;
     private final JwtTokenProvider jwtTokenProvider;
     private final OAuthProperties oauthProperties;
+    private final ExternalProfileService externalProfileService;
 
     @Value("${app.void-emails:}")
     private List<String> voidEmails;
@@ -57,11 +59,13 @@ public class AuthService {
     public AuthService(DataGsmOAuthClient dataGsmOAuthClient,
                        UserRepository userRepository,
                        JwtTokenProvider jwtTokenProvider,
-                       OAuthProperties oauthProperties) {
+                       OAuthProperties oauthProperties,
+                       ExternalProfileService externalProfileService) {
         this.dataGsmOAuthClient = dataGsmOAuthClient;
         this.userRepository = userRepository;
         this.jwtTokenProvider = jwtTokenProvider;
         this.oauthProperties = oauthProperties;
+        this.externalProfileService = externalProfileService;
     }
 
     @Transactional
@@ -176,6 +180,7 @@ public class AuthService {
                     user.isGradeHead(),
                     user.isStudentCouncil(),
                     user.getClientRole() != null ? user.getClientRole().name() : null,
+                    externalProfileService.isProfileCompleted(user),
                     null);
         } catch (DataGsmException e) {
             log.warn("DataGSM OAuth error: status={}, message={}", e.getStatusCode(), e.getMessage());
@@ -213,6 +218,7 @@ public class AuthService {
                 user.isGradeHead(),
                 user.isStudentCouncil(),
                 user.getClientRole() != null ? user.getClientRole().name() : null,
+                externalProfileService.isProfileCompleted(user),
                 null);
     }
 
@@ -262,6 +268,11 @@ public class AuthService {
     private UserEntity findOrCreateExternalUser(String email, String name) {
         return userRepository.findByEmail(email)
                 .map(existing -> {
+                    // VOID 이메일에서 빠진 교외 Google 계정은 외부 사용자로 되돌린다
+                    if (existing.getAdminRole() == AdminRole.VOID && !isVoidEmail(email)
+                            && !SCHOOL_EMAIL.matcher(email).matches()) {
+                        existing.revokeAdminRole(Role.EXTERNAL);
+                    }
                     if (existing.getEffectiveRole() != Role.EXTERNAL) {
                         log.warn("Google login blocked for non-external account: email='{}'", email);
                         throw new ResponseStatusException(HttpStatus.FORBIDDEN, "교내 계정은 DataGSM 로그인을 이용해주세요.");
@@ -357,6 +368,10 @@ public class AuthService {
                     }
                     if (isVoidUser) {
                         existing.updateAdminAdditionalInfo(AdminRole.VOID, existing.getName(), existing.getAdminTeam(), existing.isGradeHead());
+                    } else if (existing.getAdminRole() != null
+                            && (role == Role.USER || existing.getAdminRole() == AdminRole.VOID)) {
+                        // 관리자 테스트 이메일이나 VOID 이메일에서 빠진 계정에 남아 있던 관리자 권한을 회수한다
+                        existing.revokeAdminRole(role);
                     }
                     return existing;
                 })

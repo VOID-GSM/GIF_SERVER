@@ -33,12 +33,13 @@ public class AdditionalInfoController {
     @Operation(summary = "선생님 추가 정보 입력", description = """
             선생님(`role=ADMIN`)만 호출할 수 있다. 선생님 역할(`adminRole`), 이름, 학년부장 여부를 저장한다.
             `adminRole`은 보통 `MAJOR_TEACHER`(전공) 또는 `GENERAL_TEACHER`(일반 교과)를 보낸다. 담당 팀(`adminTeam`)은 초기화된다.
+            `VOID`는 이미 VOID인 계정만 보낼 수 있다(VOID는 `APP_VOID_EMAILS`로만 부여).
             응답: `{ "accessToken": "새 토큰" }`""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "저장 성공, 새 accessToken 반환"),
             @ApiResponse(responseCode = "400", description = "adminRole 또는 name 누락"),
             @ApiResponse(responseCode = "401", description = "로그인하지 않았거나 사용자를 찾을 수 없음"),
-            @ApiResponse(responseCode = "403", description = "선생님 계정이 아님")
+            @ApiResponse(responseCode = "403", description = "선생님 계정이 아님, VOID가 아닌 계정이 VOID를 고름")
     })
     @PostMapping("/admin")
     public ResponseEntity<Map<String, String>> updateAdminInfo(

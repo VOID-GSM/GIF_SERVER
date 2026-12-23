@@ -1,0 +1,22 @@
+package com.example.gifserverv2.domain.award.dto.response;
+
+import com.example.gifserverv2.domain.award.entity.AwardType;
+import io.swagger.v3.oas.annotations.media.Schema;
+
+import java.util.List;
+
+@Schema(description = "인기상·워스트상 투표 결과(관리자). 학년에서 빠진 팀에 들어간 표는 세지 않는다. 투표자 유형을 꺼도 이미 한 표는 센다")
+public record GetAwardResultResponse(
+        @Schema(description = "상 종류", example = "POPULAR")
+        AwardType type,
+        @Schema(description = "학년", example = "1")
+        int grade,
+        @Schema(description = "집계에 들어간 표 수", example = "30")
+        int totalVotes,
+        @Schema(description = "수상팀 프로젝트 ID. 표가 없으면 빈 배열. 공동 수상이면 여러 개", example = "[12]")
+        List<Long> winnerProjectIds,
+        @Schema(description = "인기상에서 최다 득표가 동점이었고 선생님 심사 결과로 수상팀이 정해졌으면 true. 워스트상은 항상 false", example = "false")
+        boolean decidedByJudging,
+        @Schema(description = "학년의 모든 후보(0표 포함), 순위 순")
+        List<GetAwardResultEntryResponse> entries
+) {}

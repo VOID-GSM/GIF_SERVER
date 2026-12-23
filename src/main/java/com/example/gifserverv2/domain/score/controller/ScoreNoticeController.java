@@ -12,7 +12,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
-@Tag(name = "성적 공지", description = "MASTER가 현재 점수로 성적을 공지(스냅샷 저장)하면 학생·선생님이 공지된 결과를 조회한다.")
+@Tag(name = "성적 공지", description = "MASTER가 현재 선생님 순위 투표 결과로 성적을 공지(학년별 순위 스냅샷 저장)하면 학생·선생님이 공지된 결과를 조회한다. 순위 규칙은 `순위 투표` 태그 참고.")
 @RestController
 @RequestMapping("/api/score/notice")
 public class ScoreNoticeController {
@@ -23,9 +23,13 @@ public class ScoreNoticeController {
         this.scoreNoticeService = scoreNoticeService;
     }
 
-    @Operation(summary = "성적 공지 (MASTER)", description = "현재 점수로 프로젝트별 평균 점수 스냅샷을 저장하고 모든 사용자에게 알림을 보낸다. 다시 호출하면 새 공지가 생기고 조회 시 가장 최근 공지가 보인다.")
+    @Operation(summary = "성적 공지 (MASTER)", description = """
+            현재 투표 결과로 학년별 순위 스냅샷을 저장하고 모든 사용자에게 알림을 보낸다. 다시 호출하면 새 공지가 생기고 조회 시 가장 최근 공지가 보인다.
+            - 학년 1 → 2 순서, 학년 안에서는 순위 순서로 담긴다. 1학년·2학년 어디에도 속하지 않는 프로젝트(팀원 없음 등)는 빠진다. 팀원 학년이 섞인 프로젝트는 학년마다 한 줄씩 나올 수 있다.
+            - 득표 총점 = 1등 표 × 5 + 2등 표 × 3 + 3등 표 × 1. 순위는 총점 → 1등 표 수 → 2등 표 수 순으로 비교하고, 셋이 모두 같으면 같은 순위(`isTied=true`)다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "공지 성공"),
+            @ApiResponse(responseCode = "401", description = "로그인하지 않음"),
             @ApiResponse(responseCode = "403", description = "선생님이 아니거나 MASTER가 아님"),
             @ApiResponse(responseCode = "500", description = "공지 저장 실패")
     })
@@ -36,9 +40,20 @@ public class ScoreNoticeController {
         return ResponseEntity.noContent().build();
     }
 
-    @Operation(summary = "최근 성적 공지 조회", description = "학생·선생님 모두 호출할 수 있다. 공지가 없으면 `isPublished=false`, `scores=[]`를 반환한다.")
+    @Operation(summary = "최근 성적 공지 조회", description = """
+            학생·선생님 모두 호출할 수 있다. 공지가 없으면 `isPublished=false`, `scores=[]`를 반환한다.
+            #350(순위 투표) 이후 공지는 `scores`에 학년·순위·득표 총점·1·2·3등 표 수·공동 여부가 담긴다. 그 이전 공지에서는 이 필드들이 null이고 `averageScore`(선생님 총점 평균)·`scoreCount`만 의미가 있다.
+            `popular`/`worst`(#352): 학년별 인기상·워스트상 수상팀이 담긴다(공개했지만 표가 없으면 빈 배열).
+            - `popular`: 성적 공지가 발행(`isPublished=true`)되고 MASTER가 공개했을 때만 담긴다. 그 전에는 null.
+            - `worst`: MASTER가 공개하면 성적 공지 유무(`isPublished`)와 상관없이 담긴다. 그 전에는 null.
+            - 수상팀만 담는다(탈락팀 득표·선생님 심사 값은 공개하지 않는다). 순서는 학년 1 → 2, 학년 안에서 프로젝트 ID 순.
+            - 인기상은 득표 → 선생님 심사 총점 → 1등 표 → 2등 표 순으로 정하고, 넷이 모두 같으면 공동 수상. 워스트상은 득표가 같으면 모두 수상. 공동 수상이면 `isTied=true`.
+            - 득표수 공개(`showVoteCount`)를 끄면 `voteCount`·`voteRate`는 null.
+            - 조회 시점에 실시간으로 계산한다(공개는 투표 종료 후에만 가능하다).""")
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "조회 성공")
+            @ApiResponse(responseCode = "200", description = "조회 성공"),
+            @ApiResponse(responseCode = "401", description = "로그인하지 않음"),
+            @ApiResponse(responseCode = "403", description = "외부 사용자")
     })
     @GetMapping
     public ResponseEntity<GetScoreNoticeResponse> getCurrent() {

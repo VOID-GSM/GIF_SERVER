@@ -33,6 +33,7 @@ public class UserService {
     private final GithubOAuthClient githubOAuthClient;
     private final ProjectMemberRepository projectMemberRepository;
     private final JwtTokenProvider jwtTokenProvider;
+    private final ExternalProfileService externalProfileService;
 
     @Transactional(readOnly = true)
     public UserEntity requireUser(Long userId) {
@@ -80,6 +81,10 @@ public class UserService {
             String validationMessage = AdminRole.subjectTeacherValidationMessage(newAdminRole);
             if (validationMessage != null) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, validationMessage);
+            }
+            String selfAssignmentMessage = AdminRole.selfAssignmentMessage(newAdminRole, user.getAdminRole());
+            if (selfAssignmentMessage != null) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, selfAssignmentMessage);
             }
 
             String newAdminTeam = request.adminTeam() != null ? request.adminTeam() : user.getAdminTeam();
@@ -182,6 +187,7 @@ public class UserService {
                 user.getGithubUsername(),
                 user.getGithubAvatarUrl(),
                 user.getCoinBalance(),
+                externalProfileService.isProfileCompleted(user),
                 accessToken
         );
     }
