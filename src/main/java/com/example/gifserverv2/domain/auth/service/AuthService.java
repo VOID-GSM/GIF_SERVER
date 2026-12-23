@@ -51,6 +51,7 @@ public class AuthService {
     private final OAuthProperties oauthProperties;
     private final ExternalProfileService externalProfileService;
     private final TransactionTemplate transactionTemplate;
+    private final RefreshTokenService refreshTokenService;
 
     @Value("${app.void-emails:}")
     private List<String> voidEmails;
@@ -64,21 +65,23 @@ public class AuthService {
                        JwtTokenProvider jwtTokenProvider,
                        OAuthProperties oauthProperties,
                        ExternalProfileService externalProfileService,
-                       PlatformTransactionManager transactionManager) {
+                       PlatformTransactionManager transactionManager,
+                       RefreshTokenService refreshTokenService) {
         this.dataGsmOAuthClient = dataGsmOAuthClient;
         this.userRepository = userRepository;
         this.jwtTokenProvider = jwtTokenProvider;
         this.oauthProperties = oauthProperties;
         this.externalProfileService = externalProfileService;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.refreshTokenService = refreshTokenService;
     }
 
-    public OAuthSignInResponse signIn(OAuthSignInRequest request) {
-        return signIn(request.authCode(), request.redirectUri(), request.codeVerifier());
+    public SignInResult signIn(OAuthSignInRequest request, String previousRefreshToken) {
+        return signIn(request.authCode(), request.redirectUri(), request.codeVerifier(), previousRefreshToken);
     }
 
     // DataGSM 호출이 느려도 DB 커넥션을 붙잡지 않도록, 사용자 저장만 트랜잭션에서 한다
-    public OAuthSignInResponse signIn(String authCode, String redirectUri, String codeVerifier) {
+    public SignInResult signIn(String authCode, String redirectUri, String codeVerifier, String previousRefreshToken) {
         assertAllowedRedirectUri(redirectUri);
 
         try {
@@ -174,24 +177,9 @@ public class AuthService {
             boolean signInStudentCouncil = studentCouncil;
             return transactionTemplate.execute(status -> {
                 UserEntity user = findOrCreateUser(email, signInName, signInStudentNumber, signInRole, signInGrade, signInStudentCouncil);
-                String accessToken = jwtTokenProvider.createToken(user);
-
-                return new OAuthSignInResponse(
-                        accessToken,
-                        user.getId(),
-                        user.getEmail(),
-                        user.getName(),
-                        user.getStudentNumber(),
-                        user.getGrade(),
-                        user.getRole().name(),
-                        AccountType.of(user).name(),
-                        user.getAdminRole() != null ? user.getAdminRole().name() : null,
-                        user.getAdminTeam(),
-                        user.isGradeHead(),
-                        user.isStudentCouncil(),
-                        user.getClientRole() != null ? user.getClientRole().name() : null,
-                        externalProfileService.isProfileCompleted(user),
-                        null);
+                // 로그인 실패 시에는 이전 refresh token 을 건드리지 않도록 사용자 저장이 끝난 뒤 발급한다
+                IssuedRefreshToken refreshToken = refreshTokenService.issue(user.getId(), previousRefreshToken);
+                return new SignInResult(toSignInResponse(jwtTokenProvider.createToken(user), user), refreshToken);
             });
         } catch (DataGsmException e) {
             log.warn("DataGSM OAuth error: status={}, message={}", e.getStatusCode(), e.getMessage());
@@ -200,7 +188,7 @@ public class AuthService {
     }
 
     @Transactional
-    public OAuthSignInResponse signInWithGoogle(String accessToken, Map userInfo) {
+    public SignInResult signInWithGoogle(String accessToken, Map userInfo, String previousRefreshToken) {
         String email = userInfo.get("email") != null ? userInfo.get("email").toString() : null;
         String name = userInfo.get("name") != null ? userInfo.get("name").toString() : null;
 
@@ -213,10 +201,14 @@ public class AuthService {
         UserEntity user = isVoidEmail(email) && isEmailVerified(userInfo)
                 ? findOrCreateVoidAdmin(email, displayName)
                 : findOrCreateExternalUser(email, displayName);
-        String token = jwtTokenProvider.createToken(user);
+        IssuedRefreshToken refreshToken = refreshTokenService.issue(user.getId(), previousRefreshToken);
+        return new SignInResult(toSignInResponse(jwtTokenProvider.createToken(user), user), refreshToken);
+    }
 
+    private OAuthSignInResponse toSignInResponse(String accessToken, UserEntity user) {
         return new OAuthSignInResponse(
-                token,
+                accessToken,
+                jwtTokenProvider.getAccessTokenValiditySeconds(),
                 user.getId(),
                 user.getEmail(),
                 user.getName(),

@@ -6,6 +6,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 public record OAuthSignInResponse(
         @Schema(description = "API 호출에 사용할 JWT. Authorization: Bearer 헤더로 보낸다", example = "eyJhbGciOiJIUzI1NiJ9...")
         String accessToken,
+        @Schema(description = "accessToken 유효 시간(초). 프론트 인증 쿠키 maxAge에 쓴다", example = "3600")
+        long accessTokenExpiresIn,
         @Schema(description = "사용자 ID", example = "1")
         Long userId,
         @Schema(description = "이메일", example = "s24001@gsm.hs.kr")
@@ -39,7 +41,7 @@ public record OAuthSignInResponse(
      * 로그인 시작 시 받은 복귀 경로를 담은 응답을 만든다.
      */
     public OAuthSignInResponse withReturnTo(String returnTo) {
-        return new OAuthSignInResponse(accessToken, userId, email, name, studentNumber, grade, role,
+        return new OAuthSignInResponse(accessToken, accessTokenExpiresIn, userId, email, name, studentNumber, grade, role,
                 accountType, adminRole, adminTeam, gradeHead, studentCouncil, clientRole, profileCompleted, returnTo);
     }
 }

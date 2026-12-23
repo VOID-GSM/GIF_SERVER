@@ -66,6 +66,8 @@ class AuthServiceTest {
     private ExternalProfileService externalProfileService;
     @Mock
     private PlatformTransactionManager transactionManager;
+    @Mock
+    private RefreshTokenService refreshTokenService;
 
     private AuthService authService;
     private TokenResponse tokenResponse;
@@ -75,7 +77,7 @@ class AuthServiceTest {
         OAuthProperties oauthProperties = new OAuthProperties();
         oauthProperties.getDatagsm().setRedirectUris(List.of(REDIRECT_URI));
         authService = new AuthService(dataGsmOAuthClient, userRepository, jwtTokenProvider, oauthProperties,
-                externalProfileService, transactionManager);
+                externalProfileService, transactionManager, refreshTokenService);
 
         tokenResponse = new TokenResponse();
         tokenResponse.setAccessToken("dg-token");
@@ -98,11 +100,41 @@ class AuthServiceTest {
     }
 
     @Test
+    void DataGSM_로그인은_이전_쿠키_토큰을_넘겨_refresh_token을_발급하고_accessToken_유효_시간을_담는다() {
+        givenUserInfo(studentInfo(2, 2101));
+        UserEntity existing = new UserEntity("student@gsm.hs.kr", "김학생", "2101", Role.USER, "2");
+        ReflectionTestUtils.setField(existing, "id", 7L);
+        when(userRepository.findByEmail("student@gsm.hs.kr")).thenReturn(Optional.of(existing));
+        IssuedRefreshToken issued = new IssuedRefreshToken("refresh", 1_209_600L);
+        when(refreshTokenService.issue(7L, "previous")).thenReturn(issued);
+        when(jwtTokenProvider.getAccessTokenValiditySeconds()).thenReturn(3600L);
+
+        SignInResult result = authService.signIn("code", REDIRECT_URI, "verifier", "previous");
+
+        assertThat(result.refreshToken()).isEqualTo(issued);
+        assertThat(result.response().accessTokenExpiresIn()).isEqualTo(3600L);
+        assertThat(result.response().accessToken()).isEqualTo("jwt");
+    }
+
+    @Test
+    void Google_로그인도_이전_쿠키_토큰을_넘겨_refresh_token을_발급한다() {
+        UserEntity existing = new UserEntity("visitor@gmail.com", "방문객", null, Role.EXTERNAL);
+        ReflectionTestUtils.setField(existing, "id", 8L);
+        when(userRepository.findByEmail("visitor@gmail.com")).thenReturn(Optional.of(existing));
+        IssuedRefreshToken issued = new IssuedRefreshToken("refresh", 1_209_600L);
+        when(refreshTokenService.issue(8L, "previous")).thenReturn(issued);
+
+        SignInResult result = authService.signInWithGoogle("google-token", googleInfo("visitor@gmail.com", "방문객"), "previous");
+
+        assertThat(result.refreshToken()).isEqualTo(issued);
+    }
+
+    @Test
     void 프로필을_입력하지_않은_외부_사용자의_Google_로그인_응답은_profileCompleted가_false다() {
         when(userRepository.findByEmail("visitor@gmail.com")).thenReturn(Optional.empty());
         when(externalProfileService.isProfileCompleted(any())).thenReturn(false);
 
-        OAuthSignInResponse response = authService.signInWithGoogle("google-token",
+        OAuthSignInResponse response = googleSignIn(
                 Map.of("email", "visitor@gmail.com", "name", "방문객"));
 
         assertThat(response.role()).isEqualTo(Role.EXTERNAL.name());
@@ -538,7 +570,7 @@ class AuthServiceTest {
         UserEntity existing = new UserEntity("visitor@gmail.com", "방문객", null, Role.EXTERNAL);
         when(userRepository.findByEmail("visitor@gmail.com")).thenReturn(Optional.of(existing));
 
-        authService.signInWithGoogle("google-token", googleInfo("visitor@gmail.com", "방문객"));
+        googleSignIn(googleInfo("visitor@gmail.com", "방문객"));
 
         assertThat(existing.isStudentCouncil()).isFalse();
     }
@@ -553,7 +585,7 @@ class AuthServiceTest {
     void Google_신규_로그인은_EXTERNAL_권한으로_가입된다() {
         when(userRepository.findByEmail("visitor@gmail.com")).thenReturn(Optional.empty());
 
-        OAuthSignInResponse response = authService.signInWithGoogle("google-token", googleInfo("visitor@gmail.com", "방문객"));
+        OAuthSignInResponse response = googleSignIn(googleInfo("visitor@gmail.com", "방문객"));
 
         assertThat(response.role()).isEqualTo(Role.EXTERNAL.name());
         assertThat(response.accountType()).isEqualTo(AccountType.EXTERNAL.name());
@@ -566,7 +598,7 @@ class AuthServiceTest {
     void Google_이름이_없으면_이메일_앞부분을_이름으로_쓴다() {
         when(userRepository.findByEmail("visitor@gmail.com")).thenReturn(Optional.empty());
 
-        OAuthSignInResponse response = authService.signInWithGoogle("google-token", googleInfo("visitor@gmail.com", null));
+        OAuthSignInResponse response = googleSignIn(googleInfo("visitor@gmail.com", null));
 
         assertThat(response.name()).isEqualTo("visitor");
     }
@@ -576,7 +608,7 @@ class AuthServiceTest {
         UserEntity existing = new UserEntity("visitor@gmail.com", "직접바꾼이름", null, Role.EXTERNAL);
         when(userRepository.findByEmail("visitor@gmail.com")).thenReturn(Optional.of(existing));
 
-        OAuthSignInResponse response = authService.signInWithGoogle("google-token", googleInfo("visitor@gmail.com", "구글이름"));
+        OAuthSignInResponse response = googleSignIn(googleInfo("visitor@gmail.com", "구글이름"));
 
         verify(userRepository, never()).save(any());
         assertThat(response.name()).isEqualTo("직접바꾼이름");
@@ -797,14 +829,15 @@ class AuthServiceTest {
     private OAuthSignInResponse signInWithVerifiedGoogle(String email, Object emailVerified) {
         Map<String, Object> info = googleInfo(email, "보이드");
         info.put("email_verified", emailVerified);
-        return authService.signInWithGoogle("google-token", info);
+        return googleSignIn(info);
     }
 
     private void assertGoogleSignInForbidden(String email) {
-        assertThatThrownBy(() -> authService.signInWithGoogle("google-token", googleInfo(email, "구글이름")))
+        assertThatThrownBy(() -> googleSignIn(googleInfo(email, "구글이름")))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
         verify(jwtTokenProvider, never()).createToken(any());
+        verify(refreshTokenService, never()).issue(any(), any());
     }
 
     private Map<String, Object> googleInfo(String email, String name) {
@@ -815,7 +848,11 @@ class AuthServiceTest {
     }
 
     private OAuthSignInResponse signIn() {
-        return authService.signIn("code", REDIRECT_URI, "verifier");
+        return authService.signIn("code", REDIRECT_URI, "verifier", null).response();
+    }
+
+    private OAuthSignInResponse googleSignIn(Map<String, ?> info) {
+        return authService.signInWithGoogle("google-token", info, null).response();
     }
 
     private void assertSignInFails(HttpStatus status) {
@@ -824,6 +861,7 @@ class AuthServiceTest {
                         e -> assertThat(e.getStatusCode()).isEqualTo(status));
         verify(jwtTokenProvider, never()).createToken(any());
         verify(userRepository, never()).save(any());
+        verify(refreshTokenService, never()).issue(any(), any());
     }
 
     private void givenUserInfo(UserInfo userInfo) {

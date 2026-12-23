@@ -1,6 +1,5 @@
 package com.example.gifserverv2.domain.auth.service;
 
-import com.example.gifserverv2.domain.auth.dto.response.OAuthSignInResponse;
 import com.example.gifserverv2.domain.auth.store.OAuthStateStore;
 import org.springframework.beans.factory.annotation.Value;
 import com.example.gifserverv2.global.config.OAuthProperties;
@@ -93,7 +92,7 @@ public class GoogleOAuthFlowService {
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
-    public OAuthSignInResponse completeLogin(String code, String state) {
+    public SignInResult completeLogin(String code, String state, String previousRefreshToken) {
         if (code == null || code.isBlank() || state == null || state.isBlank()) {
             throw new ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "code/state 값이 필요합니다.");
         }
@@ -146,7 +145,7 @@ public class GoogleOAuthFlowService {
             throw new ResponseStatusException(org.springframework.http.HttpStatus.BAD_GATEWAY, "사용자 정보를 가져오지 못했습니다.");
         }
 
-        return authService.signInWithGoogle(accessToken, userInfo).withReturnTo(loginState.returnTo());
+        return authService.signInWithGoogle(accessToken, userInfo, previousRefreshToken).withReturnTo(loginState.returnTo());
     }
 
     private static String urlEncode(String value) {

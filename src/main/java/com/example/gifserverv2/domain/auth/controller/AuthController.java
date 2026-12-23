@@ -65,7 +65,7 @@ public class AuthController {
     public OAuthSignInResponse dgCallback(
             @Parameter(description = "DataGSM이 전달한 인가 코드") @RequestParam String code,
             @Parameter(description = "DataGSM이 전달한 state") @RequestParam String state) {
-        return dgOAuthFlowService.completeLogin(code, state);
+        return dgOAuthFlowService.completeLogin(code, state, null).response();
     }
 
     @Operation(summary = "Google 로그인 시작 (외부 사용자·관리자)", description = """
@@ -100,7 +100,7 @@ public class AuthController {
     public OAuthSignInResponse googleCallback(
             @Parameter(description = "Google이 전달한 인가 코드") @RequestParam String code,
             @Parameter(description = "Google이 전달한 state") @RequestParam String state) {
-        return googleOAuthFlowService.completeLogin(code, state);
+        return googleOAuthFlowService.completeLogin(code, state, null).response();
     }
 
     @Operation(summary = "DataGSM 로그인 (PKCE 직접 처리)", description = """
@@ -113,6 +113,6 @@ public class AuthController {
     })
     @PostMapping("/signin")
     public OAuthSignInResponse signIn(@Valid @RequestBody OAuthSignInRequest request) {
-        return authService.signIn(request);
+        return authService.signIn(request, null).response();
     }
 }

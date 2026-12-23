@@ -1,6 +1,5 @@
 package com.example.gifserverv2.domain.auth.service;
 
-import com.example.gifserverv2.domain.auth.dto.response.OAuthSignInResponse;
 import com.example.gifserverv2.domain.auth.store.OAuthStateStore;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -40,7 +39,7 @@ public class DgOAuthFlowService {
         return URI.create(urlBuilder.build());
     }
 
-    public OAuthSignInResponse completeLogin(String code, String state) {
+    public SignInResult completeLogin(String code, String state, String previousRefreshToken) {
         if (code == null || code.isBlank() || state == null || state.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "code/state 값이 필요합니다.");
         }
@@ -48,7 +47,7 @@ public class DgOAuthFlowService {
         OAuthStateStore.LoginState loginState = oauthStateStore.consume(state)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "state가 유효하지 않거나 만료되었습니다."));
 
-        return authService.signIn(code, loginState.redirectUri(), loginState.codeVerifier())
+        return authService.signIn(code, loginState.redirectUri(), loginState.codeVerifier(), previousRefreshToken)
                 .withReturnTo(loginState.returnTo());
     }
 }
