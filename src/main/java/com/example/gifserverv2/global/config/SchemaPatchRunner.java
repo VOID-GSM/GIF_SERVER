@@ -174,6 +174,8 @@ public class SchemaPatchRunner implements ApplicationRunner {
      * 테이블이 없으면 건너뛴다. (그때는 엔티티로 테이블을 만들 때 인덱스도 함께 생긴다)
      */
     private static final TableIndexSpec[] REQUIRED_INDEXES = {
+            // 동시 요청 중복 행 방지 (#366). 기존 중복 행이 있으면 만들지 못하고 에러 로그만 남긴다
+            new TableIndexSpec("form_submit", IndexSpec.unique("uk_form_submit_form_project", "form_id, project_id")),
             // 마이페이지 내가 쓴 댓글·좋아요한 프로젝트 목록 (#248)
             new TableIndexSpec("project_comment", new IndexSpec("idx_project_comment_user", "user_id, created_at")),
             new TableIndexSpec("project_like", new IndexSpec("idx_project_like_user", "user_id, created_at")),
