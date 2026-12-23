@@ -16,6 +16,14 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -43,6 +51,32 @@ class CoinServiceTest {
     void tearDown() {
         coinAccountRepository.deleteAll();
         userRepository.deleteAll();
+    }
+
+    @Test
+    void 계좌가_없는_사용자에게_동시에_지급해도_계좌는_하나이고_모두_더해진다() throws Exception {
+        int threads = 5;
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(threads);
+        List<Future<?>> results = new ArrayList<>();
+        try {
+            for (int i = 0; i < threads; i++) {
+                results.add(executor.submit(() -> {
+                    start.await();
+                    coinService.earn(userId, 10);
+                    return null;
+                }));
+            }
+            start.countDown();
+            for (Future<?> result : results) {
+                result.get(30, TimeUnit.SECONDS);
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertThat(coinAccountRepository.findAll()).hasSize(1);
+        assertThat(coinAccountRepository.findAll().get(0).getBalance()).isEqualTo(50);
     }
 
     @Test
