@@ -29,6 +29,13 @@ public enum AdminRole {
         return adminRole.isSubjectTeacher() ? null : INVALID_SUBJECT_TEACHER_MESSAGE;
     }
 
+    public static String selfAssignmentMessage(AdminRole requested, AdminRole current) {
+        if (requested == VOID && current != VOID) {
+            return "VOID 권한은 직접 지정할 수 없습니다.";
+        }
+        return null;
+    }
+
     public boolean isAdmin() {
         return this == MAJOR_TEACHER || this == GENERAL_TEACHER || this == MASTER || this == VOID;
     }
