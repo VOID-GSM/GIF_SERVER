@@ -43,6 +43,11 @@ public class LocalFileStorageService implements FileStorageService {
     }
 
     @Override
+    public boolean isStoredFileUrl(String fileUrl) {
+        return fileUrl != null && fileUrl.startsWith(baseUrl + "/");
+    }
+
+    @Override
     public void delete(String fileUrl) {
         try {
             String relativePath = fileUrl.replace(baseUrl + "/", "");

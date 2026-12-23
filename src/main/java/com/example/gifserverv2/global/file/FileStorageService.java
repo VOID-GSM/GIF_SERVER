@@ -7,4 +7,6 @@ public interface FileStorageService {
     String save(MultipartFile file, String directory);
 
     void delete(String filePath);
+
+    boolean isStoredFileUrl(String fileUrl);
 }
