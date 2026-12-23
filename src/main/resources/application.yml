@@ -60,6 +60,11 @@ jwt:
   refresh-reuse-grace-seconds: ${JWT_REFRESH_REUSE_GRACE_SECONDS:0}
 
 app:
+  auth:
+    refresh-cookie:
+      secure: ${REFRESH_COOKIE_SECURE:true}
+      same-site: ${REFRESH_COOKIE_SAME_SITE:None}
+      domain: ${REFRESH_COOKIE_DOMAIN:}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS}
   oauth-state:
