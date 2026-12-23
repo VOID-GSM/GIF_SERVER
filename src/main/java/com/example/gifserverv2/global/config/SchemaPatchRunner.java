@@ -151,6 +151,239 @@ public class SchemaPatchRunner implements ApplicationRunner {
                             "updated_at DATETIME(6) NULL, " +
                             "updated_by BIGINT NULL, " +
                             "PRIMARY KEY (id))"),
+            // #372: SchemaPatchRunner 도입(2026-08-26) 뒤 Entity 로만 생긴 테이블. Hibernate(MySQLDialect)가 만드는 DDL 과 같고, enum 은 VARCHAR 로 둔다
+            new TableSpec("cat_chase_judgment",
+                    "CREATE TABLE IF NOT EXISTS cat_chase_judgment (" +
+                            "had_mouse bit not null, " +
+                            "position integer not null, " +
+                            "created_at datetime(6) not null, " +
+                            "id bigint not null auto_increment, " +
+                            "question_id bigint, " +
+                            "round_id bigint not null, " +
+                            "confidence varchar(20), " +
+                            "judgment varchar(20) not null, " +
+                            "primary key (id))"),
+            new TableSpec("cat_chase_question",
+                    "CREATE TABLE IF NOT EXISTS cat_chase_question (" +
+                            "answered bit not null, " +
+                            "correct bit not null, " +
+                            "sequence integer not null, " +
+                            "answered_at datetime(6), " +
+                            "created_at datetime(6) not null, " +
+                            "id bigint not null auto_increment, " +
+                            "round_id bigint not null, " +
+                            "primary key (id))"),
+            new TableSpec("cat_chase_question_cat_position",
+                    "CREATE TABLE IF NOT EXISTS cat_chase_question_cat_position (" +
+                            "idx integer not null, " +
+                            "position integer not null, " +
+                            "question_id bigint not null, " +
+                            "primary key (idx, question_id), " +
+                            "constraint FKovlumk54oldl0s1xr5a141uv8 foreign key (question_id) references cat_chase_question (id))"),
+            new TableSpec("cat_chase_question_mouse_position",
+                    "CREATE TABLE IF NOT EXISTS cat_chase_question_mouse_position (" +
+                            "idx integer not null, " +
+                            "position integer not null, " +
+                            "question_id bigint not null, " +
+                            "primary key (idx, question_id), " +
+                            "constraint FK4g5ky8sadvjybel33n1c3b2pr foreign key (question_id) references cat_chase_question (id))"),
+            new TableSpec("cat_chase_round",
+                    "CREATE TABLE IF NOT EXISTS cat_chase_round (" +
+                            "answered_count int default 0 not null, " +
+                            "coin_rewarded boolean default false not null, " +
+                            "completed boolean default false not null, " +
+                            "correct_count int default 0 not null, " +
+                            "question_count int default 0 not null, " +
+                            "created_at datetime(6) not null, " +
+                            "finished_at datetime(6), " +
+                            "id bigint not null auto_increment, " +
+                            "user_id bigint not null, " +
+                            "primary key (id))"),
+            new TableSpec("coin_account",
+                    "CREATE TABLE IF NOT EXISTS coin_account (" +
+                            "balance integer not null, " +
+                            "id bigint not null auto_increment, " +
+                            "last_commit_synced_at datetime(6), " +
+                            "user_id bigint not null, " +
+                            "primary key (id), " +
+                            "constraint UKfuk1lmecugsrl8mgon3ga2fmu unique (user_id))"),
+            new TableSpec("item",
+                    "CREATE TABLE IF NOT EXISTS item (" +
+                            "is_default bit not null, " +
+                            "price integer not null, " +
+                            "id bigint not null auto_increment, " +
+                            "image_url varchar(255), " +
+                            "item_key varchar(255) not null, " +
+                            "name varchar(255) not null, " +
+                            "category varchar(20) not null, " +
+                            "primary key (id), " +
+                            "constraint UKs5n165pbuviwifg8owig8v41u unique (item_key))"),
+            new TableSpec("project_comment",
+                    "CREATE TABLE IF NOT EXISTS project_comment (" +
+                            "hidden bit not null, " +
+                            "created_at datetime(6) not null, " +
+                            "deleted_at datetime(6), " +
+                            "id bigint not null auto_increment, " +
+                            "project_id bigint not null, " +
+                            "user_id bigint not null, " +
+                            "author_name varchar(50) not null, " +
+                            "content varchar(500) not null, " +
+                            "primary key (id))",
+                    new IndexSpec("idx_project_comment_project", "project_id, created_at"),
+                    new IndexSpec("idx_project_comment_user", "user_id, created_at")),
+            new TableSpec("score_area",
+                    "CREATE TABLE IF NOT EXISTS score_area (" +
+                            "display_order integer not null, " +
+                            "delete_token bigint default 0 not null, " +
+                            "deleted_at datetime(6), " +
+                            "id bigint not null auto_increment, " +
+                            "name varchar(100) not null, " +
+                            "primary key (id), " +
+                            "constraint uk_score_area_name unique (name, delete_token))"),
+            new TableSpec("score_item",
+                    "CREATE TABLE IF NOT EXISTS score_item (" +
+                            "display_order integer not null, " +
+                            "max_score integer not null, " +
+                            "area_id bigint not null, " +
+                            "delete_token bigint default 0 not null, " +
+                            "deleted_at datetime(6), " +
+                            "id bigint not null auto_increment, " +
+                            "name varchar(100) not null, " +
+                            "criteria varchar(1000), " +
+                            "primary key (id), " +
+                            "constraint uk_score_item_area_name unique (area_id, name, delete_token), " +
+                            "constraint FKnui5yb7jqt6oc60u2grnfqymr foreign key (area_id) references score_area (id))"),
+            new TableSpec("project_item_score",
+                    "CREATE TABLE IF NOT EXISTS project_item_score (" +
+                            "score integer not null, " +
+                            "created_at datetime(6) not null, " +
+                            "evaluator_id bigint not null, " +
+                            "id bigint not null auto_increment, " +
+                            "project_id bigint not null, " +
+                            "score_item_id bigint not null, " +
+                            "updated_at datetime(6) not null, " +
+                            "primary key (id), " +
+                            "constraint uk_project_item_score unique (project_id, evaluator_id, score_item_id), " +
+                            "constraint FK2ot82e5hhgxk3ngqv31m4exe4 foreign key (score_item_id) references score_item (id), " +
+                            "constraint FKqok23rrx3npup09pxm6ep3ans foreign key (project_id) references project (id))"),
+            new TableSpec("project_like",
+                    "CREATE TABLE IF NOT EXISTS project_like (" +
+                            "created_at datetime(6) not null, " +
+                            "id bigint not null auto_increment, " +
+                            "project_id bigint not null, " +
+                            "user_id bigint not null, " +
+                            "primary key (id), " +
+                            "constraint uk_project_like_project_user unique (project_id, user_id))",
+                    new IndexSpec("idx_project_like_user", "user_id, created_at")),
+            new TableSpec("project_view",
+                    "CREATE TABLE IF NOT EXISTS project_view (" +
+                            "id bigint not null auto_increment, " +
+                            "last_viewed_at datetime(6) not null, " +
+                            "project_id bigint not null, " +
+                            "user_id bigint not null, " +
+                            "primary key (id), " +
+                            "constraint uk_project_view_project_user unique (project_id, user_id))"),
+            new TableSpec("project_view_count",
+                    "CREATE TABLE IF NOT EXISTS project_view_count (" +
+                            "project_id bigint not null, " +
+                            "views bigint not null, " +
+                            "primary key (project_id))"),
+            new TableSpec("retrospective_bookmark",
+                    "CREATE TABLE IF NOT EXISTS retrospective_bookmark (" +
+                            "created_at datetime(6) not null, " +
+                            "id bigint not null auto_increment, " +
+                            "retrospective_id bigint not null, " +
+                            "user_id bigint not null, " +
+                            "primary key (id), " +
+                            "constraint UK7775aelhevdei704rncmnkarm unique (retrospective_id, user_id))"),
+            new TableSpec("retrospective_post",
+                    "CREATE TABLE IF NOT EXISTS retrospective_post (" +
+                            "is_draft bit not null, " +
+                            "bookmark_count bigint not null, " +
+                            "created_at datetime(6) not null, " +
+                            "id bigint not null auto_increment, " +
+                            "updated_at datetime(6) not null, " +
+                            "user_id bigint not null, " +
+                            "title varchar(100), " +
+                            "summary varchar(200), " +
+                            "category varchar(30), " +
+                            "content text, " +
+                            "visibility varchar(20), " +
+                            "primary key (id))"),
+            new TableSpec("retrospective_related_work",
+                    "CREATE TABLE IF NOT EXISTS retrospective_related_work (" +
+                            "work_number integer, " +
+                            "retrospective_id bigint not null, " +
+                            "work_title varchar(200), " +
+                            "work_url varchar(500), " +
+                            "work_type varchar(20), " +
+                            "constraint FKbpmj8ug184hxn06b0by4yqlsk foreign key (retrospective_id) references retrospective_post (id))"),
+            new TableSpec("retrospective_tag",
+                    "CREATE TABLE IF NOT EXISTS retrospective_tag (" +
+                            "retrospective_id bigint not null, " +
+                            "tag varchar(30), " +
+                            "constraint FK9kq7uxcgm61rcg6m82b05835w foreign key (retrospective_id) references retrospective_post (id))"),
+            new TableSpec("road_making_round",
+                    "CREATE TABLE IF NOT EXISTS road_making_round (" +
+                            "coin_rewarded boolean default false not null, " +
+                            "completed boolean default false not null, " +
+                            "question_count int default 0 not null, " +
+                            "solved_count integer not null, " +
+                            "wrong_count integer not null, " +
+                            "expires_at datetime(6) not null, " +
+                            "finished_at datetime(6), " +
+                            "id bigint not null auto_increment, " +
+                            "started_at datetime(6) not null, " +
+                            "user_id bigint not null, " +
+                            "status varchar(20) not null, " +
+                            "primary key (id))"),
+            new TableSpec("road_making_problem",
+                    "CREATE TABLE IF NOT EXISTS road_making_problem (" +
+                            "answered boolean default false not null, " +
+                            "attempt_count integer not null, " +
+                            "min_fence_count integer not null, " +
+                            "sequence integer not null, " +
+                            "solved bit not null, " +
+                            "id bigint not null auto_increment, " +
+                            "issued_at datetime(6) not null, " +
+                            "round_id bigint not null, " +
+                            "solved_at datetime(6), " +
+                            "board_json TEXT not null, " +
+                            "submitted_fences TEXT, " +
+                            "primary key (id), " +
+                            "constraint FKakdtxlhvmil5uni8pmla6fyvb foreign key (round_id) references road_making_round (id))"),
+            new TableSpec("score_item_option",
+                    "CREATE TABLE IF NOT EXISTS score_item_option (" +
+                            "score integer not null, " +
+                            "sort_order integer not null, " +
+                            "score_item_id bigint not null, " +
+                            "primary key (sort_order, score_item_id), " +
+                            "constraint FK8wvtiu0ia6vw1sitod6x3089r foreign key (score_item_id) references score_item (id))"),
+            new TableSpec("user_item",
+                    "CREATE TABLE IF NOT EXISTS user_item (" +
+                            "is_equipped bit not null, " +
+                            "created_at datetime(6), " +
+                            "id bigint not null auto_increment, " +
+                            "item_id bigint not null, " +
+                            "user_id bigint not null, " +
+                            "primary key (id), " +
+                            "constraint uk_user_item_user_item unique (user_id, item_id), " +
+                            "constraint FKpnf7ma2ql912dg92xna4y89ix foreign key (item_id) references item (id), " +
+                            "constraint FKdcjo77iqbb0cwvcgvu5vh1qxi foreign key (user_id) references users (id))"),
+            new TableSpec("inquiry",
+                    "CREATE TABLE IF NOT EXISTS inquiry (" +
+                            "answered_at datetime(6), " +
+                            "created_at datetime(6) not null, " +
+                            "created_by_user_id bigint not null, " +
+                            "file_size bigint, " +
+                            "id bigint not null auto_increment, " +
+                            "title varchar(100) not null, " +
+                            "original_file_name varchar(500), " +
+                            "file_path varchar(1000), " +
+                            "answer_content varchar(2000), " +
+                            "content varchar(2000) not null, " +
+                            "status varchar(20) not null, " +
+                            "primary key (id))"),
     };
 
     /**

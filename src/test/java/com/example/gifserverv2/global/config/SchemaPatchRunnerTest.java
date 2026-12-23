@@ -220,6 +220,23 @@ class SchemaPatchRunnerTest {
     }
 
     @Test
+    void 도입_뒤_Entity로만_생긴_테이블을_모두_만든다() {
+        jdbc.execute("CREATE TABLE project (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY)");
+
+        runner.run(null);
+
+        for (String table : java.util.List.of("cat_chase_round", "cat_chase_question", "cat_chase_question_cat_position",
+                "cat_chase_question_mouse_position", "cat_chase_judgment", "coin_account", "item", "user_item",
+                "project_comment", "project_like", "project_view", "project_view_count", "score_area", "score_item",
+                "score_item_option", "project_item_score", "retrospective_post", "retrospective_bookmark",
+                "retrospective_related_work", "retrospective_tag", "road_making_round", "road_making_problem", "inquiry")) {
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE UPPER(TABLE_NAME) = ?",
+                    Integer.class, table.toUpperCase())).as(table).isEqualTo(1);
+        }
+        assertThatCode(() -> runner.run(null)).doesNotThrowAnyException();
+    }
+
+    @Test
     void external_profile은_한_번만_등록돼_있다() throws Exception {
         java.lang.reflect.Field field = SchemaPatchRunner.class.getDeclaredField("REQUIRED_TABLES");
         field.setAccessible(true);
