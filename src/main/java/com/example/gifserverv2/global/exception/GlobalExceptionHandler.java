@@ -25,6 +25,8 @@ import java.util.Map;
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+    // 예외 원문에는 SQL·테이블·제약 이름과 저장값(전화번호 해시 등)이 들어 있어 응답에 싣지 않고 로그에만 남긴다
+    private static final String INTERNAL_ERROR_MESSAGE = "서버에서 요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.";
 
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Map<String, Object>> handleIllegalArgument(IllegalArgumentException e, HttpServletRequest request) {
@@ -90,8 +92,7 @@ public class GlobalExceptionHandler {
             return buildResponse(status, errorResponse.getBody().getDetail(), request);
         }
         log.error("Unhandled exception on {} {}", request.getMethod(), request.getRequestURI(), e);
-        String message = e.getClass().getSimpleName() + (e.getMessage() != null ? ": " + e.getMessage() : "");
-        return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, message, request);
+        return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, INTERNAL_ERROR_MESSAGE, request);
     }
 
     private ResponseEntity<Map<String, Object>> buildResponse(HttpStatus status, String message, HttpServletRequest request) {
