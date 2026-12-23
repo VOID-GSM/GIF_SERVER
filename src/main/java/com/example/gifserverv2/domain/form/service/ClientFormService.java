@@ -25,6 +25,7 @@ import com.example.gifserverv2.domain.push.service.PushSenderService;
 import com.example.gifserverv2.domain.user.entity.Role;
 import com.example.gifserverv2.domain.user.entity.UserEntity;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
+import com.example.gifserverv2.global.file.FileStorageService;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -48,6 +49,7 @@ public class ClientFormService {
     private final ProjectRepository projectRepository;
     private final UserRepository userRepository;
     private final PushSenderService pushSenderService;
+    private final FileStorageService fileStorageService;
 
     public List<ListFormResponse> getAnnouncedForms(AuthenticatedUser viewer, Long projectId) {
         if (projectId != null) {
@@ -278,6 +280,13 @@ public class ClientFormService {
                     && !answeredFieldIds.contains(field.getId())) {
                 throw FormException.requiredAnswerMissing(field.getTitle());
             }
+        }
+    }
+
+    // 서버 저장소 경로는 업로드 API가 이 항목에 저장한 값만 유지할 수 있다. 외부 링크는 그대로 받는다
+    private void validateFilePath(String filePath, String existingFilePath) {
+        if (fileStorageService.isStoredFileUrl(filePath) && !filePath.equals(existingFilePath)) {
+            throw FormException.invalidFilePath();
         }
     }
 
