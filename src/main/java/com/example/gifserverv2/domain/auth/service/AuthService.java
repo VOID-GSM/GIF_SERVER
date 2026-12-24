@@ -33,6 +33,7 @@ import team.themoment.datagsm.sdk.oauth.model.UserInfo;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -357,6 +358,27 @@ public class AuthService {
                 .anyMatch(candidate -> candidate.trim().toLowerCase(Locale.ROOT).equals(normalized));
     }
 
+    /**
+     * 인증번호 로그인으로 먼저 만든 선생님 계정이 같은 이름으로 하나뿐이면, DataGSM 첫 로그인 때 그 계정을 실제 이메일로 바꿔 이어 쓴다.
+     * 그러지 않으면 같은 이름의 선생님 계정이 둘이 되어 이후 인증번호 로그인이 동명이인(409)으로 막히고 기존 기록도 나뉜다.
+     */
+    private Optional<UserEntity> adoptTeacherCodeAccount(String email, String name, String studentNumber, String grade) {
+        List<UserEntity> candidates = userRepository.findAllByNameForUpdate(UserEntity.normalizeName(name)).stream()
+                .filter(user -> TeacherCodeEmail.isSynthetic(user.getEmail()))
+                .filter(user -> AdminRole.isSubjectTeacher(user.getAdminRole())
+                        || (user.getRole() == Role.ADMIN && user.getAdminRole() == null && user.getClientRole() == null))
+                .toList();
+        if (candidates.size() != 1) {
+            return Optional.empty();
+        }
+        UserEntity account = candidates.get(0);
+        log.info("Teacher code account adopted by DataGSM login: userId={}", account.getId());
+        account.changeEmail(email);
+        // 다음 인증번호 로그인이 같은 계정을 찾도록 정규화한 이름으로 저장한다
+        account.updateProfile(UserEntity.normalizeName(name), studentNumber, grade);
+        return Optional.of(account);
+    }
+
     private UserEntity findOrCreateUser(String email, String name, String studentNumber, Role role, String grade,
                                         boolean studentCouncil) {
         boolean isVoidUser = isVoidEmail(email);
@@ -384,6 +406,9 @@ public class AuthService {
                     }
                     return existing;
                 })
+                .or(() -> role == Role.ADMIN && !isVoidUser
+                        ? adoptTeacherCodeAccount(email, name, studentNumber, grade)
+                        : Optional.empty())
                 .orElseGet(() -> {
                     UserEntity newUser = new UserEntity(email, name, studentNumber, role, grade);
                     if (isVoidUser) {
