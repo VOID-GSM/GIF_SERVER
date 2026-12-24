@@ -69,7 +69,7 @@ public class AuthException extends ResponseStatusException implements ErrorCodeP
 
     public static AuthException teacherNameTooLong() {
         return new AuthException(HttpStatus.BAD_REQUEST, AuthErrorCode.TEACHER_NAME_INVALID,
-                "이름은 20자 이하로 입력해주세요.");
+                "이름은 50자 이하로 입력해주세요.");
     }
 
     public static AuthException adminAccountMustUseOAuth() {
@@ -95,5 +95,10 @@ public class AuthException extends ResponseStatusException implements ErrorCodeP
     public static AuthException teacherCodeAccountAdminRoleNotAllowed() {
         return new AuthException(HttpStatus.FORBIDDEN, AuthErrorCode.TEACHER_CODE_ADMIN_ROLE_NOT_ALLOWED,
                 "인증번호로 로그인한 계정은 전공 교과 또는 일반 교과 선생님만 선택할 수 있습니다.");
+    }
+
+    public static AuthException teacherCodeNameFixed() {
+        return new AuthException(HttpStatus.FORBIDDEN, AuthErrorCode.TEACHER_CODE_NAME_FIXED,
+                "인증번호로 만든 계정은 로그인할 때 쓴 이름을 바꿀 수 없습니다.");
     }
 }
