@@ -49,6 +49,10 @@ public class UserEntity {
     @Column(name = "student_council", nullable = false, columnDefinition = "boolean default false")
     private boolean studentCouncil = false;
 
+    /** 공통 인증번호로 로그인한 적이 있는 계정. MASTER·VOID를 스스로 고를 수 없다. */
+    @Column(name = "teacher_code_linked", nullable = false, columnDefinition = "boolean default false")
+    private boolean teacherCodeLinked = false;
+
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(name = "client_role", length = 20)
@@ -142,6 +146,10 @@ public class UserEntity {
 
     public boolean isStudentCouncil() {
         return studentCouncil;
+    }
+
+    public boolean isTeacherCodeLinked() {
+        return teacherCodeLinked;
     }
 
     public ClientRole getClientRole() {
@@ -256,6 +264,10 @@ public class UserEntity {
 
     public void updateStudentCouncil(boolean studentCouncil) {
         this.studentCouncil = studentCouncil;
+    }
+
+    public void markTeacherCodeLinked() {
+        this.teacherCodeLinked = true;
     }
 
     public void updateAdminTeam(String adminTeam) {

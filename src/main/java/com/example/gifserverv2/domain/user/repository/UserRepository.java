@@ -16,6 +16,8 @@ public interface UserRepository extends JpaRepository<UserEntity, Long> {
 
     Optional<UserEntity> findByEmail(String email);
 
+    List<UserEntity> findAllByNameOrderByIdAsc(String name);
+
     /** 사용자별 개수 제한(예: 개인 링크 5개)을 동시 요청에서도 지키기 위해 사용자 행을 잠근다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT u FROM UserEntity u WHERE u.id = :id")
