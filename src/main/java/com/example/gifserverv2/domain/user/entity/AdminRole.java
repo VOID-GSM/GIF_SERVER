@@ -29,6 +29,11 @@ public enum AdminRole {
         return adminRole.isSubjectTeacher() ? null : INVALID_SUBJECT_TEACHER_MESSAGE;
     }
 
+    /** 공통 인증번호로 연결된 계정은 전공·일반 교과 외의 역할을 새로 고를 수 없다. */
+    public static boolean isRestrictedForTeacherCode(AdminRole requested, AdminRole current, boolean teacherCodeLinked) {
+        return teacherCodeLinked && requested != null && !requested.isSubjectTeacher() && requested != current;
+    }
+
     public static String selfAssignmentMessage(AdminRole requested, AdminRole current) {
         if (requested == VOID && current != VOID) {
             return "VOID 권한은 직접 지정할 수 없습니다.";

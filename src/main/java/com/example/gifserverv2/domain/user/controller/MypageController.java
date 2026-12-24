@@ -33,6 +33,8 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 import com.example.gifserverv2.domain.item.dto.response.MyItemsResponse;
 import com.example.gifserverv2.domain.item.service.ItemService;
+import com.example.gifserverv2.domain.assessment.history.dto.response.GetMyAssessmentsResponse;
+import com.example.gifserverv2.domain.assessment.history.service.AssessmentHistoryService;
 
 /**
  * 마이페이지 (#142). 활동 기록·북마크 목록은 기존 GET /api/retrospective?mine=true / ?bookmarkedOnly=true 를 사용한다.
@@ -47,6 +49,7 @@ public class MypageController {
 
     private final MypageService mypageService;
     private final ItemService itemService;
+    private final AssessmentHistoryService assessmentHistoryService;
 
 
     @Operation(summary = "내 Thyn 꾸미기 내역", description = "보유한 아이템을 최신 구매순으로 전부 반환한다. `equipped`는 카테고리별 현재 장착 아이템이다. 외부 사용자도 호출할 수 있다.")
@@ -57,6 +60,22 @@ public class MypageController {
     @GetMapping("/items")
     public MyItemsResponse getMyItems(@AuthenticationPrincipal AuthenticatedUser user) {
         return itemService.getMyItems(requireUserId(user));
+    }
+
+    @Operation(summary = "내 역량검사 기록", description = """
+            고양이 술래잡기·길 만들기의 검사별 요약(응시 횟수, 최고 점수, 최근 응시 시각, 누적 획득 코인)과
+            두 검사를 합친 최근 기록(시작 시각 최신순)을 페이지로 반환한다. 점수는 끝까지 진행한 라운드에서 맞힌 문항 수다.
+            라운드 상세는 각 검사의 `GET /api/assessment/{cat-chase|road-making}/rounds/{roundId}`를 쓴다. 외부 사용자도 호출할 수 있다.""")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "조회 성공. 기록이 없으면 횟수 0, 최고 점수·최근 응시 시각 null, 빈 목록"),
+            @ApiResponse(responseCode = "401", description = "로그인하지 않았거나 사용자를 찾을 수 없음")
+    })
+    @GetMapping("/assessments")
+    public GetMyAssessmentsResponse getMyAssessments(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @Parameter(description = "최근 기록 페이지 번호 (1부터). 1보다 작으면 1로 처리", example = "1") @RequestParam(defaultValue = "1") int page,
+            @Parameter(description = "최근 기록 페이지 크기 (1~50, 기본 20). 범위를 벗어나면 가까운 값으로 보정", example = "20") @RequestParam(defaultValue = "20") int size) {
+        return assessmentHistoryService.getMyAssessments(requireUserId(user), page, size);
     }
 
     @Operation(summary = "마이페이지 조회")

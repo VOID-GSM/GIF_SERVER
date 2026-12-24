@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -40,7 +41,7 @@ public class FormController {
             FILE 항목의 `allowedExtensions`를 비우면 서버가 허용하는 모든 확장자를 받는다. 마감일은 현재 이후여야 한다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "생성 성공. 양식 ID 반환"),
-            @ApiResponse(responseCode = "400", description = "마감일이 과거, 지원하지 않는 확장자"),
+            @ApiResponse(responseCode = "400", description = "제목·마감일·항목 제목·항목 유형 누락, 제목·항목 제목 50자·항목 설명 200자 초과, 마감일이 과거, 지원하지 않는 확장자"),
             @ApiResponse(responseCode = "401", description = "사용자를 찾을 수 없음"),
             @ApiResponse(responseCode = "403", description = "선생님이 아니거나 MASTER·VOID가 아님")
     })
@@ -48,7 +49,7 @@ public class FormController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Long> createForm(
             @AuthenticationPrincipal AuthenticatedUser user,
-            @RequestBody CreateFormRequest request
+            @Valid @RequestBody CreateFormRequest request
     ) {
         return ResponseEntity.ok(adminFormService.createForm(user.userId(), request));
     }
@@ -60,7 +61,7 @@ public class FormController {
             - 필수 항목을 선택 항목으로 바꿀 수는 없다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "수정 성공"),
-            @ApiResponse(responseCode = "400", description = "마감일이 과거, 필수→선택 변경, 지원하지 않는 확장자"),
+            @ApiResponse(responseCode = "400", description = "제목·마감일·항목 제목·항목 유형 누락, 제목·항목 제목 50자·설명 1000자·항목 설명 200자 초과, 마감일이 과거, 필수→선택 변경, 지원하지 않는 확장자"),
             @ApiResponse(responseCode = "401", description = "사용자를 찾을 수 없음"),
             @ApiResponse(responseCode = "403", description = "선생님이 아니거나 MASTER·VOID가 아님"),
             @ApiResponse(responseCode = "404", description = "존재하지 않는 양식"),
@@ -71,7 +72,7 @@ public class FormController {
     public ResponseEntity<Void> updateForm(
             @AuthenticationPrincipal AuthenticatedUser user,
             @Parameter(description = "양식 ID", example = "3") @RequestParam Long formId,
-            @RequestBody UpdateFormRequest request
+            @Valid @RequestBody UpdateFormRequest request
     ) {
         adminFormService.updateForm(user.userId(), formId, request);
         return ResponseEntity.noContent().build();
@@ -176,15 +177,15 @@ public class FormController {
             마감 이후에도 제출할 수 있으며, 이 경우 `deadlineComplied`가 false가 된다. 응답 본문은 제출 ID(숫자)다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "제출 성공. 제출 ID 반환"),
-            @ApiResponse(responseCode = "400", description = "공지되지 않은 양식, 필수 답변 누락, 10000자 초과, 날짜 형식(yyyy-MM-dd)·기간 오류"),
+            @ApiResponse(responseCode = "400", description = "formId·projectId·answers·fieldId 누락, 일정 이름·날짜 누락, 공지되지 않은 양식, 필수 답변 누락, 10000자 초과, 날짜 형식(yyyy-MM-dd)·기간 오류"),
             @ApiResponse(responseCode = "403", description = "해당 프로젝트 팀원이 아님"),
-            @ApiResponse(responseCode = "404", description = "존재하지 않는 양식 또는 항목"),
+            @ApiResponse(responseCode = "404", description = "존재하지 않는 양식 또는 항목 (다른 양식의 항목이면 400)"),
             @ApiResponse(responseCode = "409", description = "이미 제출한 양식")
     })
     @PostMapping("/submit")
     public ResponseEntity<Long> submitForm(
             @AuthenticationPrincipal AuthenticatedUser user,
-            @RequestBody SubmitFormRequest request
+            @Valid @RequestBody SubmitFormRequest request
     ) {
         return ResponseEntity.ok(clientFormService.submitForm(user.userId(), request));
     }
@@ -245,14 +246,14 @@ public class FormController {
             필수 항목 규칙과 10000자 제한은 제출과 같다. 마지막 제출자가 호출한 사용자로 바뀌고 AI 요약이 초기화된다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "수정 성공"),
-            @ApiResponse(responseCode = "400", description = "answers 누락, 필수 답변 누락, 이 양식에 없는 항목, 10000자 초과, 날짜 기간 오류"),
+            @ApiResponse(responseCode = "400", description = "submitId·answers·fieldId 누락, 일정 이름·날짜 누락, 필수 답변 누락, 이 양식에 없는 항목, 10000자 초과, 날짜 기간 오류"),
             @ApiResponse(responseCode = "403", description = "해당 프로젝트 팀원이 아님"),
             @ApiResponse(responseCode = "404", description = "제출 내역 또는 항목을 찾을 수 없음")
     })
     @PatchMapping("/submit")
     public ResponseEntity<Void> updateSubmit(
             @AuthenticationPrincipal AuthenticatedUser user,
-            @RequestBody UpdateSubmitRequest request
+            @Valid @RequestBody UpdateSubmitRequest request
     ) {
         clientFormService.updateSubmit(user.userId(), request);
         return ResponseEntity.noContent().build();

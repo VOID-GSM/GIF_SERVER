@@ -18,6 +18,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
@@ -54,7 +55,7 @@ class GoogleOAuthFlowServiceReturnToTest {
         RestTemplate restTemplate = (RestTemplate) ReflectionTestUtils.getField(flowService, "restTemplate");
         googleServer = MockRestServiceServer.bindTo(restTemplate).build();
 
-        given(authService.signInWithGoogle(eq("google-access-token"), anyMap())).willReturn(signedIn());
+        given(authService.signInWithGoogle(eq("google-access-token"), anyMap(), isNull())).willReturn(signedIn());
     }
 
     @Test
@@ -62,7 +63,7 @@ class GoogleOAuthFlowServiceReturnToTest {
         String state = startLogin("/projects/12?tab=comments");
         expectGoogleLogin();
 
-        OAuthSignInResponse response = flowService.completeLogin("code", state);
+        OAuthSignInResponse response = flowService.completeLogin("code", state, null).response();
 
         assertThat(response.returnTo()).isEqualTo("/projects/12?tab=comments");
         assertThat(response.accessToken()).isEqualTo("jwt");
@@ -75,7 +76,7 @@ class GoogleOAuthFlowServiceReturnToTest {
         String state = startLogin("https://evil.com");
         expectGoogleLogin();
 
-        OAuthSignInResponse response = flowService.completeLogin("code", state);
+        OAuthSignInResponse response = flowService.completeLogin("code", state, null).response();
 
         assertThat(response.returnTo()).isNull();
         assertThat(response.accessToken()).isEqualTo("jwt");
@@ -86,7 +87,7 @@ class GoogleOAuthFlowServiceReturnToTest {
         String state = startLogin(null);
         expectGoogleLogin();
 
-        assertThat(flowService.completeLogin("code", state).returnTo()).isNull();
+        assertThat(flowService.completeLogin("code", state, null).response().returnTo()).isNull();
     }
 
     private String startLogin(String returnTo) {
@@ -101,8 +102,8 @@ class GoogleOAuthFlowServiceReturnToTest {
                 .andRespond(withSuccess("{\"email\":\"guest@gmail.com\",\"name\":\"게스트\"}", MediaType.APPLICATION_JSON));
     }
 
-    private OAuthSignInResponse signedIn() {
-        return new OAuthSignInResponse("jwt", 2L, "guest@gmail.com", "게스트", null, null, "EXTERNAL",
-                "EXTERNAL", null, null, false, false, null, false, null);
+    private SignInResult signedIn() {
+        return new SignInResult(new OAuthSignInResponse("jwt", 3600L, 2L, "guest@gmail.com", "게스트", null, null, "EXTERNAL",
+                "EXTERNAL", null, null, false, false, null, false, null), null);
     }
 }

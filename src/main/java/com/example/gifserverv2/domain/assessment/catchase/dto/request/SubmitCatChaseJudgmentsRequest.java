@@ -16,7 +16,7 @@ public record SubmitCatChaseJudgmentsRequest(
         @Schema(description = "고양이 칸마다 하나씩의 판단 목록")
         @NotEmpty(message = "판단 결과는 최소 1개 이상이어야 합니다.")
         @Valid
-        List<JudgmentItem> judgments
+        List<@NotNull(message = "판단은 비워 둘 수 없습니다.") JudgmentItem> judgments
 ) {
     @Schema(description = "고양이 칸 하나에 대한 판단")
     public record JudgmentItem(

@@ -15,7 +15,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import team.themoment.datagsm.sdk.oauth.DataGsmOAuthClient;
 import team.themoment.datagsm.sdk.oauth.exception.DataGsmException;
@@ -31,6 +33,7 @@ import team.themoment.datagsm.sdk.oauth.model.UserInfo;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -48,6 +51,8 @@ public class AuthService {
     private final JwtTokenProvider jwtTokenProvider;
     private final OAuthProperties oauthProperties;
     private final ExternalProfileService externalProfileService;
+    private final TransactionTemplate transactionTemplate;
+    private final RefreshTokenService refreshTokenService;
 
     @Value("${app.void-emails:}")
     private List<String> voidEmails;
@@ -60,21 +65,24 @@ public class AuthService {
                        UserRepository userRepository,
                        JwtTokenProvider jwtTokenProvider,
                        OAuthProperties oauthProperties,
-                       ExternalProfileService externalProfileService) {
+                       ExternalProfileService externalProfileService,
+                       PlatformTransactionManager transactionManager,
+                       RefreshTokenService refreshTokenService) {
         this.dataGsmOAuthClient = dataGsmOAuthClient;
         this.userRepository = userRepository;
         this.jwtTokenProvider = jwtTokenProvider;
         this.oauthProperties = oauthProperties;
         this.externalProfileService = externalProfileService;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.refreshTokenService = refreshTokenService;
     }
 
-    @Transactional
-    public OAuthSignInResponse signIn(OAuthSignInRequest request) {
-        return signIn(request.authCode(), request.redirectUri(), request.codeVerifier());
+    public SignInResult signIn(OAuthSignInRequest request, String previousRefreshToken) {
+        return signIn(request.authCode(), request.redirectUri(), request.codeVerifier(), previousRefreshToken);
     }
 
-    @Transactional
-    public OAuthSignInResponse signIn(String authCode, String redirectUri, String codeVerifier) {
+    // DataGSM 호출이 느려도 DB 커넥션을 붙잡지 않도록, 사용자 저장만 트랜잭션에서 한다
+    public SignInResult signIn(String authCode, String redirectUri, String codeVerifier, String previousRefreshToken) {
         assertAllowedRedirectUri(redirectUri);
 
         try {
@@ -163,25 +171,17 @@ public class AuthService {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "로그인할 수 없는 계정 유형입니다.");
             }
 
-            UserEntity user = findOrCreateUser(email, name, studentNumber, assignedRole, grade, studentCouncil);
-            String accessToken = jwtTokenProvider.createToken(user);
-
-            return new OAuthSignInResponse(
-                    accessToken,
-                    user.getId(),
-                    user.getEmail(),
-                    user.getName(),
-                    user.getStudentNumber(),
-                    user.getGrade(),
-                    user.getRole().name(),
-                    AccountType.of(user).name(),
-                    user.getAdminRole() != null ? user.getAdminRole().name() : null,
-                    user.getAdminTeam(),
-                    user.isGradeHead(),
-                    user.isStudentCouncil(),
-                    user.getClientRole() != null ? user.getClientRole().name() : null,
-                    externalProfileService.isProfileCompleted(user),
-                    null);
+            String signInName = name;
+            String signInStudentNumber = studentNumber;
+            String signInGrade = grade;
+            Role signInRole = assignedRole;
+            boolean signInStudentCouncil = studentCouncil;
+            return transactionTemplate.execute(status -> {
+                UserEntity user = findOrCreateUser(email, signInName, signInStudentNumber, signInRole, signInGrade, signInStudentCouncil);
+                // 로그인 실패 시에는 이전 refresh token 을 건드리지 않도록 사용자 저장이 끝난 뒤 발급한다
+                IssuedRefreshToken refreshToken = refreshTokenService.issue(user.getId(), previousRefreshToken);
+                return new SignInResult(toSignInResponse(jwtTokenProvider.createToken(user), user), refreshToken);
+            });
         } catch (DataGsmException e) {
             log.warn("DataGSM OAuth error: status={}, message={}", e.getStatusCode(), e.getMessage());
             throw new ResponseStatusException(resolveStatus(e.getStatusCode()), "OAuth 인증에 실패했습니다.", e);
@@ -189,7 +189,7 @@ public class AuthService {
     }
 
     @Transactional
-    public OAuthSignInResponse signInWithGoogle(String accessToken, Map userInfo) {
+    public SignInResult signInWithGoogle(String accessToken, Map userInfo, String previousRefreshToken) {
         String email = userInfo.get("email") != null ? userInfo.get("email").toString() : null;
         String name = userInfo.get("name") != null ? userInfo.get("name").toString() : null;
 
@@ -202,10 +202,20 @@ public class AuthService {
         UserEntity user = isVoidEmail(email) && isEmailVerified(userInfo)
                 ? findOrCreateVoidAdmin(email, displayName)
                 : findOrCreateExternalUser(email, displayName);
-        String token = jwtTokenProvider.createToken(user);
+        return issueSignIn(user, previousRefreshToken);
+    }
 
+    /** 로그인이 끝난 사용자에게 accessToken과 refresh token을 발급한다. 호출한 쪽의 트랜잭션에 합류한다. */
+    @Transactional
+    public SignInResult issueSignIn(UserEntity user, String previousRefreshToken) {
+        IssuedRefreshToken refreshToken = refreshTokenService.issue(user.getId(), previousRefreshToken);
+        return new SignInResult(toSignInResponse(jwtTokenProvider.createToken(user), user), refreshToken);
+    }
+
+    private OAuthSignInResponse toSignInResponse(String accessToken, UserEntity user) {
         return new OAuthSignInResponse(
-                token,
+                accessToken,
+                jwtTokenProvider.getAccessTokenValiditySeconds(),
                 user.getId(),
                 user.getEmail(),
                 user.getName(),
@@ -348,6 +358,27 @@ public class AuthService {
                 .anyMatch(candidate -> candidate.trim().toLowerCase(Locale.ROOT).equals(normalized));
     }
 
+    /**
+     * 인증번호 로그인으로 먼저 만든 선생님 계정이 같은 이름으로 하나뿐이면, DataGSM 첫 로그인 때 그 계정을 실제 이메일로 바꿔 이어 쓴다.
+     * 그러지 않으면 같은 이름의 선생님 계정이 둘이 되어 이후 인증번호 로그인이 동명이인(409)으로 막히고 기존 기록도 나뉜다.
+     */
+    private Optional<UserEntity> adoptTeacherCodeAccount(String email, String name, String studentNumber, String grade) {
+        List<UserEntity> candidates = userRepository.findAllByNameForUpdate(UserEntity.normalizeName(name)).stream()
+                .filter(user -> TeacherCodeEmail.isSynthetic(user.getEmail()))
+                .filter(user -> AdminRole.isSubjectTeacher(user.getAdminRole())
+                        || (user.getRole() == Role.ADMIN && user.getAdminRole() == null && user.getClientRole() == null))
+                .toList();
+        if (candidates.size() != 1) {
+            return Optional.empty();
+        }
+        UserEntity account = candidates.get(0);
+        log.info("Teacher code account adopted by DataGSM login: userId={}", account.getId());
+        account.changeEmail(email);
+        // 다음 인증번호 로그인이 같은 계정을 찾도록 정규화한 이름으로 저장한다
+        account.updateProfile(UserEntity.normalizeName(name), studentNumber, grade);
+        return Optional.of(account);
+    }
+
     private UserEntity findOrCreateUser(String email, String name, String studentNumber, Role role, String grade,
                                         boolean studentCouncil) {
         boolean isVoidUser = isVoidEmail(email);
@@ -375,6 +406,9 @@ public class AuthService {
                     }
                     return existing;
                 })
+                .or(() -> role == Role.ADMIN && !isVoidUser
+                        ? adoptTeacherCodeAccount(email, name, studentNumber, grade)
+                        : Optional.empty())
                 .orElseGet(() -> {
                     UserEntity newUser = new UserEntity(email, name, studentNumber, role, grade);
                     if (isVoidUser) {

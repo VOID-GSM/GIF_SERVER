@@ -16,6 +16,15 @@ public interface UserRepository extends JpaRepository<UserEntity, Long> {
 
     Optional<UserEntity> findByEmail(String email);
 
+    /** 인증번호 로그인이 같은 이름의 계정을 고를 때, 동시에 일어나는 역할 변경과 서로 덮어쓰지 않도록 잠근다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT u FROM UserEntity u WHERE u.name = :name ORDER BY u.id")
+    List<UserEntity> findAllByNameForUpdate(@Param("name") String name);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT u FROM UserEntity u WHERE u.email = :email")
+    Optional<UserEntity> findByEmailForUpdate(@Param("email") String email);
+
     /** 사용자별 개수 제한(예: 개인 링크 5개)을 동시 요청에서도 지키기 위해 사용자 행을 잠근다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT u FROM UserEntity u WHERE u.id = :id")
@@ -26,10 +35,13 @@ public interface UserRepository extends JpaRepository<UserEntity, Long> {
     @Query("SELECT u.id FROM UserEntity u")
     List<Long> findAllUserIds();
 
-    @Query("SELECT u.id FROM UserEntity u WHERE u.grade = :grade AND u.adminRole IS NULL")
+    @Query("SELECT u.id FROM UserEntity u WHERE u.grade = :grade AND u.adminRole IS NULL "
+            + "AND u.role = com.example.gifserverv2.domain.user.entity.Role.USER")
     List<Long> findStudentIdsByGrade(@Param("grade") String grade);
 
-    @Query("SELECT u.id FROM UserEntity u WHERE u.adminRole IS NULL")
+    /** 학생 계정(선생님·외부 사용자 제외) ID */
+    @Query("SELECT u.id FROM UserEntity u WHERE u.adminRole IS NULL "
+            + "AND u.role = com.example.gifserverv2.domain.user.entity.Role.USER")
     List<Long> findAllStudentIds();
 
     List<UserEntity> findAllByAdminRoleIsNotNull();

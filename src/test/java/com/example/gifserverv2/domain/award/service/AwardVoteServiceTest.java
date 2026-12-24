@@ -3,6 +3,7 @@ package com.example.gifserverv2.domain.award.service;
 import com.example.gifserverv2.domain.award.dto.request.CreateAwardVoteRequest;
 import com.example.gifserverv2.domain.award.dto.response.GetAwardCandidateResponse;
 import com.example.gifserverv2.domain.award.dto.response.GetAwardVoteResponse;
+import com.example.gifserverv2.domain.award.entity.AwardSettingJpaEntity;
 import com.example.gifserverv2.domain.award.entity.AwardType;
 import com.example.gifserverv2.domain.award.entity.AwardVoteJpaEntity;
 import com.example.gifserverv2.domain.award.repository.AwardSettingJpaRepository;
@@ -46,7 +47,7 @@ import static org.assertj.core.api.Assertions.tuple;
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
-@Import({AwardVoteService.class, AwardSettingService.class, ExternalProfileGuard.class})
+@Import({AwardVoteService.class, AwardSettingService.class, ExternalProfileGuard.class, MutableClock.Config.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class AwardVoteServiceTest {
 
@@ -57,6 +58,7 @@ class AwardVoteServiceTest {
     @Autowired ProjectMemberRepository memberRepository;
     @Autowired UserRepository userRepository;
     @Autowired ExternalProfileJpaRepository externalProfileRepository;
+    @Autowired MutableClock clock;
 
     private AwardTestFixture fixture;
     private Team a1;
@@ -75,6 +77,7 @@ class AwardVoteServiceTest {
 
     @AfterEach
     void tearDown() {
+        clock.reset();
         voteRepository.deleteAll();
         settingRepository.deleteAll();
         externalProfileRepository.deleteAll();
@@ -207,7 +210,8 @@ class AwardVoteServiceTest {
     }
 
     @Test
-    void 기간을_정하지_않았으면_유형이_켜져_있어도_400이다() {
+    void 기간을_정하지_않았으면_기본_기간_밖에서는_400이다() {
+        clock.set(LocalDateTime.of(2026, 12, 24, 12, 0));
         fixture.saveSetting(true, false, false, false, null, null, false, false, false);
 
         assertAwardError(() -> service.saveMyVote(student(a1.memberUserId()), vote(AwardType.POPULAR, 1, b1.projectId())),
@@ -215,8 +219,22 @@ class AwardVoteServiceTest {
     }
 
     @Test
+    void 기간을_정하지_않았으면_기본_기간_안에서는_투표할_수_있다() {
+        clock.set(LocalDateTime.of(2026, 12, 28, 12, 0));
+        fixture.saveSetting(true, false, false, false, null, null, false, false, false);
+
+        GetAwardVoteResponse response = service.saveMyVote(student(a1.memberUserId()), vote(AwardType.POPULAR, 1, b1.projectId()));
+
+        assertThat(response.votes().get(AwardType.POPULAR)).containsExactly(Map.entry(1, b1.projectId()));
+        assertThat(response.isOpen()).isTrue();
+        assertThat(response.startAt()).isEqualTo(LocalDateTime.of(2026, 12, 28, 0, 0));
+        assertThat(response.endAt()).isEqualTo(LocalDateTime.of(2026, 12, 29, 23, 59, 59));
+    }
+
+    @Test
     void 검사_순서는_유형_기간_상_프로젝트_순이다() {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.of(2026, 12, 24, 12, 0);
+        clock.set(now);
         AuthenticatedUser voter = student(a1.memberUserId());
 
         fixture.saveSetting(false, false, false, false, now.minusHours(2), now.minusHours(1), false, false, false);
@@ -227,7 +245,7 @@ class AwardVoteServiceTest {
         assertAwardError(() -> service.saveMyVote(voter, vote(AwardType.WORST, 2, b1.projectId())),
                 HttpStatus.BAD_REQUEST, "OUT_OF_VOTING_PERIOD");
 
-        fixture.openVoting(true, false, false, false);
+        fixture.saveSetting(true, false, false, false, now.minusHours(1), now.plusHours(1), false, false, false);
         assertAwardError(() -> service.saveMyVote(voter, vote(AwardType.WORST, 2, a1.projectId())),
                 HttpStatus.BAD_REQUEST, "AWARD_TYPE_DISABLED");
         assertAwardError(() -> service.saveMyVote(voter, vote(AwardType.POPULAR, 2, a1.projectId())),
@@ -277,9 +295,9 @@ class AwardVoteServiceTest {
         assertThat(none.votes()).containsOnlyKeys(AwardType.POPULAR, AwardType.WORST);
         assertThat(none.votes().values()).allSatisfy(byGrade -> assertThat(byGrade).isEmpty());
         assertThat(none.enabledTypes()).containsExactly(AwardType.POPULAR);
-        assertThat(none.isOpen()).isFalse();
+        assertThat(none.isOpen()).isEqualTo(isWithinDefaultPeriod(LocalDateTime.now()));
         assertThat(none.voterEnabled()).isFalse();
-        assertThat(none.startAt()).isNull();
+        assertThat(none.startAt()).isEqualTo(AwardSettingJpaEntity.defaultStartAt(LocalDateTime.now().getYear()));
         assertThat(none.accountType()).isEqualTo(AccountType.STUDENT);
 
         fixture.openVoting(true, true, false, true);
@@ -312,5 +330,10 @@ class AwardVoteServiceTest {
 
     private static CreateAwardVoteRequest vote(AwardType type, int grade, Long projectId) {
         return new CreateAwardVoteRequest(type, grade, projectId);
+    }
+
+    private static boolean isWithinDefaultPeriod(LocalDateTime now) {
+        return !now.isBefore(AwardSettingJpaEntity.defaultStartAt(now.getYear()))
+                && !now.isAfter(AwardSettingJpaEntity.defaultEndAt(now.getYear()));
     }
 }

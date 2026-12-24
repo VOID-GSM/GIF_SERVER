@@ -184,6 +184,163 @@ class SchemaPatchRunnerTest {
                 + "user_id BIGINT NOT NULL, item_id BIGINT NOT NULL, is_equipped BOOLEAN NOT NULL)");
     }
 
+    @Test
+    void 동시_요청_중복을_막는_UNIQUE_인덱스를_추가한다() {
+        jdbc.execute("CREATE TABLE form_submit (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, "
+                + "form_id BIGINT NOT NULL, project_id BIGINT NOT NULL)");
+        jdbc.execute("CREATE TABLE score (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, "
+                + "project_id BIGINT NOT NULL, evaluator_id VARCHAR(255) NOT NULL)");
+        jdbc.execute("CREATE TABLE project_member (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, "
+                + "project_id BIGINT NOT NULL, user_id BIGINT NOT NULL)");
+
+        runner.run(null);
+
+        assertThat(indexNames("FORM_SUBMIT")).contains("UK_FORM_SUBMIT_FORM_PROJECT");
+        assertThat(indexNames("SCORE")).contains("UK_SCORE_PROJECT_EVALUATOR");
+        assertThat(indexNames("PROJECT_MEMBER")).contains("UK_PROJECT_MEMBER_PROJECT_USER");
+        jdbc.update("INSERT INTO project_member (project_id, user_id) VALUES (1, 1)");
+        jdbc.update("INSERT INTO project_member (project_id, user_id) VALUES (2, 1)");
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO project_member (project_id, user_id) VALUES (1, 1)"))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void 기존_중복_행이_있는_테이블은_UNIQUE_인덱스를_건너뛰고_나머지는_만든다() {
+        jdbc.execute("CREATE TABLE form_submit (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, "
+                + "form_id BIGINT NOT NULL, project_id BIGINT NOT NULL)");
+        jdbc.execute("CREATE TABLE score (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, "
+                + "project_id BIGINT NOT NULL, evaluator_id VARCHAR(255) NOT NULL)");
+        jdbc.update("INSERT INTO form_submit (form_id, project_id) VALUES (1, 1)");
+        jdbc.update("INSERT INTO form_submit (form_id, project_id) VALUES (1, 1)");
+
+        assertThatCode(() -> runner.run(null)).doesNotThrowAnyException();
+
+        assertThat(indexNames("FORM_SUBMIT")).doesNotContain("UK_FORM_SUBMIT_FORM_PROJECT");
+        assertThat(indexNames("SCORE")).contains("UK_SCORE_PROJECT_EVALUATOR");
+    }
+
+    @Test
+    void 도입_뒤_Entity로만_생긴_테이블을_모두_만든다() {
+        jdbc.execute("CREATE TABLE project (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY)");
+
+        runner.run(null);
+
+        for (String table : java.util.List.of("cat_chase_round", "cat_chase_question", "cat_chase_question_cat_position",
+                "cat_chase_question_mouse_position", "cat_chase_judgment", "coin_account", "item", "user_item",
+                "project_comment", "project_like", "project_view", "project_view_count", "score_area", "score_item",
+                "score_item_option", "project_item_score", "retrospective_post", "retrospective_bookmark",
+                "retrospective_related_work", "retrospective_tag", "road_making_round", "road_making_problem", "inquiry")) {
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE UPPER(TABLE_NAME) = ?",
+                    Integer.class, table.toUpperCase())).as(table).isEqualTo(1);
+        }
+        assertThat(indexNames("CAT_CHASE_ROUND")).contains("IDX_CAT_CHASE_ROUND_RANKING");
+        assertThat(indexNames("ROAD_MAKING_ROUND")).contains("IDX_ROAD_MAKING_ROUND_RANKING");
+        assertThatCode(() -> runner.run(null)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void 도입_뒤_Entity로만_추가된_컬럼을_기존_테이블에_넣는다() {
+        jdbc.execute("CREATE TABLE project (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY)");
+        jdbc.execute("CREATE TABLE project_member (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, project_id BIGINT NOT NULL, user_id BIGINT NOT NULL)");
+        jdbc.execute("CREATE TABLE notifications (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY)");
+        jdbc.update("INSERT INTO users (id, email) VALUES (1, 'a@gsm.hs.kr')");
+
+        runner.run(null);
+
+        jdbc.update("UPDATE users SET github_username = 'octocat', github_avatar_url = 'a', github_access_token = 't' WHERE id = 1");
+        jdbc.update("INSERT INTO project (id, class_no, team_no) VALUES (1, 2, 3)");
+        jdbc.update("INSERT INTO project_member (project_id, user_id, part) VALUES (1, 1, '백엔드')");
+        jdbc.update("INSERT INTO notifications (target_url) VALUES ('/project/1')");
+        assertThat(jdbc.queryForObject("SELECT coin_balance FROM users WHERE id = 1", Integer.class)).isZero();
+    }
+
+    @Test
+    void 이전_모양으로_있던_테이블에_나중에_추가된_컬럼을_넣는다() {
+        jdbc.execute("CREATE TABLE project (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY)");
+        jdbc.execute("CREATE TABLE cat_chase_round (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, user_id BIGINT NOT NULL, "
+                + "created_at DATETIME(6) NOT NULL)");
+        jdbc.execute("CREATE TABLE cat_chase_judgment (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, round_id BIGINT NOT NULL)");
+        jdbc.execute("CREATE TABLE road_making_round (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, user_id BIGINT NOT NULL)");
+        jdbc.execute("CREATE TABLE road_making_problem (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, round_id BIGINT NOT NULL)");
+        jdbc.execute("CREATE TABLE retrospective_related_work (retrospective_id BIGINT NOT NULL, work_title VARCHAR(200))");
+        jdbc.execute("CREATE TABLE score_area (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, name VARCHAR(100) NOT NULL)");
+        jdbc.execute("CREATE TABLE score_item (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, area_id BIGINT NOT NULL, "
+                + "name VARCHAR(100) NOT NULL)");
+        jdbc.update("INSERT INTO cat_chase_round (user_id, created_at) VALUES (1, CURRENT_TIMESTAMP)");
+        jdbc.update("INSERT INTO score_area (name) VALUES ('기획')");
+
+        runner.run(null);
+
+        jdbc.update("INSERT INTO project (advisor_teacher_id) VALUES (7)");
+        jdbc.update("INSERT INTO cat_chase_judgment (round_id, question_id) VALUES (1, 1)");
+        jdbc.update("INSERT INTO road_making_round (user_id) VALUES (1)");
+        jdbc.update("INSERT INTO road_making_problem (round_id, submitted_fences) VALUES (1, '[]')");
+        jdbc.update("INSERT INTO retrospective_related_work (retrospective_id, work_url) VALUES (1, 'https://a.com')");
+        jdbc.update("INSERT INTO score_item (area_id, name) VALUES (1, '완성도')");
+        assertThat(jdbc.queryForObject("SELECT question_count + answered_count + correct_count FROM cat_chase_round",
+                Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT completed FROM road_making_round", Boolean.class)).isFalse();
+        assertThat(jdbc.queryForObject("SELECT answered FROM road_making_problem", Boolean.class)).isFalse();
+        assertThat(jdbc.queryForObject("SELECT delete_token FROM score_area", Long.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT delete_token FROM score_item", Long.class)).isZero();
+        assertThat(indexNames("CAT_CHASE_ROUND")).contains("IDX_CAT_CHASE_ROUND_RANKING");
+        assertThat(indexNames("ROAD_MAKING_ROUND")).contains("IDX_ROAD_MAKING_ROUND_RANKING");
+    }
+
+    @Test
+    void 문의와_팀_참가_요청의_enum_상태_컬럼을_VARCHAR로_바꾼다() {
+        jdbc.execute("CREATE TABLE inquiry (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, status ENUM('PENDING','ANSWERED') NOT NULL)");
+        jdbc.execute("CREATE TABLE team_join_request (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, project_id BIGINT NOT NULL, "
+                + "user_id BIGINT NOT NULL, requested_by BIGINT NOT NULL, status ENUM('PENDING','ACCEPTED') NOT NULL, "
+                + "reject_reason VARCHAR(200) NULL, created_at DATETIME(6) NOT NULL, responded_at DATETIME(6) NULL)");
+
+        runner.run(null);
+
+        jdbc.update("INSERT INTO inquiry (status) VALUES ('NEW_STATUS')");
+        jdbc.update("INSERT INTO team_join_request (project_id, user_id, requested_by, status, created_at) "
+                + "VALUES (1, 2, 3, 'CANCELLED', CURRENT_TIMESTAMP)");
+        assertThat(jdbc.queryForObject("SELECT status FROM inquiry", String.class)).isEqualTo("NEW_STATUS");
+    }
+
+    @Test
+    void external_profile은_한_번만_등록돼_있다() throws Exception {
+        java.lang.reflect.Field field = SchemaPatchRunner.class.getDeclaredField("REQUIRED_TABLES");
+        field.setAccessible(true);
+        Object[] specs = (Object[]) field.get(null);
+        java.util.Map<String, Long> counts = java.util.Arrays.stream(specs)
+                .map(spec -> spec.toString().split("[=,]")[1])
+                .collect(java.util.stream.Collectors.groupingBy(name -> name, java.util.stream.Collectors.counting()));
+        assertThat(counts).allSatisfy((name, count) -> assertThat(count).as(name).isEqualTo(1L));
+    }
+
+    @Test
+    void 리프레시_토큰_테이블과_사용자_인덱스를_만들고_해시는_UNIQUE다() {
+        runner.run(null);
+
+        assertThat(indexNames("REFRESH_TOKEN")).contains("IDX_REFRESH_TOKEN_USER_ID");
+        jdbc.update("INSERT INTO refresh_token (user_id, token_hash, expires_at, created_at, revoked_at, revoke_reason, replaced_by_id) "
+                + "VALUES (1, 'hash-a', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, NULL, NULL, NULL)");
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO refresh_token (user_id, token_hash, expires_at, created_at) "
+                + "VALUES (2, 'hash-a', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        assertThatCode(() -> runner.run(null)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void ddl_auto가_enum으로_만든_폐기_사유_컬럼을_VARCHAR로_바꾼다() {
+        jdbc.execute("CREATE TABLE refresh_token (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, "
+                + "user_id BIGINT NOT NULL, token_hash VARCHAR(64) NOT NULL, expires_at DATETIME(6) NOT NULL, "
+                + "created_at DATETIME(6) NOT NULL, revoked_at DATETIME(6) NULL, "
+                + "revoke_reason ENUM('ROTATED','LOGOUT') NULL, replaced_by_id BIGINT NULL)");
+
+        runner.run(null);
+
+        jdbc.update("INSERT INTO refresh_token (user_id, token_hash, expires_at, created_at, revoked_at, revoke_reason) "
+                + "VALUES (1, 'hash-a', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 'REUSE_DETECTED')");
+        assertThat(jdbc.queryForObject("SELECT revoke_reason FROM refresh_token", String.class)).isEqualTo("REUSE_DETECTED");
+        assertThat(indexNames("REFRESH_TOKEN")).contains("IDX_REFRESH_TOKEN_USER_ID");
+    }
+
     private java.util.List<String> indexNames(String table) {
         return jdbc.queryForList(
                 "SELECT UPPER(INDEX_NAME) FROM INFORMATION_SCHEMA.INDEXES WHERE UPPER(TABLE_NAME) = ?", String.class, table);

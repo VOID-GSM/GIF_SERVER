@@ -160,13 +160,18 @@ public class RoadMakingService {
     /** 내 라운드 목록 (최신순). 제한 시간이 지난 진행 중 라운드는 종료 처리한 뒤 보여 준다 */
     @Transactional
     public List<RoadMakingRoundSummaryResponse> getMyRounds(Long userId) {
-        LocalDateTime now = LocalDateTime.now();
-        roundRepository.findFirstByUserIdAndStatus(userId, RoundStatus.IN_PROGRESS)
-                .filter(round -> round.isExpired(now))
-                .ifPresent(round -> closeExpiredRound(round, now));
+        closeExpiredRound(userId, LocalDateTime.now());
         return roundRepository.findAllByUserIdOrderByStartedAtDescIdDesc(userId).stream()
                 .map(RoadMakingRoundSummaryResponse::from)
                 .toList();
+    }
+
+    /** 제한 시간이 지난 진행 중 라운드가 있으면 종료 처리한다. 응답한 문항이 있으면 완료·코인 지급, 없으면 이탈 */
+    @Transactional
+    public void closeExpiredRound(Long userId, LocalDateTime now) {
+        roundRepository.findFirstByUserIdAndStatus(userId, RoundStatus.IN_PROGRESS)
+                .filter(round -> round.isExpired(now))
+                .ifPresent(round -> closeExpiredRound(round, now));
     }
 
     /** 내 라운드 상세. 본인 라운드가 아니거나 없으면 404 */

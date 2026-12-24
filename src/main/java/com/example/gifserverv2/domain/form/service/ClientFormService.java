@@ -28,6 +28,7 @@ import com.example.gifserverv2.domain.user.repository.UserRepository;
 import com.example.gifserverv2.global.file.FileStorageService;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -117,7 +118,12 @@ public class ClientFormService {
                 .projectId(request.projectId())
                 .submittedByUserId(userId)
                 .build();
-        formSubmitRepository.save(submit);
+        // 같은 팀의 동시 제출은 uk_form_submit_form_project 에서 막힌다
+        try {
+            formSubmitRepository.saveAndFlush(submit);
+        } catch (DataIntegrityViolationException e) {
+            throw FormException.alreadySubmitted();
+        }
 
         List<Long> fieldIds = request.answers().stream()
                 .map(SubmitFormRequest.AnswerRequest::fieldId)
@@ -127,6 +133,9 @@ public class ClientFormService {
                 .collect(Collectors.toMap(FormField::getId, f -> f));
         if (fieldsById.size() != new HashSet<>(fieldIds).size()) {
             throw FormException.fieldNotFound();
+        }
+        if (fieldsById.values().stream().anyMatch(field -> !field.getForm().getId().equals(form.getId()))) {
+            throw FormException.fieldNotInForm();
         }
 
         List<FormFieldAnswer> newAnswers = new ArrayList<>();

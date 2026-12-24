@@ -11,4 +11,6 @@ public interface CoinAccountRepository extends JpaRepository<CoinAccount, Long> 
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<CoinAccount> findByUserId(Long userId);
+
+    boolean existsByUserId(Long userId);
 }

@@ -40,6 +40,7 @@ import java.time.Instant;
 public class ProjectEngagementService {
 
     private static final Duration VIEW_DEDUP_WINDOW = Duration.ofMinutes(30);
+    private static final int MAX_AUTHOR_NAME_LENGTH = 50;
     private static final Duration COMMENT_RATE_WINDOW = Duration.ofMinutes(1);
     private static final int COMMENT_RATE_LIMIT = 5;
     private static final int MAX_PAGE_SIZE = 50;
@@ -179,7 +180,7 @@ public class ProjectEngagementService {
         UserEntity author = userRepository.findById(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "사용자를 찾을 수 없습니다."));
         ProjectComment saved = commentRepository.save(
-                new ProjectComment(projectId, userId, author.getName(), request.content().trim()));
+                new ProjectComment(projectId, userId, authorNameOf(author), request.content().trim()));
         // 방금 작성한 댓글이라 본인 댓글이다.
         return CommentResponse.from(saved, author, true);
     }
@@ -214,5 +215,11 @@ public class ProjectEngagementService {
             incrementViews(projectId);
         }
         return new ViewResponse(currentViews(projectId));
+    }
+
+    // 댓글에는 작성 시점 이름을 50자까지 남긴다. Google 표시 이름은 더 길 수 있다
+    private static String authorNameOf(UserEntity author) {
+        String name = author.getName();
+        return name != null && name.length() > MAX_AUTHOR_NAME_LENGTH ? name.substring(0, MAX_AUTHOR_NAME_LENGTH) : name;
     }
 }

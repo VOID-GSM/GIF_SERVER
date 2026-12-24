@@ -151,6 +151,16 @@ class ProjectEngagementServiceTest {
     }
 
     @Test
+    void 이름이_50자보다_긴_사용자도_댓글을_달_수_있고_작성자_이름은_50자까지_남는다() {
+        Long longNameUserId = userRepository.save(new UserEntity("c@gmail.com", "가".repeat(60), null, Role.EXTERNAL)).getId();
+
+        service.createComment(projectId, longNameUserId, new CreateCommentRequest("좋아요"));
+
+        assertThat(commentRepository.findAll()).singleElement()
+                .satisfies(comment -> assertThat(comment.getAuthorName()).isEqualTo("가".repeat(50)));
+    }
+
+    @Test
     void 커서로_이어서_조회하면_사이에_댓글이_등록_삭제돼도_중복_누락이_없다() {
         Instant base = Instant.parse("2026-11-10T00:00:00Z");
         // c1 이 가장 오래됨. c3·c4 는 작성 시각이 같아 ID 로 순서가 정해진다

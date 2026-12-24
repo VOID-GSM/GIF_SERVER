@@ -1,6 +1,7 @@
 package com.example.gifserverv2.domain.coin.service;
 
 import com.example.gifserverv2.domain.coin.entity.CoinAccount;
+import com.example.gifserverv2.domain.coin.exception.CoinException;
 import com.example.gifserverv2.domain.coin.repository.CoinAccountRepository;
 import com.example.gifserverv2.domain.coin.repository.RewardedCommitRepository;
 import com.example.gifserverv2.domain.coin.service.GithubFetchService.PushedCommit;
@@ -32,7 +33,7 @@ import static org.mockito.Mockito.verify;
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
-@Import({CoinSyncService.class, CoinService.class})
+@Import({CoinSyncService.class, CoinService.class, CoinAccountOpener.class})
 class CoinSyncServiceTest {
 
     @Autowired CoinSyncService service;
@@ -134,7 +135,9 @@ class CoinSyncServiceTest {
         UserEntity user = userRepository.findById(userId).orElseThrow();
         user.disconnectGithub();
 
-        assertThatThrownBy(() -> service.syncCommitCoins(userId)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> service.syncCommitCoins(userId))
+                .isInstanceOfSatisfying(CoinException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
     }
 
     private static PushedCommit commit(String sha) {

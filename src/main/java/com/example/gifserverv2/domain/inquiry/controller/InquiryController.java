@@ -84,6 +84,7 @@ public class InquiryController {
     @Operation(summary = "전체 문의 목록 (VOID)", description = "VOID 계정만 조회할 수 있다. `page`(0부터), `size`, `sort`로 페이지를 지정한다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
+            @ApiResponse(responseCode = "400", description = "정렬할 수 없는 항목(id, title, status, createdAt, answeredAt만 가능)"),
             @ApiResponse(responseCode = "403", description = "VOID 계정이 아님")
     })
     @GetMapping("/admin")
@@ -125,10 +126,10 @@ public class InquiryController {
         return ResponseEntity.noContent().build();
     }
 
-    @Operation(summary = "내 문의 수정", description = "`multipart/form-data`로 보낸다. 답변 전(PENDING)인 내 문의만 수정할 수 있다. 제목·내용은 보낸 값으로 덮어쓰므로 함께 보내야 한다. `file`을 보내면 기존 첨부 파일을 교체한다.")
+    @Operation(summary = "내 문의 수정", description = "`multipart/form-data`로 보낸다. 답변 전(PENDING)인 내 문의만 수정할 수 있다. 제목·내용은 보낸 값만 바뀌고 생략하면 유지된다. `file`을 보내면 기존 첨부 파일을 교체한다.")
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "수정 성공"),
-            @ApiResponse(responseCode = "400", description = "허용되지 않은 파일"),
+            @ApiResponse(responseCode = "400", description = "제목·내용이 비었거나 100자·1000자 초과, 허용되지 않은 파일"),
             @ApiResponse(responseCode = "403", description = "내 문의가 아님"),
             @ApiResponse(responseCode = "404", description = "문의 없음"),
             @ApiResponse(responseCode = "409", description = "이미 답변된 문의")

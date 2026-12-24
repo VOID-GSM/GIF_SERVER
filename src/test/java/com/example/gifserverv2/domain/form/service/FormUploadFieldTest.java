@@ -108,6 +108,17 @@ class FormUploadFieldTest {
         assertThat(formFieldAnswerRepository.findAllByFormSubmitId(submitId)).hasSize(1);
     }
 
+    @Test
+    void 제출할_때_다른_양식의_항목에_답하면_400이고_제출_건이_생기지_않는다() {
+        Form submitted = saveFileForm("기획서 제출");
+        Form other = saveFileForm("발표 자료 제출");
+
+        assertBadRequest(() -> clientFormService.submitForm(USER_ID, new SubmitFormRequest(submitted.getId(), projectId,
+                List.of(new SubmitFormRequest.AnswerRequest(fileFieldId(other), "답", null, null, null)))));
+
+        assertThat(formSubmitRepository.existsByFormIdAndProjectId(submitted.getId(), projectId)).isFalse();
+    }
+
     private Long submit(Form form) {
         return clientFormService.submitForm(USER_ID, new SubmitFormRequest(form.getId(), projectId, List.of()));
     }

@@ -6,7 +6,7 @@ import com.example.gifserverv2.domain.form.repository.FormRepository;
 import com.example.gifserverv2.domain.form.repository.FormSubmitRepository;
 import com.example.gifserverv2.domain.project.repository.ProjectMemberRepository;
 import com.example.gifserverv2.domain.project.repository.ProjectRepository;
-import com.example.gifserverv2.domain.push.service.PushSenderService;
+import org.springframework.context.ApplicationEventPublisher;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
 import com.example.gifserverv2.global.file.FileStorageService;
 import jakarta.persistence.EntityManager;
@@ -43,7 +43,7 @@ class AdminFormServiceSubmitListTest {
     void setUp() {
         adminFormService = new AdminFormService(formRepository, formSubmitRepository, formFieldAnswerRepository,
                 new QueryFormService(formRepository), projectRepository, projectMemberRepository, userRepository,
-                mock(PushSenderService.class), mock(FileStorageService.class));
+                mock(ApplicationEventPublisher.class), mock(FileStorageService.class));
     }
 
     @Test

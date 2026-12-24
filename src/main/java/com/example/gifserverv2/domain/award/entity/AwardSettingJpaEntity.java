@@ -14,6 +14,7 @@ import java.time.LocalDateTime;
 /**
  * 인기상·워스트상 투표 설정(#352). 행은 하나(id = 1)뿐이고 첫 PATCH 때 만든다.
  * 행이 없으면 defaults() 로 모두 꺼진 상태를 쓴다(아무도 투표 못 하고 아무것도 공개 안 됨).
+ * 투표 기간이 저장되지 않았으면 그해 기본 기간(12월 28일 00:00 ~ 12월 29일 23:59:59)을 쓴다. 설정을 저장하면 그때 값으로 고정된다 (#382).
  */
 @Entity
 @Table(name = "award_setting")
@@ -86,7 +87,25 @@ public class AwardSettingJpaEntity {
     }
 
     public boolean isVotingOpen(LocalDateTime now) {
-        return startAt != null && endAt != null && !now.isBefore(startAt) && !now.isAfter(endAt);
+        return !now.isBefore(getEffectiveStartAt(now)) && !now.isAfter(getEffectiveEndAt(now));
+    }
+
+    /** 실제로 적용되는 투표 시작 시각. 넣지 않았으면 올해 기본값 */
+    public LocalDateTime getEffectiveStartAt(LocalDateTime now) {
+        return startAt != null ? startAt : defaultStartAt(now.getYear());
+    }
+
+    /** 실제로 적용되는 투표 종료 시각(포함). 넣지 않았으면 올해 기본값 */
+    public LocalDateTime getEffectiveEndAt(LocalDateTime now) {
+        return endAt != null ? endAt : defaultEndAt(now.getYear());
+    }
+
+    public static LocalDateTime defaultStartAt(int year) {
+        return LocalDateTime.of(year, 12, 28, 0, 0, 0);
+    }
+
+    public static LocalDateTime defaultEndAt(int year) {
+        return LocalDateTime.of(year, 12, 29, 23, 59, 59);
     }
 
     /** null 인자는 기존 값을 유지한다(부분 수정). */

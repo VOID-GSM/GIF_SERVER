@@ -14,6 +14,7 @@ import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Optional;
 
@@ -22,11 +23,12 @@ import java.util.Optional;
 public class AwardSettingService {
 
     private final AwardSettingJpaRepository settingRepository;
+    private final Clock clock;
 
     @Transactional(readOnly = true)
     public GetAwardSettingResponse getSettings(AuthenticatedUser user) {
         requireMaster(user);
-        return GetAwardSettingResponse.from(loadOrDefault(), LocalDateTime.now());
+        return GetAwardSettingResponse.from(loadOrDefault(), LocalDateTime.now(clock));
     }
 
     /**
@@ -45,15 +47,18 @@ public class AwardSettingService {
     @Transactional
     public GetAwardSettingResponse patchSettings(AuthenticatedUser user, PatchAwardSettingRequest request) {
         requireMaster(user);
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
         try {
             Optional<AwardSettingJpaEntity> existing = settingRepository.findByIdForUpdate(AwardSettingJpaEntity.SINGLETON_ID);
             AwardSettingJpaEntity setting = existing.orElseGet(AwardSettingJpaEntity::defaults);
 
-            validateMerged(setting, request, now);
+            // 넣지 않은 쪽은 지금 연도의 기본값으로 채워 저장한다. 비워 두면 해가 바뀔 때 기본값이 다음 해로 넘어간다
+            LocalDateTime startAt = request.startAt() != null ? request.startAt() : setting.getEffectiveStartAt(now);
+            LocalDateTime endAt = request.endAt() != null ? request.endAt() : setting.getEffectiveEndAt(now);
+            validateMerged(setting, request, startAt, endAt, now);
             setting.update(
                     request.studentEnabled(), request.teacherEnabled(), request.externalEnabled(), request.worstEnabled(),
-                    request.startAt(), request.endAt(),
+                    startAt, endAt,
                     request.popularPublished(), request.worstPublished(), request.showVoteCount(),
                     user.userId(), now);
 
@@ -68,16 +73,15 @@ public class AwardSettingService {
         }
     }
 
-    private static void validateMerged(AwardSettingJpaEntity current, PatchAwardSettingRequest request, LocalDateTime now) {
-        LocalDateTime startAt = request.startAt() != null ? request.startAt() : current.getStartAt();
-        LocalDateTime endAt = request.endAt() != null ? request.endAt() : current.getEndAt();
-        if (startAt != null && endAt != null && !startAt.isBefore(endAt)) {
+    private static void validateMerged(AwardSettingJpaEntity current, PatchAwardSettingRequest request,
+                                       LocalDateTime startAt, LocalDateTime endAt, LocalDateTime now) {
+        if (!startAt.isBefore(endAt)) {
             throw AwardException.invalidVotingPeriod();
         }
 
         boolean anyPublished = valueOr(request.popularPublished(), current.isPopularPublished())
                 || valueOr(request.worstPublished(), current.isWorstPublished());
-        if (anyPublished && startAt != null && endAt != null && !now.isAfter(endAt)) {
+        if (anyPublished && !now.isAfter(endAt)) {
             throw AwardException.publishWhileVoting();
         }
     }

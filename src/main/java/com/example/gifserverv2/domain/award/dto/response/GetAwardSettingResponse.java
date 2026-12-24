@@ -6,7 +6,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.time.LocalDateTime;
 
-@Schema(description = "인기상·워스트상 투표 설정. 한 번도 저장하지 않았으면 모두 false, 시각은 null")
+@Schema(description = "인기상·워스트상 투표 설정. 한 번도 저장하지 않았으면 모두 false, 투표 기간은 기본 기간")
 public record GetAwardSettingResponse(
         @Schema(description = "학생 투표 허용", example = "true")
         boolean studentEnabled,
@@ -16,9 +16,9 @@ public record GetAwardSettingResponse(
         boolean externalEnabled,
         @Schema(description = "워스트상 투표 사용", example = "false")
         boolean worstEnabled,
-        @Schema(description = "투표 시작 시각(KST). 설정한 적 없으면 null", example = "2026-12-28T09:00:00", nullable = true)
+        @Schema(description = "실제로 적용되는 투표 시작 시각(KST). 설정을 저장한 적 없으면 그해 12월 28일 00:00", example = "2026-12-28T00:00:00")
         LocalDateTime startAt,
-        @Schema(description = "투표 종료 시각(KST, 포함). 설정한 적 없으면 null", example = "2026-12-28T18:00:00", nullable = true)
+        @Schema(description = "실제로 적용되는 투표 종료 시각(KST, 포함). 설정을 저장한 적 없으면 그해 12월 29일 23:59:59", example = "2026-12-29T23:59:59")
         LocalDateTime endAt,
         @Schema(description = "인기상 결과 공개", example = "false")
         boolean popularPublished,
@@ -39,8 +39,8 @@ public record GetAwardSettingResponse(
                 setting.isTeacherEnabled(),
                 setting.isExternalEnabled(),
                 setting.isWorstEnabled(),
-                setting.getStartAt(),
-                setting.getEndAt(),
+                setting.getEffectiveStartAt(now),
+                setting.getEffectiveEndAt(now),
                 setting.isPopularPublished(),
                 setting.isWorstPublished(),
                 setting.isShowVoteCount(),

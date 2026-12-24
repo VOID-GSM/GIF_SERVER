@@ -76,7 +76,7 @@ class ExternalUserAccessTest {
 
         external = new UserEntity("visitor@gmail.com", "방문객", null, Role.EXTERNAL);
         ReflectionTestUtils.setField(external, "id", 1L);
-        when(userRepository.findById(1L)).thenReturn(Optional.of(external));
+        when(userRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(external));
     }
 
     @AfterEach

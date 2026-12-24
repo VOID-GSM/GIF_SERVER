@@ -17,6 +17,7 @@ import com.example.gifserverv2.domain.form.service.FormFileService;
 import com.example.gifserverv2.domain.coin.service.CoinSyncService;
 import com.example.gifserverv2.domain.item.controller.ItemController;
 import com.example.gifserverv2.domain.item.service.ItemService;
+import com.example.gifserverv2.domain.assessment.history.service.AssessmentHistoryService;
 import com.example.gifserverv2.domain.project.controller.ProjectController;
 import com.example.gifserverv2.domain.project.service.CommandProjectService;
 import com.example.gifserverv2.domain.project.service.ProjectLinkService;
@@ -83,6 +84,7 @@ class AccountTypeAccessTest {
     @MockitoBean MypageService mypageService;
     @MockitoBean MyEngagementService myEngagementService;
     @MockitoBean ItemService itemService;
+    @MockitoBean AssessmentHistoryService assessmentHistoryService;
     @MockitoBean UserService userService;
     @MockitoBean CoinSyncService coinSyncService;
     @MockitoBean CatChaseService catChaseService;
@@ -225,10 +227,17 @@ class AccountTypeAccessTest {
     }
 
     @Test
+    void 외부_사용자도_내_역량검사_기록을_조회할_수_있다() throws Exception {
+        mockMvc.perform(get("/api/users/me/assessments").with(as(Role.EXTERNAL))).andExpect(status().isOk());
+        mockMvc.perform(get("/api/users/me/assessments").with(as(Role.USER))).andExpect(status().isOk());
+        mockMvc.perform(get("/api/users/me/assessments")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void 재학생은_팀_관리_API를_사용할_수_있다() throws Exception {
         mockMvc.perform(get("/api/project/me").with(as(Role.USER))).andExpect(status().isOk());
         mockMvc.perform(post("/api/form/submit").with(as(Role.USER))
-                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"formId\":1,\"projectId\":1,\"answers\":[]}"))
                 .andExpect(status().isOk());
         mockMvc.perform(post("/api/project/1/like").with(as(Role.USER))).andExpect(status().isOk());
     }
