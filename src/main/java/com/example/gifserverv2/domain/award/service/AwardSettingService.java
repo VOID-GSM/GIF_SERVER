@@ -69,15 +69,15 @@ public class AwardSettingService {
     }
 
     private static void validateMerged(AwardSettingJpaEntity current, PatchAwardSettingRequest request, LocalDateTime now) {
-        LocalDateTime startAt = request.startAt() != null ? request.startAt() : current.getStartAt();
-        LocalDateTime endAt = request.endAt() != null ? request.endAt() : current.getEndAt();
-        if (startAt != null && endAt != null && !startAt.isBefore(endAt)) {
+        LocalDateTime startAt = request.startAt() != null ? request.startAt() : current.getEffectiveStartAt(now);
+        LocalDateTime endAt = request.endAt() != null ? request.endAt() : current.getEffectiveEndAt(now);
+        if (!startAt.isBefore(endAt)) {
             throw AwardException.invalidVotingPeriod();
         }
 
         boolean anyPublished = valueOr(request.popularPublished(), current.isPopularPublished())
                 || valueOr(request.worstPublished(), current.isWorstPublished());
-        if (anyPublished && startAt != null && endAt != null && !now.isAfter(endAt)) {
+        if (anyPublished && !now.isAfter(endAt)) {
             throw AwardException.publishWhileVoting();
         }
     }

@@ -108,6 +108,17 @@ class AwardSettingServiceTest {
     }
 
     @Test
+    void 시작만_넣으면_기본_종료_시각과_비교해_늦으면_400이다() {
+        int year = LocalDateTime.now().getYear();
+        assertAwardError(() -> service.patchSettings(master, period(LocalDateTime.of(year, 12, 30, 0, 0), null)),
+                HttpStatus.BAD_REQUEST, "INVALID_VOTING_PERIOD");
+
+        GetAwardSettingResponse saved = service.patchSettings(master, period(LocalDateTime.of(year, 12, 1, 0, 0), null));
+        assertThat(saved.startAt()).isEqualTo(LocalDateTime.of(year, 12, 1, 0, 0));
+        assertThat(saved.endAt()).isEqualTo(AwardSettingJpaEntity.defaultEndAt(year));
+    }
+
+    @Test
     void 시작이_종료보다_늦거나_같으면_400이고_저장하지_않는다() {
         LocalDateTime t = LocalDateTime.now().plusDays(1).withNano(0);
         assertAwardError(() -> service.patchSettings(master, period(t, t)),
