@@ -6,10 +6,24 @@ import com.example.gifserverv2.domain.assessment.common.AssessmentType;
 import com.example.gifserverv2.domain.assessment.history.dto.response.GetMyAssessmentsResponse;
 import com.example.gifserverv2.domain.assessment.history.dto.response.GetMyAssessmentsResponse.Record;
 import com.example.gifserverv2.domain.assessment.roadmaking.entity.RoadMakingRound;
+import com.example.gifserverv2.domain.assessment.ranking.service.AssessmentRankingCalculator;
 import com.example.gifserverv2.domain.assessment.roadmaking.repository.RoadMakingRoundRepository;
+import com.example.gifserverv2.domain.assessment.roadmaking.service.BoardMapper;
+import com.example.gifserverv2.domain.assessment.roadmaking.service.ProblemGenerator;
+import com.example.gifserverv2.domain.assessment.roadmaking.service.RoadMakingService;
+import com.example.gifserverv2.domain.coin.entity.CoinAccount;
+import com.example.gifserverv2.domain.coin.repository.CoinAccountRepository;
+import com.example.gifserverv2.domain.coin.service.CoinAccountOpener;
+import com.example.gifserverv2.domain.coin.service.CoinService;
+import com.example.gifserverv2.domain.user.entity.Role;
+import com.example.gifserverv2.domain.user.entity.UserEntity;
+import com.example.gifserverv2.domain.user.repository.UserRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 
 import java.time.Duration;
@@ -21,8 +35,17 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
-@Import(AssessmentHistoryService.class)
+@Import({AssessmentHistoryService.class, RoadMakingService.class, ProblemGenerator.class, BoardMapper.class,
+        CoinService.class, CoinAccountOpener.class, AssessmentRankingCalculator.class, AssessmentHistoryServiceTest.Config.class})
 class AssessmentHistoryServiceTest {
+
+    @TestConfiguration
+    static class Config {
+        @Bean
+        ObjectMapper objectMapper() {
+            return new ObjectMapper();
+        }
+    }
 
     private static final Long USER_ID = 1L;
     private static final Long OTHER_USER_ID = 2L;
@@ -30,6 +53,8 @@ class AssessmentHistoryServiceTest {
     @Autowired AssessmentHistoryService service;
     @Autowired CatChaseRoundRepository catChaseRoundRepository;
     @Autowired RoadMakingRoundRepository roadMakingRoundRepository;
+    @Autowired UserRepository userRepository;
+    @Autowired CoinAccountRepository coinAccountRepository;
 
     @Test
     void 기록이_없으면_횟수_0과_빈_목록을_준다() {
@@ -94,6 +119,43 @@ class AssessmentHistoryServiceTest {
         assertThat(response.roadMaking().bestCorrectCount()).isNull();
         assertThat(response.recentRecords().content().get(0).finished()).isFalse();
         assertThat(response.recentRecords().content().get(0).finishedAt()).isNull();
+    }
+
+    @Test
+    void 제한_시간이_지난_진행_중_라운드는_종료하고_코인을_지급한_뒤_집계한다() {
+        Long userId = userRepository.save(new UserEntity("a@gsm.hs.kr", "홍길동", "1101", Role.USER, "1")).getId();
+        RoadMakingRound expired = RoadMakingRound.start(userId, 5, LocalDateTime.now().minusMinutes(10), Duration.ofMinutes(5));
+        expired.markSolved();
+        expired.markSolved();
+        expired.markWrong();
+        roadMakingRoundRepository.save(expired);
+
+        GetMyAssessmentsResponse response = service.getMyAssessments(userId, 1, 20);
+
+        assertThat(response.roadMaking().roundCount()).isEqualTo(1);
+        assertThat(response.roadMaking().bestCorrectCount()).isEqualTo(2);
+        assertThat(response.roadMaking().totalEarnedCoin()).isEqualTo(20 + 2 * 10);
+        assertThat(response.recentRecords().content()).singleElement().satisfies(record -> {
+            assertThat(record.finished()).isTrue();
+            assertThat(record.completed()).isTrue();
+            assertThat(record.earnedCoin()).isEqualTo(40);
+        });
+        assertThat(coinAccountRepository.findByUserId(userId).map(CoinAccount::getBalance)).contains(40);
+    }
+
+    @Test
+    void 응답이_없는_만료_라운드는_이탈로_종료하고_코인은_없다() {
+        Long userId = userRepository.save(new UserEntity("b@gsm.hs.kr", "김철수", "1102", Role.USER, "1")).getId();
+        roadMakingRoundRepository.save(RoadMakingRound.start(userId, 5, LocalDateTime.now().minusMinutes(10), Duration.ofMinutes(5)));
+
+        GetMyAssessmentsResponse response = service.getMyAssessments(userId, 1, 20);
+
+        assertThat(response.recentRecords().content()).singleElement().satisfies(record -> {
+            assertThat(record.finished()).isTrue();
+            assertThat(record.completed()).isFalse();
+            assertThat(record.earnedCoin()).isZero();
+        });
+        assertThat(response.roadMaking().bestCorrectCount()).isNull();
     }
 
     @Test

@@ -9,6 +9,7 @@ import com.example.gifserverv2.domain.assessment.history.dto.response.GetMyAsses
 import com.example.gifserverv2.domain.assessment.history.dto.response.GetMyAssessmentsResponse.Summary;
 import com.example.gifserverv2.domain.assessment.roadmaking.entity.RoadMakingRound;
 import com.example.gifserverv2.domain.assessment.roadmaking.repository.RoadMakingRoundRepository;
+import com.example.gifserverv2.domain.assessment.roadmaking.service.RoadMakingService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,9 +34,12 @@ public class AssessmentHistoryService {
 
     private final CatChaseRoundRepository catChaseRoundRepository;
     private final RoadMakingRoundRepository roadMakingRoundRepository;
+    private final RoadMakingService roadMakingService;
 
-    @Transactional(readOnly = true)
+    // 길 만들기 내 라운드 목록과 같게, 제한 시간이 지난 진행 중 라운드는 종료·코인 지급한 뒤 집계한다
+    @Transactional
     public GetMyAssessmentsResponse getMyAssessments(Long userId, int page, int size) {
+        roadMakingService.closeExpiredRound(userId, LocalDateTime.now());
         List<Record> catChase = catChaseRoundRepository.findAllByUserIdOrderByCreatedAtDesc(userId).stream()
                 .map(AssessmentHistoryService::toRecord)
                 .toList();
