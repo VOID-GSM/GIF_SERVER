@@ -195,7 +195,10 @@ public class ProjectController {
         return ResponseEntity.noContent().build();
     }
 
-    @Operation(summary = "팀원 후보 검색", description = "이름 또는 학번의 일부로 사용자를 검색한다. `hasTeam`이 true인 사용자는 이미 다른 팀에 속해 있어 팀원으로 추가할 수 없다.")
+    @Operation(summary = "팀원 후보 검색", description = """
+            이름 또는 학번의 일부로 팀원으로 추가할 수 있는 재학생을 검색한다. 외부 사용자와 선생님은 결과에 나오지 않는다.
+            검색어는 앞뒤 공백을 지우고 쓰며, 비어 있으면 빈 배열을 돌려준다. 학번순으로 최대 20명까지 돌려준다.
+            `hasTeam`이 true인 학생은 이미 다른 팀에 속해 있어 팀원으로 추가할 수 없다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "검색 성공. 결과가 없으면 빈 배열")
     })
