@@ -95,7 +95,7 @@ class VoidSelfAssignmentTest {
         if (adminRole != null) {
             user.updateAdminAdditionalInfo(adminRole, "김선생", null, false);
         }
-        when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
+        when(userRepository.findByIdForUpdate(USER_ID)).thenReturn(Optional.of(user));
         return user;
     }
 

@@ -46,7 +46,7 @@ class StudentNumberUpdateTest {
         userService = new UserService(userRepository, githubOAuthClient, projectMemberRepository, jwtTokenProvider,
                 externalProfileService);
         student = new UserEntity("s2101@gsm.hs.kr", "김학생", "2101", Role.USER, "2");
-        when(userRepository.findById(USER_ID)).thenReturn(Optional.of(student));
+        when(userRepository.findByIdForUpdate(USER_ID)).thenReturn(Optional.of(student));
         when(jwtTokenProvider.createToken(any())).thenReturn("jwt");
     }
 
