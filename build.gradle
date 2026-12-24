@@ -47,4 +47,6 @@ dependencies {
 
 tasks.named('test') {
     useJUnitPlatform()
+    // 테스트 JVM 기본 힙(512MB)으로는 Spring 테스트 컨텍스트 캐시가 쌓여 전체 실행 중 OutOfMemoryError가 난다
+    maxHeapSize = '1g'
 }
