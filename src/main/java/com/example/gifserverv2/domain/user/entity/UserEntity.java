@@ -1,17 +1,23 @@
 package com.example.gifserverv2.domain.user.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+import java.text.Normalizer;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+// 바뀐 컬럼만 UPDATE해서, 서로 다른 컬럼을 바꾸는 동시 요청(예: 인증번호 연결 플래그와 프로필 갱신)이 서로를 덮어쓰지 않게 한다.
+@DynamicUpdate
 @Entity
 @Table(name = "users")
 public class UserEntity {
+
+    public static final int MAX_NAME_LENGTH = 50;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -268,6 +274,24 @@ public class UserEntity {
 
     public void markTeacherCodeLinked() {
         this.teacherCodeLinked = true;
+    }
+
+    /** 인증번호로 만든 계정을 DataGSM 계정으로 이어 쓸 때 실제 이메일로 바꾼다. */
+    public void changeEmail(String email) {
+        this.email = email;
+    }
+
+    /**
+     * 이름 비교·저장에 쓰는 정규화. NFC는 macOS에서 입력한 NFD 한글을 맞추기 위해서이고,
+     * strip()은 NBSP를 지우지 못하므로 연속 공백을 먼저 하나로 합친다.
+     */
+    public static String normalizeName(String name) {
+        if (name == null) {
+            return "";
+        }
+        return Normalizer.normalize(name, Normalizer.Form.NFC)
+                .replaceAll("(?U)\\s+", " ")
+                .strip();
     }
 
     public void updateAdminTeam(String adminTeam) {
