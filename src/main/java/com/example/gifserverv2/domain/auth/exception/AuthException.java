@@ -46,4 +46,54 @@ public class AuthException extends ResponseStatusException implements ErrorCodeP
         return new AuthException(HttpStatus.UNAUTHORIZED, AuthErrorCode.USER_NOT_FOUND,
                 "사용자를 찾을 수 없습니다.");
     }
+
+    public static AuthException teacherCodeLoginDisabled() {
+        return new AuthException(HttpStatus.FORBIDDEN, AuthErrorCode.TEACHER_CODE_LOGIN_DISABLED,
+                "선생님 인증번호 로그인을 사용할 수 없습니다.");
+    }
+
+    public static AuthException tooManyTeacherCodeAttempts() {
+        return new AuthException(HttpStatus.TOO_MANY_REQUESTS, AuthErrorCode.TEACHER_CODE_TOO_MANY_ATTEMPTS,
+                "인증번호를 너무 많이 틀렸습니다. 10분 후 다시 시도해주세요.");
+    }
+
+    public static AuthException invalidTeacherCode() {
+        return new AuthException(HttpStatus.BAD_REQUEST, AuthErrorCode.TEACHER_CODE_INVALID,
+                "인증번호가 올바르지 않습니다.");
+    }
+
+    public static AuthException invalidTeacherName() {
+        return new AuthException(HttpStatus.BAD_REQUEST, AuthErrorCode.TEACHER_NAME_INVALID,
+                "이름을 입력해주세요.");
+    }
+
+    public static AuthException teacherNameTooLong() {
+        return new AuthException(HttpStatus.BAD_REQUEST, AuthErrorCode.TEACHER_NAME_INVALID,
+                "이름은 20자 이하로 입력해주세요.");
+    }
+
+    public static AuthException adminAccountMustUseOAuth() {
+        return new AuthException(HttpStatus.FORBIDDEN, AuthErrorCode.TEACHER_CODE_ADMIN_ACCOUNT,
+                "관리자 계정은 DataGSM 또는 Google 로그인을 이용해주세요.");
+    }
+
+    public static AuthException duplicateTeacherName() {
+        return new AuthException(HttpStatus.CONFLICT, AuthErrorCode.TEACHER_NAME_DUPLICATED,
+                "같은 이름의 선생님 계정이 여러 개 있습니다. DataGSM 로그인을 이용해주세요.");
+    }
+
+    public static AuthException teacherCodeLoginNotAllowed() {
+        return new AuthException(HttpStatus.FORBIDDEN, AuthErrorCode.TEACHER_CODE_ACCOUNT_NOT_ALLOWED,
+                "인증번호 로그인을 사용할 수 없는 계정입니다.");
+    }
+
+    public static AuthException teacherAccountConflict() {
+        return new AuthException(HttpStatus.CONFLICT, AuthErrorCode.TEACHER_CODE_ACCOUNT_CONFLICT,
+                "같은 이름으로 동시에 로그인 중입니다. 잠시 후 다시 시도해주세요.");
+    }
+
+    public static AuthException teacherCodeAccountAdminRoleNotAllowed() {
+        return new AuthException(HttpStatus.FORBIDDEN, AuthErrorCode.TEACHER_CODE_ADMIN_ROLE_NOT_ALLOWED,
+                "인증번호로 로그인한 계정은 전공 교과 또는 일반 교과 선생님만 선택할 수 있습니다.");
+    }
 }
