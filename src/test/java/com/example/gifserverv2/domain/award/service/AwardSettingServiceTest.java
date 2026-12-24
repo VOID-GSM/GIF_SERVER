@@ -29,17 +29,19 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
-@Import(AwardSettingService.class)
+@Import({AwardSettingService.class, MutableClock.Config.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class AwardSettingServiceTest {
 
     @Autowired AwardSettingService service;
     @Autowired AwardSettingJpaRepository settingRepository;
+    @Autowired MutableClock clock;
 
     private final AuthenticatedUser master = teacher(1L, AdminRole.MASTER);
 
     @AfterEach
     void tearDown() {
+        clock.reset();
         settingRepository.deleteAll();
     }
 
@@ -54,9 +56,9 @@ class AwardSettingServiceTest {
         assertThat(response.popularPublished()).isFalse();
         assertThat(response.worstPublished()).isFalse();
         assertThat(response.showVoteCount()).isFalse();
-        assertThat(response.isOpen()).isFalse();
-        assertThat(response.startAt()).isNull();
-        assertThat(response.endAt()).isNull();
+        assertThat(response.isOpen()).isEqualTo(isWithinDefaultPeriod(LocalDateTime.now()));
+        assertThat(response.startAt()).isEqualTo(AwardSettingJpaEntity.defaultStartAt(LocalDateTime.now().getYear()));
+        assertThat(response.endAt()).isEqualTo(AwardSettingJpaEntity.defaultEndAt(LocalDateTime.now().getYear()));
         assertThat(response.updatedAt()).isNull();
         assertThat(settingRepository.count()).isZero();
     }
@@ -108,6 +110,45 @@ class AwardSettingServiceTest {
     }
 
     @Test
+    void 저장할_때_넣지_않은_쪽은_그해_기본값으로_고정해_해가_바뀌어도_기간이_그대로다() {
+        clock.set(LocalDateTime.of(2026, 12, 24, 12, 0));
+        service.patchSettings(master, period(LocalDateTime.of(2026, 12, 1, 0, 0), null));
+
+        assertThat(settingRepository.findAll()).singleElement().satisfies(saved -> {
+            assertThat(saved.getStartAt()).isEqualTo(LocalDateTime.of(2026, 12, 1, 0, 0));
+            assertThat(saved.getEndAt()).isEqualTo(LocalDateTime.of(2026, 12, 29, 23, 59, 59));
+        });
+
+        clock.set(LocalDateTime.of(2027, 1, 2, 12, 0));
+        GetAwardSettingResponse nextYear = service.getSettings(master);
+        assertThat(nextYear.endAt()).isEqualTo(LocalDateTime.of(2026, 12, 29, 23, 59, 59));
+        assertThat(nextYear.isOpen()).isFalse();
+        assertThat(service.patchSettings(master, publish(true, null)).popularPublished()).isTrue();
+    }
+
+    @Test
+    void 빈_본문으로_처음_저장해도_기본_기간이_고정된다() {
+        clock.set(LocalDateTime.of(2026, 12, 24, 12, 0));
+        service.patchSettings(master, empty());
+
+        assertThat(settingRepository.findAll()).singleElement().satisfies(saved -> {
+            assertThat(saved.getStartAt()).isEqualTo(LocalDateTime.of(2026, 12, 28, 0, 0));
+            assertThat(saved.getEndAt()).isEqualTo(LocalDateTime.of(2026, 12, 29, 23, 59, 59));
+        });
+    }
+
+    @Test
+    void 시작만_넣으면_기본_종료_시각과_비교해_늦으면_400이다() {
+        int year = LocalDateTime.now().getYear();
+        assertAwardError(() -> service.patchSettings(master, period(LocalDateTime.of(year, 12, 30, 0, 0), null)),
+                HttpStatus.BAD_REQUEST, "INVALID_VOTING_PERIOD");
+
+        GetAwardSettingResponse saved = service.patchSettings(master, period(LocalDateTime.of(year, 12, 1, 0, 0), null));
+        assertThat(saved.startAt()).isEqualTo(LocalDateTime.of(year, 12, 1, 0, 0));
+        assertThat(saved.endAt()).isEqualTo(AwardSettingJpaEntity.defaultEndAt(year));
+    }
+
+    @Test
     void 시작이_종료보다_늦거나_같으면_400이고_저장하지_않는다() {
         LocalDateTime t = LocalDateTime.now().plusDays(1).withNano(0);
         assertAwardError(() -> service.patchSettings(master, period(t, t)),
@@ -154,5 +195,10 @@ class AwardSettingServiceTest {
 
     private static PatchAwardSettingRequest publish(Boolean popular, Boolean worst) {
         return new PatchAwardSettingRequest(null, null, null, null, null, null, popular, worst, null);
+    }
+
+    private static boolean isWithinDefaultPeriod(LocalDateTime now) {
+        return !now.isBefore(AwardSettingJpaEntity.defaultStartAt(now.getYear()))
+                && !now.isAfter(AwardSettingJpaEntity.defaultEndAt(now.getYear()));
     }
 }

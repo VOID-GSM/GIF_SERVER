@@ -20,6 +20,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -44,6 +45,7 @@ public class AwardVoteService {
     private final ProjectRepository projectRepository;
     private final ProjectMemberRepository projectMemberRepository;
     private final ExternalProfileGuard externalProfileGuard;
+    private final Clock clock;
 
     @Transactional(readOnly = true)
     public List<GetAwardCandidateResponse> getCandidates(AuthenticatedUser user, Integer grade) {
@@ -57,7 +59,7 @@ public class AwardVoteService {
 
     @Transactional(readOnly = true)
     public GetAwardVoteResponse getMyVote(AuthenticatedUser user) {
-        return buildVoteResponse(user, settingService.loadOrDefault(), LocalDateTime.now());
+        return buildVoteResponse(user, settingService.loadOrDefault(), LocalDateTime.now(clock));
     }
 
     /**
@@ -77,7 +79,7 @@ public class AwardVoteService {
         if (!setting.isVoterEnabled(accountType)) {
             throw AwardException.voterTypeDisabled();
         }
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
         if (!setting.isVotingOpen(now)) {
             throw AwardException.outOfVotingPeriod();
         }
