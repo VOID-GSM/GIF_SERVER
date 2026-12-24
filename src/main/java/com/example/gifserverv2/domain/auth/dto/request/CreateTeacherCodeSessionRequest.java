@@ -13,6 +13,6 @@ public record CreateTeacherCodeSessionRequest(
 
         @Schema(description = "선생님 이름. 앞뒤 공백은 지우고 연속 공백은 하나로 합친다", example = "김선생")
         @NotBlank(message = "이름을 입력해주세요.")
-        @Size(max = 20, message = "이름은 20자 이하로 입력해주세요.")
+        @Size(max = 50, message = "이름은 50자 이하로 입력해주세요.")
         String name) {
 }

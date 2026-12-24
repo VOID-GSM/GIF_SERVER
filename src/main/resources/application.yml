@@ -13,6 +13,9 @@ spring:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
       password: ${REDIS_PASSWORD:}
+      # Redis가 응답하지 않을 때 요청이 오래 묶이지 않게 한다. 지금 Redis를 쓰는 곳(조회수·인증번호 시도 제한)은 실패하면 통과시킨다
+      timeout: ${REDIS_TIMEOUT:2s}
+      connect-timeout: ${REDIS_CONNECT_TIMEOUT:2s}
   jpa:
     hibernate:
       ddl-auto: ${DB_DDL}

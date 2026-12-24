@@ -19,6 +19,10 @@ public final class TeacherCodeEmail {
         return PREFIX + sha256Hex(normalizedName).substring(0, HASH_LENGTH) + DOMAIN;
     }
 
+    public static boolean isSynthetic(String email) {
+        return email != null && email.endsWith(DOMAIN);
+    }
+
     static byte[] sha256(String value) {
         try {
             return MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
