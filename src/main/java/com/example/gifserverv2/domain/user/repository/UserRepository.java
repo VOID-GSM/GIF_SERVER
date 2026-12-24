@@ -28,9 +28,6 @@ public interface UserRepository extends JpaRepository<UserEntity, Long> {
             + "com.example.gifserverv2.domain.user.entity.Role.USER, com.example.gifserverv2.domain.user.entity.Role.ADMIN)")
     List<Long> findAllSchoolUserIds();
 
-    @Query("SELECT u.id FROM UserEntity u")
-    List<Long> findAllUserIds();
-
     @Query("SELECT u.id FROM UserEntity u WHERE u.grade = :grade AND u.adminRole IS NULL "
             + "AND u.role = com.example.gifserverv2.domain.user.entity.Role.USER")
     List<Long> findStudentIdsByGrade(@Param("grade") String grade);
