@@ -85,6 +85,8 @@ public class SecurityConfig {
                         // 마이페이지. GitHub 연동(/api/users/me/github/**)은 재학생 전용이라 열지 않는다.
                         .requestMatchers("/api/users/me/mypage", "/api/users/me/profile-image",
                                 "/api/users/me/links", "/api/users/me/links/*", "/api/users/me/items").authenticated()
+                        // 마이페이지 역량검사 기록 (#246). 역량검사처럼 외부 사용자도 쓴다
+                        .requestMatchers(HttpMethod.GET, "/api/users/me/assessments").authenticated()
 
                         // 마이페이지 내가 쓴 댓글·좋아요한 프로젝트
                         .requestMatchers(HttpMethod.GET, "/api/users/me/comments", "/api/users/me/likes").authenticated()

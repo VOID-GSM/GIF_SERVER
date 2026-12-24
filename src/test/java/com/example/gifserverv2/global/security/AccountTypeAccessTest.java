@@ -227,6 +227,13 @@ class AccountTypeAccessTest {
     }
 
     @Test
+    void 외부_사용자도_내_역량검사_기록을_조회할_수_있다() throws Exception {
+        mockMvc.perform(get("/api/users/me/assessments").with(as(Role.EXTERNAL))).andExpect(status().isOk());
+        mockMvc.perform(get("/api/users/me/assessments").with(as(Role.USER))).andExpect(status().isOk());
+        mockMvc.perform(get("/api/users/me/assessments")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void 재학생은_팀_관리_API를_사용할_수_있다() throws Exception {
         mockMvc.perform(get("/api/project/me").with(as(Role.USER))).andExpect(status().isOk());
         mockMvc.perform(post("/api/form/submit").with(as(Role.USER))
