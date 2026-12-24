@@ -16,6 +16,4 @@ public interface UserSearchRepository extends JpaRepository<UserEntity, Long> {
             + "AND (u.name LIKE CONCAT('%', :keyword, '%') OR u.studentNumber LIKE CONCAT('%', :keyword, '%')) "
             + "ORDER BY u.studentNumber ASC, u.id ASC")
     List<UserEntity> searchStudents(@Param("keyword") String keyword, Pageable pageable);
-
-    List<UserEntity> findByNameContainingOrStudentNumberContaining(String name, String studentNumber);
 }

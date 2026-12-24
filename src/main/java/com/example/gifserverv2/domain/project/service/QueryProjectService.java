@@ -27,6 +27,7 @@ import com.example.gifserverv2.domain.user.repository.UserRepository;
 import com.example.gifserverv2.global.i18n.Language;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -52,9 +53,15 @@ public class QueryProjectService {
     private final NameTranslationJpaRepository nameTranslationRepository;
     private final ApplicationEventPublisher eventPublisher;
 
+    private static final int USER_SEARCH_LIMIT = 20;
+
     @Transactional(readOnly = true)
     public List<UserSearchResponse> searchUsers(String keyword) {
-        List<UserEntity> users = userSearchRepository.findByNameContainingOrStudentNumberContaining(keyword, keyword);
+        String trimmed = keyword == null ? "" : keyword.trim();
+        if (trimmed.isEmpty()) {
+            return List.of();
+        }
+        List<UserEntity> users = userSearchRepository.searchStudents(trimmed, PageRequest.of(0, USER_SEARCH_LIMIT));
         if (users.isEmpty()) {
             return List.of();
         }
