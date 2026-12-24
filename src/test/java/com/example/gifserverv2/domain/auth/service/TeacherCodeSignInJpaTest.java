@@ -155,10 +155,10 @@ class TeacherCodeSignInJpaTest {
                 Role.ADMIN, AdminRole.GENERAL_TEACHER, null, false, null);
 
         assertNameFixed(() -> userService.updateCurrentUser(caller,
-                new UpdateCurrentUserRequest("김철수", null, null, null, null)));
+                new UpdateCurrentUserRequest("김철수", null, null)));
         assertThat(userRepository.findById(userId).orElseThrow().getName()).isEqualTo("김선생");
 
-        userService.updateCurrentUser(caller, new UpdateCurrentUserRequest(" 김선생 ", null, null, "2팀", null));
+        userService.updateCurrentUser(caller, new UpdateCurrentUserRequest(" 김선생 ", null, "2팀"));
         UserEntity saved = userRepository.findById(userId).orElseThrow();
         assertThat(saved.getName()).isEqualTo("김선생");
         assertThat(saved.getAdminTeam()).isEqualTo("2팀");
@@ -170,7 +170,7 @@ class TeacherCodeSignInJpaTest {
         AuthenticatedUser caller = new AuthenticatedUser(userId, TEACHER_EMAIL, "정선생", null,
                 Role.ADMIN, AdminRole.MAJOR_TEACHER, null, false, null);
 
-        userService.updateCurrentUser(caller, new UpdateCurrentUserRequest("  정  선생 ", null, null, null, null));
+        userService.updateCurrentUser(caller, new UpdateCurrentUserRequest("  정  선생 ", null, null));
 
         assertThat(userRepository.findById(userId).orElseThrow().getName()).isEqualTo("정 선생");
     }
@@ -208,24 +208,13 @@ class TeacherCodeSignInJpaTest {
     }
 
     @Test
-    void 이어진_계정은_DataGSM_로그인_뒤에도_MASTER를_고를_수_없다() {
-        Long userId = teacherCodeSignInService.signIn(CODE, "김선생", IP, null).response().userId();
-        givenDataGsmTeacher("김선생");
-        authService.signIn("code", REDIRECT_URI, "verifier", null);
-
-        assertTeacherCodeRoleForbidden(() -> userService.updateCurrentUser(caller(userId, AdminRole.GENERAL_TEACHER),
-                new UpdateCurrentUserRequest(null, null, AdminRole.MASTER, null, null)));
-        assertThat(userRepository.findById(userId).orElseThrow().getAdminRole()).isEqualTo(AdminRole.GENERAL_TEACHER);
-    }
-
-    @Test
     void 이어진_계정은_실제_이메일이라_이름_고정이_풀린다() {
         Long userId = teacherCodeSignInService.signIn(CODE, "김선생", IP, null).response().userId();
         givenDataGsmTeacher("김선생");
         authService.signIn("code", REDIRECT_URI, "verifier", null);
 
         userService.updateCurrentUser(caller(userId, AdminRole.GENERAL_TEACHER),
-                new UpdateCurrentUserRequest("김철수", null, null, null, null));
+                new UpdateCurrentUserRequest("김철수", null, null));
 
         assertThat(userRepository.findById(userId).orElseThrow().getName()).isEqualTo("김철수");
     }
@@ -294,27 +283,6 @@ class TeacherCodeSignInJpaTest {
     }
 
     @Test
-    void 새_합성_계정은_내_정보_수정에서_MASTER_VOID를_고를_수_없다() {
-        Long userId = teacherCodeSignInService.signIn(CODE, "이선생", IP, null).response().userId();
-
-        for (AdminRole target : new AdminRole[]{AdminRole.MASTER, AdminRole.VOID}) {
-            assertTeacherCodeRoleForbidden(() -> userService.updateCurrentUser(caller(userId, AdminRole.GENERAL_TEACHER),
-                    new UpdateCurrentUserRequest(null, null, target, null, null)));
-        }
-        assertThat(userRepository.findById(userId).orElseThrow().getAdminRole()).isEqualTo(AdminRole.GENERAL_TEACHER);
-    }
-
-    @Test
-    void 새_합성_계정도_교과_선생님_역할은_내_정보_수정에서_바꿀_수_있다() {
-        Long userId = teacherCodeSignInService.signIn(CODE, "이선생", IP, null).response().userId();
-
-        userService.updateCurrentUser(caller(userId, AdminRole.GENERAL_TEACHER),
-                new UpdateCurrentUserRequest(null, null, AdminRole.MAJOR_TEACHER, null, null));
-
-        assertThat(userRepository.findById(userId).orElseThrow().getAdminRole()).isEqualTo(AdminRole.MAJOR_TEACHER);
-    }
-
-    @Test
     void 역할이_없던_기존_선생님은_인증번호_로그인에서_기본_역할을_받는다() {
         Long userId = userRepository.save(new UserEntity("t@gsm.hs.kr", "윤선생", null, Role.ADMIN)).getId();
 
@@ -334,45 +302,6 @@ class TeacherCodeSignInJpaTest {
         assertThat(result.response().adminRole()).isEqualTo("GENERAL_TEACHER");
         assertThat(userRepository.findById(result.response().userId()).orElseThrow().getAdminRole())
                 .isEqualTo(AdminRole.GENERAL_TEACHER);
-    }
-
-    @ParameterizedTest
-    @EnumSource(value = AdminRole.class, names = {"MASTER", "VOID"})
-    void 연결된_DataGSM_계정은_reissue_이후에도_MASTER_VOID를_고를_수_없다(AdminRole target) {
-        Long userId = userRepository.save(givenTeacher("t2@gsm.hs.kr", "정선생", AdminRole.MAJOR_TEACHER)).getId();
-        SignInResult signedIn = teacherCodeSignInService.signIn(CODE, "정선생", IP, null);
-        assertThat(signedIn.response().userId()).isEqualTo(userId);
-
-        ReissueResult reissued = refreshTokenService.reissue(signedIn.refreshToken().value());
-        assertThat(reissued.response().accessToken()).isNotBlank();
-
-        assertTeacherCodeRoleForbidden(() -> userService.updateCurrentUser(caller(userId, AdminRole.MAJOR_TEACHER),
-                new UpdateCurrentUserRequest(null, null, target, null, null)));
-        assertThat(userRepository.findById(userId).orElseThrow().getAdminRole()).isEqualTo(AdminRole.MAJOR_TEACHER);
-    }
-
-    @Test
-    void 연결되지_않은_DataGSM_선생님은_기존처럼_내_정보_수정에서_MASTER를_고를_수_있다() {
-        Long userId = userRepository.save(givenTeacher("t@gsm.hs.kr", "최선생", AdminRole.GENERAL_TEACHER)).getId();
-
-        userService.updateCurrentUser(caller(userId, AdminRole.GENERAL_TEACHER),
-                new UpdateCurrentUserRequest(null, null, AdminRole.MASTER, null, null));
-
-        assertThat(userRepository.findById(userId).orElseThrow().getAdminRole()).isEqualTo(AdminRole.MASTER);
-    }
-
-    @Test
-    void 연결되지_않은_DataGSM_선생님이_VOID를_고르면_기존_selfAssignment_규칙대로_403() {
-        Long userId = userRepository.save(givenTeacher("t@gsm.hs.kr", "최선생", AdminRole.GENERAL_TEACHER)).getId();
-
-        assertThatThrownBy(() -> userService.updateCurrentUser(caller(userId, AdminRole.GENERAL_TEACHER),
-                new UpdateCurrentUserRequest(null, null, AdminRole.VOID, null, null)))
-                .isInstanceOfSatisfying(ResponseStatusException.class, e -> {
-                    assertThat(e).isNotInstanceOf(AuthException.class);
-                    assertThat(e.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-                    assertThat(e.getReason()).isEqualTo("VOID 권한은 직접 지정할 수 없습니다.");
-                });
-        assertThat(userRepository.findById(userId).orElseThrow().getAdminRole()).isEqualTo(AdminRole.GENERAL_TEACHER);
     }
 
     private void givenDataGsmTeacher(String name) {
@@ -403,13 +332,6 @@ class TeacherCodeSignInJpaTest {
 
     private static AuthenticatedUser caller(Long userId, AdminRole adminRole) {
         return new AuthenticatedUser(userId, "t2@gsm.hs.kr", "정선생", null, Role.ADMIN, adminRole, null, false, null);
-    }
-
-    private static void assertTeacherCodeRoleForbidden(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
-        assertThatThrownBy(call).isInstanceOfSatisfying(AuthException.class, e -> {
-            assertThat(e.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-            assertThat(e.getErrorCode()).isEqualTo(AuthErrorCode.TEACHER_CODE_ADMIN_ROLE_NOT_ALLOWED);
-        });
     }
 
     private static void assertStatus(org.assertj.core.api.ThrowableAssert.ThrowingCallable call, HttpStatus status) {

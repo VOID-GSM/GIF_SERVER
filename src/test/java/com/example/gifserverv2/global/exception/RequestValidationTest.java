@@ -111,9 +111,9 @@ class RequestValidationTest {
 
     @Test
     void 내_정보_수정은_이름_50자_학번_10자를_넘길_수_없다() {
-        assertThat(messages(new UpdateCurrentUserRequest("가".repeat(51), "12345678901", null, null, null)))
+        assertThat(messages(new UpdateCurrentUserRequest("가".repeat(51), "12345678901", null)))
                 .contains("이름은 50자 이하여야 합니다.", "학번은 10자 이하여야 합니다.");
-        assertThat(messages(new UpdateCurrentUserRequest("홍길동", "2101", null, null, null))).isEmpty();
+        assertThat(messages(new UpdateCurrentUserRequest("홍길동", "2101", null))).isEmpty();
     }
 
     @Test
