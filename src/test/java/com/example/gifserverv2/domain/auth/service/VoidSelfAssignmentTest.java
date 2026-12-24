@@ -1,6 +1,5 @@
 package com.example.gifserverv2.domain.auth.service;
 
-import com.example.gifserverv2.domain.auth.dto.request.AdminAdditionalInfoRequest;
 import com.example.gifserverv2.domain.auth.dto.request.UpdateCurrentUserRequest;
 import com.example.gifserverv2.domain.project.repository.ProjectMemberRepository;
 import com.example.gifserverv2.domain.user.entity.AdminRole;
@@ -39,25 +38,13 @@ class VoidSelfAssignmentTest {
     @Mock JwtTokenProvider jwtTokenProvider;
     @Mock ExternalProfileService externalProfileService;
 
-    private AdditionalInfoService additionalInfoService;
     private UserService userService;
 
     @BeforeEach
     void setUp() {
-        additionalInfoService = new AdditionalInfoService(userRepository);
         userService = new UserService(userRepository, githubOAuthClient, projectMemberRepository, jwtTokenProvider,
                 externalProfileService);
         when(jwtTokenProvider.createToken(org.mockito.ArgumentMatchers.any())).thenReturn("jwt");
-    }
-
-    @Test
-    void 선생님이_추가_정보에서_VOID를_고르면_403이고_바뀌지_않는다() {
-        UserEntity teacher = givenTeacher(null);
-
-        assertForbidden(() -> additionalInfoService.updateAdminAdditionalInfo(USER_ID,
-                new AdminAdditionalInfoRequest(AdminRole.VOID, "김선생", false)));
-
-        assertThat(teacher.getAdminRole()).isNull();
     }
 
     @Test
@@ -74,8 +61,7 @@ class VoidSelfAssignmentTest {
     void 이미_VOID인_사용자는_VOID를_다시_골라도_된다() {
         UserEntity voidUser = givenTeacher(AdminRole.VOID);
 
-        additionalInfoService.updateAdminAdditionalInfo(USER_ID, new AdminAdditionalInfoRequest(AdminRole.VOID, "보이드", false));
-        userService.updateCurrentUser(caller(AdminRole.VOID), new UpdateCurrentUserRequest(null, null, null, "1팀", null));
+        userService.updateCurrentUser(caller(AdminRole.VOID), new UpdateCurrentUserRequest(null, null, AdminRole.VOID, "1팀", null));
 
         assertThat(voidUser.getAdminRole()).isEqualTo(AdminRole.VOID);
         assertThat(voidUser.getAdminTeam()).isEqualTo("1팀");
@@ -83,9 +69,10 @@ class VoidSelfAssignmentTest {
 
     @Test
     void MASTER_자기_지정은_지금처럼_허용한다() {
-        UserEntity teacher = givenTeacher(null);
+        UserEntity teacher = givenTeacher(AdminRole.GENERAL_TEACHER);
 
-        additionalInfoService.updateAdminAdditionalInfo(USER_ID, new AdminAdditionalInfoRequest(AdminRole.MASTER, "김선생", false));
+        userService.updateCurrentUser(caller(AdminRole.GENERAL_TEACHER),
+                new UpdateCurrentUserRequest(null, null, AdminRole.MASTER, null, null));
 
         assertThat(teacher.getAdminRole()).isEqualTo(AdminRole.MASTER);
     }

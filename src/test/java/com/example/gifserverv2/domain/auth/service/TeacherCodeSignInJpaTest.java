@@ -1,6 +1,5 @@
 package com.example.gifserverv2.domain.auth.service;
 
-import com.example.gifserverv2.domain.auth.dto.request.AdminAdditionalInfoRequest;
 import com.example.gifserverv2.domain.auth.dto.request.UpdateCurrentUserRequest;
 import com.example.gifserverv2.domain.auth.dto.response.OAuthSignInResponse;
 import com.example.gifserverv2.domain.auth.exception.AuthErrorCode;
@@ -59,7 +58,7 @@ import static org.mockito.Mockito.when;
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect",
         "app.teacher-access-code=gif-teacher-2026"
 })
-@Import({TeacherCodeSignInService.class, AuthService.class, RefreshTokenService.class, AdditionalInfoService.class,
+@Import({TeacherCodeSignInService.class, AuthService.class, RefreshTokenService.class,
         UserService.class, OAuthProperties.class, TeacherCodeSignInJpaTest.Config.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class TeacherCodeSignInJpaTest {
@@ -79,7 +78,6 @@ class TeacherCodeSignInJpaTest {
     }
 
     @Autowired TeacherCodeSignInService teacherCodeSignInService;
-    @Autowired AdditionalInfoService additionalInfoService;
     @Autowired UserService userService;
     @Autowired RefreshTokenService refreshTokenService;
     @Autowired UserRepository userRepository;
@@ -118,7 +116,7 @@ class TeacherCodeSignInJpaTest {
         assertThat(userRepository.count()).isEqualTo(1);
         UserEntity saved = userRepository.findById(first.response().userId()).orElseThrow();
         assertThat(saved.getRole()).isEqualTo(Role.ADMIN);
-        assertThat(saved.getAdminRole()).isNull();
+        assertThat(saved.getAdminRole()).isEqualTo(AdminRole.GENERAL_TEACHER);
         assertThat(saved.getEmail()).isEqualTo(TeacherCodeEmail.of("김선생"));
         assertThat(saved.isTeacherCodeLinked()).isTrue();
         assertThat(first.response().accessToken()).isNotBlank();
@@ -151,37 +149,8 @@ class TeacherCodeSignInJpaTest {
     }
 
     @Test
-    void 합성_계정이_추가정보에서_다른_이름을_보내면_403이고_이름과_역할이_바뀌지_않는다() {
-        Long userId = teacherCodeSignInService.signIn(CODE, "김선생", IP, null).response().userId();
-
-        assertNameFixed(() -> additionalInfoService.updateAdminAdditionalInfo(userId,
-                new AdminAdditionalInfoRequest(AdminRole.MAJOR_TEACHER, "김철수", false)));
-
-        UserEntity saved = userRepository.findById(userId).orElseThrow();
-        assertThat(saved.getName()).isEqualTo("김선생");
-        assertThat(saved.getAdminRole()).isNull();
-        OAuthSignInResponse again = teacherCodeSignInService.signIn(CODE, "김선생", IP, null).response();
-        assertThat(again.userId()).isEqualTo(userId);
-        assertThat(userRepository.count()).isEqualTo(1);
-    }
-
-    @Test
-    void 합성_계정이_공백만_다른_같은_이름을_추가정보로_보내면_통과한다() {
-        Long userId = teacherCodeSignInService.signIn(CODE, "김 선생", IP, null).response().userId();
-
-        additionalInfoService.updateAdminAdditionalInfo(userId,
-                new AdminAdditionalInfoRequest(AdminRole.MAJOR_TEACHER, "  김  선생 ", false));
-
-        UserEntity saved = userRepository.findById(userId).orElseThrow();
-        assertThat(saved.getName()).isEqualTo("김 선생");
-        assertThat(saved.getAdminRole()).isEqualTo(AdminRole.MAJOR_TEACHER);
-    }
-
-    @Test
     void 합성_계정은_내_정보_수정으로_이름을_바꿀_수_없고_같은_이름은_통과한다() {
         Long userId = teacherCodeSignInService.signIn(CODE, "김선생", IP, null).response().userId();
-        additionalInfoService.updateAdminAdditionalInfo(userId,
-                new AdminAdditionalInfoRequest(AdminRole.GENERAL_TEACHER, "김선생", false));
         AuthenticatedUser caller = new AuthenticatedUser(userId, TeacherCodeEmail.of("김선생"), "김선생", null,
                 Role.ADMIN, AdminRole.GENERAL_TEACHER, null, false, null);
 
@@ -207,32 +176,6 @@ class TeacherCodeSignInJpaTest {
     }
 
     @Test
-    void 추가정보에_연속_공백_이름으로_저장하면_정규화되어_인증번호_로그인과_연결된다() {
-        Long userId = userRepository.save(new UserEntity(TEACHER_EMAIL, "임시", null, Role.ADMIN)).getId();
-
-        additionalInfoService.updateAdminAdditionalInfo(userId,
-                new AdminAdditionalInfoRequest(AdminRole.MAJOR_TEACHER, "김  선생", false));
-
-        assertThat(userRepository.findById(userId).orElseThrow().getName()).isEqualTo("김 선생");
-        SignInResult result = teacherCodeSignInService.signIn(CODE, "김 선생 ", IP, null);
-        assertThat(result.response().userId()).isEqualTo(userId);
-        assertThat(userRepository.count()).isEqualTo(1);
-    }
-
-    @Test
-    void 추가정보_이름이_공백뿐이면_400() {
-        Long userId = userRepository.save(new UserEntity(TEACHER_EMAIL, "임시", null, Role.ADMIN)).getId();
-
-        assertThatThrownBy(() -> additionalInfoService.updateAdminAdditionalInfo(userId,
-                new AdminAdditionalInfoRequest(AdminRole.MAJOR_TEACHER, "  ", false)))
-                .isInstanceOfSatisfying(AuthException.class, e -> {
-                    assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-                    assertThat(e.getErrorCode()).isEqualTo(AuthErrorCode.TEACHER_NAME_INVALID);
-                });
-        assertThat(userRepository.findById(userId).orElseThrow().getName()).isEqualTo("임시");
-    }
-
-    @Test
     void 이름_50자는_로그인되고_51자는_400이고_계정을_만들지_않는다() {
         SignInResult result = teacherCodeSignInService.signIn(CODE, "가".repeat(50), IP, null);
         assertThat(userRepository.findById(result.response().userId()).orElseThrow().getName()).isEqualTo("가".repeat(50));
@@ -244,8 +187,6 @@ class TeacherCodeSignInJpaTest {
     @Test
     void 인증번호로_만든_계정은_DataGSM_첫_로그인에서_실제_이메일로_이어지고_다시_인증번호로_로그인된다() {
         Long userId = teacherCodeSignInService.signIn(CODE, "김선생", IP, null).response().userId();
-        additionalInfoService.updateAdminAdditionalInfo(userId,
-                new AdminAdditionalInfoRequest(AdminRole.GENERAL_TEACHER, "김선생", true));
         givenDataGsmTeacher("김선생");
 
         SignInResult dataGsm = authService.signIn("code", REDIRECT_URI, "verifier", null);
@@ -256,7 +197,6 @@ class TeacherCodeSignInJpaTest {
         UserEntity adopted = userRepository.findById(userId).orElseThrow();
         assertThat(adopted.getEmail()).isEqualTo(TEACHER_EMAIL);
         assertThat(adopted.getAdminRole()).isEqualTo(AdminRole.GENERAL_TEACHER);
-        assertThat(adopted.isGradeHead()).isTrue();
         assertThat(adopted.isTeacherCodeLinked()).isTrue();
 
         SignInResult byCode = teacherCodeSignInService.signIn(CODE, "김선생", IP, null);
@@ -273,8 +213,9 @@ class TeacherCodeSignInJpaTest {
         givenDataGsmTeacher("김선생");
         authService.signIn("code", REDIRECT_URI, "verifier", null);
 
-        assertTeacherCodeRoleForbidden(() -> additionalInfoService.updateAdminAdditionalInfo(userId,
-                new AdminAdditionalInfoRequest(AdminRole.MASTER, "김선생", false)));
+        assertTeacherCodeRoleForbidden(() -> userService.updateCurrentUser(caller(userId, AdminRole.GENERAL_TEACHER),
+                new UpdateCurrentUserRequest(null, null, AdminRole.MASTER, null, null)));
+        assertThat(userRepository.findById(userId).orElseThrow().getAdminRole()).isEqualTo(AdminRole.GENERAL_TEACHER);
     }
 
     @Test
@@ -283,8 +224,8 @@ class TeacherCodeSignInJpaTest {
         givenDataGsmTeacher("김선생");
         authService.signIn("code", REDIRECT_URI, "verifier", null);
 
-        additionalInfoService.updateAdminAdditionalInfo(userId,
-                new AdminAdditionalInfoRequest(AdminRole.MAJOR_TEACHER, "김철수", false));
+        userService.updateCurrentUser(caller(userId, AdminRole.GENERAL_TEACHER),
+                new UpdateCurrentUserRequest("김철수", null, null, null, null));
 
         assertThat(userRepository.findById(userId).orElseThrow().getName()).isEqualTo("김철수");
     }
@@ -353,24 +294,46 @@ class TeacherCodeSignInJpaTest {
     }
 
     @Test
-    void 새_합성_계정은_추가정보에서_MASTER_VOID를_고를_수_없다() {
+    void 새_합성_계정은_내_정보_수정에서_MASTER_VOID를_고를_수_없다() {
         Long userId = teacherCodeSignInService.signIn(CODE, "이선생", IP, null).response().userId();
 
         for (AdminRole target : new AdminRole[]{AdminRole.MASTER, AdminRole.VOID}) {
-            assertTeacherCodeRoleForbidden(() -> additionalInfoService.updateAdminAdditionalInfo(userId,
-                    new AdminAdditionalInfoRequest(target, "이선생", false)));
+            assertTeacherCodeRoleForbidden(() -> userService.updateCurrentUser(caller(userId, AdminRole.GENERAL_TEACHER),
+                    new UpdateCurrentUserRequest(null, null, target, null, null)));
         }
-        assertThat(userRepository.findById(userId).orElseThrow().getAdminRole()).isNull();
+        assertThat(userRepository.findById(userId).orElseThrow().getAdminRole()).isEqualTo(AdminRole.GENERAL_TEACHER);
     }
 
     @Test
-    void 새_합성_계정도_교과_선생님은_추가정보에서_고를_수_있다() {
+    void 새_합성_계정도_교과_선생님_역할은_내_정보_수정에서_바꿀_수_있다() {
         Long userId = teacherCodeSignInService.signIn(CODE, "이선생", IP, null).response().userId();
 
-        additionalInfoService.updateAdminAdditionalInfo(userId,
-                new AdminAdditionalInfoRequest(AdminRole.GENERAL_TEACHER, "이선생", false));
+        userService.updateCurrentUser(caller(userId, AdminRole.GENERAL_TEACHER),
+                new UpdateCurrentUserRequest(null, null, AdminRole.MAJOR_TEACHER, null, null));
 
+        assertThat(userRepository.findById(userId).orElseThrow().getAdminRole()).isEqualTo(AdminRole.MAJOR_TEACHER);
+    }
+
+    @Test
+    void 역할이_없던_기존_선생님은_인증번호_로그인에서_기본_역할을_받는다() {
+        Long userId = userRepository.save(new UserEntity("t@gsm.hs.kr", "윤선생", null, Role.ADMIN)).getId();
+
+        SignInResult result = teacherCodeSignInService.signIn(CODE, "윤선생", IP, null);
+
+        assertThat(result.response().userId()).isEqualTo(userId);
+        assertThat(result.response().adminRole()).isEqualTo("GENERAL_TEACHER");
         assertThat(userRepository.findById(userId).orElseThrow().getAdminRole()).isEqualTo(AdminRole.GENERAL_TEACHER);
+    }
+
+    @Test
+    void DataGSM_첫_로그인_선생님은_기본_역할을_받는다() {
+        givenDataGsmTeacher("한선생");
+
+        SignInResult result = authService.signIn("code", REDIRECT_URI, "verifier", null);
+
+        assertThat(result.response().adminRole()).isEqualTo("GENERAL_TEACHER");
+        assertThat(userRepository.findById(result.response().userId()).orElseThrow().getAdminRole())
+                .isEqualTo(AdminRole.GENERAL_TEACHER);
     }
 
     @ParameterizedTest
@@ -383,35 +346,33 @@ class TeacherCodeSignInJpaTest {
         ReissueResult reissued = refreshTokenService.reissue(signedIn.refreshToken().value());
         assertThat(reissued.response().accessToken()).isNotBlank();
 
-        assertTeacherCodeRoleForbidden(() -> additionalInfoService.updateAdminAdditionalInfo(userId,
-                new AdminAdditionalInfoRequest(target, "정선생", false)));
         assertTeacherCodeRoleForbidden(() -> userService.updateCurrentUser(caller(userId, AdminRole.MAJOR_TEACHER),
                 new UpdateCurrentUserRequest(null, null, target, null, null)));
         assertThat(userRepository.findById(userId).orElseThrow().getAdminRole()).isEqualTo(AdminRole.MAJOR_TEACHER);
     }
 
     @Test
-    void 연결되지_않은_DataGSM_선생님은_기존처럼_추가정보에서_MASTER를_고를_수_있다() {
-        Long userId = userRepository.save(new UserEntity("t@gsm.hs.kr", "최선생", null, Role.ADMIN)).getId();
+    void 연결되지_않은_DataGSM_선생님은_기존처럼_내_정보_수정에서_MASTER를_고를_수_있다() {
+        Long userId = userRepository.save(givenTeacher("t@gsm.hs.kr", "최선생", AdminRole.GENERAL_TEACHER)).getId();
 
-        additionalInfoService.updateAdminAdditionalInfo(userId,
-                new AdminAdditionalInfoRequest(AdminRole.MASTER, "최선생", false));
+        userService.updateCurrentUser(caller(userId, AdminRole.GENERAL_TEACHER),
+                new UpdateCurrentUserRequest(null, null, AdminRole.MASTER, null, null));
 
         assertThat(userRepository.findById(userId).orElseThrow().getAdminRole()).isEqualTo(AdminRole.MASTER);
     }
 
     @Test
     void 연결되지_않은_DataGSM_선생님이_VOID를_고르면_기존_selfAssignment_규칙대로_403() {
-        Long userId = userRepository.save(new UserEntity("t@gsm.hs.kr", "최선생", null, Role.ADMIN)).getId();
+        Long userId = userRepository.save(givenTeacher("t@gsm.hs.kr", "최선생", AdminRole.GENERAL_TEACHER)).getId();
 
-        assertThatThrownBy(() -> additionalInfoService.updateAdminAdditionalInfo(userId,
-                new AdminAdditionalInfoRequest(AdminRole.VOID, "최선생", false)))
+        assertThatThrownBy(() -> userService.updateCurrentUser(caller(userId, AdminRole.GENERAL_TEACHER),
+                new UpdateCurrentUserRequest(null, null, AdminRole.VOID, null, null)))
                 .isInstanceOfSatisfying(ResponseStatusException.class, e -> {
                     assertThat(e).isNotInstanceOf(AuthException.class);
                     assertThat(e.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
                     assertThat(e.getReason()).isEqualTo("VOID 권한은 직접 지정할 수 없습니다.");
                 });
-        assertThat(userRepository.findById(userId).orElseThrow().getAdminRole()).isNull();
+        assertThat(userRepository.findById(userId).orElseThrow().getAdminRole()).isEqualTo(AdminRole.GENERAL_TEACHER);
     }
 
     private void givenDataGsmTeacher(String name) {

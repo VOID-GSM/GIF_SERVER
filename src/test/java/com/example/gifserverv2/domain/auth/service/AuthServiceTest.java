@@ -185,7 +185,7 @@ class AuthServiceTest {
         assertThat(response.accountType()).isEqualTo(AccountType.TEACHER.name());
         assertThat(response.studentNumber()).isNull();
         assertThat(response.grade()).isNull();
-        assertThat(response.adminRole()).isNull();
+        assertThat(response.adminRole()).isEqualTo("GENERAL_TEACHER");
     }
 
     @Test
@@ -350,7 +350,7 @@ class AuthServiceTest {
 
         assertThat(response.role()).isEqualTo(Role.ADMIN.name());
         assertThat(response.accountType()).isEqualTo(AccountType.TEACHER.name());
-        assertThat(response.adminRole()).isNull();
+        assertThat(response.adminRole()).isEqualTo("GENERAL_TEACHER");
     }
 
     @ParameterizedTest
@@ -794,7 +794,7 @@ class AuthServiceTest {
         OAuthSignInResponse response = signIn();
 
         assertThat(response.role()).isEqualTo(Role.ADMIN.name());
-        assertThat(response.adminRole()).isNull();
+        assertThat(response.adminRole()).isEqualTo("GENERAL_TEACHER");
         assertThat(existing.getEffectiveRole()).isEqualTo(Role.ADMIN);
     }
 
