@@ -66,6 +66,26 @@ class AwardSettingJpaEntityTest {
     }
 
     @Test
+    void 기간_없이_저장된_설정은_해가_바뀌어도_저장한_해의_기본_기간을_쓴다() {
+        AwardSettingJpaEntity setting = AwardSettingJpaEntity.defaults();
+        setting.update(true, null, null, null, null, null, null, null, null, 1L, LocalDateTime.of(2026, 12, 22, 10, 0));
+        LocalDateTime nextYear = LocalDateTime.of(2027, 1, 4, 12, 0);
+
+        assertThat(setting.getEffectiveStartAt(nextYear)).isEqualTo(LocalDateTime.of(2026, 12, 28, 0, 0, 0));
+        assertThat(setting.getEffectiveEndAt(nextYear)).isEqualTo(LocalDateTime.of(2026, 12, 29, 23, 59, 59));
+        assertThat(setting.isVotingOpen(nextYear)).isFalse();
+        assertThat(setting.isVotingOpen(LocalDateTime.of(2026, 12, 28, 12, 0))).isTrue();
+    }
+
+    @Test
+    void 저장한_적_없는_설정은_조회하는_해의_기본_기간을_쓴다() {
+        AwardSettingJpaEntity setting = AwardSettingJpaEntity.defaults();
+
+        assertThat(setting.getEffectiveStartAt(LocalDateTime.of(2027, 1, 4, 12, 0)))
+                .isEqualTo(LocalDateTime.of(2027, 12, 28, 0, 0, 0));
+    }
+
+    @Test
     void 부분_수정은_null인_값을_유지한다() {
         AwardSettingJpaEntity setting = AwardSettingJpaEntity.defaults();
         setting.update(true, null, null, true, START, END, null, null, true, 1L, START);
