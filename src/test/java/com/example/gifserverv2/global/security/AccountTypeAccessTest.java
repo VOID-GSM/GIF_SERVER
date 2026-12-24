@@ -17,6 +17,7 @@ import com.example.gifserverv2.domain.form.service.FormFileService;
 import com.example.gifserverv2.domain.coin.service.CoinSyncService;
 import com.example.gifserverv2.domain.item.controller.ItemController;
 import com.example.gifserverv2.domain.item.service.ItemService;
+import com.example.gifserverv2.domain.assessment.history.service.AssessmentHistoryService;
 import com.example.gifserverv2.domain.project.controller.ProjectController;
 import com.example.gifserverv2.domain.project.service.CommandProjectService;
 import com.example.gifserverv2.domain.project.service.ProjectLinkService;
@@ -83,6 +84,7 @@ class AccountTypeAccessTest {
     @MockitoBean MypageService mypageService;
     @MockitoBean MyEngagementService myEngagementService;
     @MockitoBean ItemService itemService;
+    @MockitoBean AssessmentHistoryService assessmentHistoryService;
     @MockitoBean UserService userService;
     @MockitoBean CoinSyncService coinSyncService;
     @MockitoBean CatChaseService catChaseService;
