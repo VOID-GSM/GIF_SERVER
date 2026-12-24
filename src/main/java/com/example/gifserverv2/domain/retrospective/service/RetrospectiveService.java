@@ -70,6 +70,13 @@ public class RetrospectiveService {
     @Transactional
     public void update(Long userId, Long id, RetrospectivePatchRequest request) {
         Retrospective retrospective = getOwnedOrThrow(id, userId, false);
+        // 임시 저장과 같은 요청을 쓰지만, 게시된 기록은 생성처럼 제목·내용을 비울 수 없다 (#398)
+        if (request.title() != null && request.title().isBlank()) {
+            throw RetrospectiveException.blankTitle();
+        }
+        if (request.content() != null && request.content().isBlank()) {
+            throw RetrospectiveException.blankContent();
+        }
 
         retrospective.applyPatch(
                 request.title(),

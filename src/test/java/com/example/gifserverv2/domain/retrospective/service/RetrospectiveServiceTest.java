@@ -13,6 +13,7 @@ import com.example.gifserverv2.domain.retrospective.dto.response.ListRetrospecti
 import com.example.gifserverv2.domain.retrospective.entity.RelatedWorkType;
 import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveCategory;
 import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveVisibility;
+import com.example.gifserverv2.domain.retrospective.exception.RetrospectiveException;
 import com.example.gifserverv2.domain.user.entity.ClientRole;
 import com.example.gifserverv2.domain.user.entity.Role;
 import com.example.gifserverv2.domain.user.entity.UserEntity;
@@ -23,10 +24,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DataJpaTest(properties = {
         "spring.jpa.hibernate.ddl-auto=create-drop",
@@ -164,5 +168,29 @@ class RetrospectiveServiceTest {
         }
 
         assertThat(paged).containsExactlyElementsOf(expected);
+    }
+
+    @Test
+    void 게시된_기록의_제목이나_내용을_공백으로_바꾸면_400이고_바뀌지_않는다() {
+        Long id = createPublic("원래 제목", null);
+
+        assertThatThrownBy(() -> service.update(authorId, id, new RetrospectivePatchRequest(null, null, "   ", null, null, null)))
+                .isInstanceOf(RetrospectiveException.class)
+                .satisfies(e -> assertThat(((RetrospectiveException) e).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+        assertThatThrownBy(() -> service.update(authorId, id, new RetrospectivePatchRequest(null, null, null, "", null, null)))
+                .isInstanceOf(RetrospectiveException.class)
+                .satisfies(e -> assertThat(((RetrospectiveException) e).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+
+        DetailRetrospectiveResponse detail = service.getDetail(readerId, id);
+        assertThat(detail.title()).isEqualTo("원래 제목");
+        assertThat(detail.content()).isEqualTo("내용");
+    }
+
+    @Test
+    void 임시_저장은_제목과_내용을_비워_둘_수_있다() {
+        Long draftId = service.createDraft(authorId, new RetrospectivePatchRequest(null, null, "임시", "본문", null, null));
+
+        assertThatCode(() -> service.updateDraft(authorId, draftId, new RetrospectivePatchRequest(null, null, "  ", "", null, null)))
+                .doesNotThrowAnyException();
     }
 }
