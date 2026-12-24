@@ -54,9 +54,9 @@ class AwardSettingServiceTest {
         assertThat(response.popularPublished()).isFalse();
         assertThat(response.worstPublished()).isFalse();
         assertThat(response.showVoteCount()).isFalse();
-        assertThat(response.isOpen()).isFalse();
-        assertThat(response.startAt()).isNull();
-        assertThat(response.endAt()).isNull();
+        assertThat(response.isOpen()).isEqualTo(isWithinDefaultPeriod(LocalDateTime.now()));
+        assertThat(response.startAt()).isEqualTo(AwardSettingJpaEntity.defaultStartAt(LocalDateTime.now().getYear()));
+        assertThat(response.endAt()).isEqualTo(AwardSettingJpaEntity.defaultEndAt(LocalDateTime.now().getYear()));
         assertThat(response.updatedAt()).isNull();
         assertThat(settingRepository.count()).isZero();
     }
@@ -154,5 +154,10 @@ class AwardSettingServiceTest {
 
     private static PatchAwardSettingRequest publish(Boolean popular, Boolean worst) {
         return new PatchAwardSettingRequest(null, null, null, null, null, null, popular, worst, null);
+    }
+
+    private static boolean isWithinDefaultPeriod(LocalDateTime now) {
+        return !now.isBefore(AwardSettingJpaEntity.defaultStartAt(now.getYear()))
+                && !now.isAfter(AwardSettingJpaEntity.defaultEndAt(now.getYear()));
     }
 }

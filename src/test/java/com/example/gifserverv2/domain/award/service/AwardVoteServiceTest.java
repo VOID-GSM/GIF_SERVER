@@ -3,6 +3,7 @@ package com.example.gifserverv2.domain.award.service;
 import com.example.gifserverv2.domain.award.dto.request.CreateAwardVoteRequest;
 import com.example.gifserverv2.domain.award.dto.response.GetAwardCandidateResponse;
 import com.example.gifserverv2.domain.award.dto.response.GetAwardVoteResponse;
+import com.example.gifserverv2.domain.award.entity.AwardSettingJpaEntity;
 import com.example.gifserverv2.domain.award.entity.AwardType;
 import com.example.gifserverv2.domain.award.entity.AwardVoteJpaEntity;
 import com.example.gifserverv2.domain.award.repository.AwardSettingJpaRepository;
@@ -277,9 +278,9 @@ class AwardVoteServiceTest {
         assertThat(none.votes()).containsOnlyKeys(AwardType.POPULAR, AwardType.WORST);
         assertThat(none.votes().values()).allSatisfy(byGrade -> assertThat(byGrade).isEmpty());
         assertThat(none.enabledTypes()).containsExactly(AwardType.POPULAR);
-        assertThat(none.isOpen()).isFalse();
+        assertThat(none.isOpen()).isEqualTo(isWithinDefaultPeriod(LocalDateTime.now()));
         assertThat(none.voterEnabled()).isFalse();
-        assertThat(none.startAt()).isNull();
+        assertThat(none.startAt()).isEqualTo(AwardSettingJpaEntity.defaultStartAt(LocalDateTime.now().getYear()));
         assertThat(none.accountType()).isEqualTo(AccountType.STUDENT);
 
         fixture.openVoting(true, true, false, true);
@@ -312,5 +313,10 @@ class AwardVoteServiceTest {
 
     private static CreateAwardVoteRequest vote(AwardType type, int grade, Long projectId) {
         return new CreateAwardVoteRequest(type, grade, projectId);
+    }
+
+    private static boolean isWithinDefaultPeriod(LocalDateTime now) {
+        return !now.isBefore(AwardSettingJpaEntity.defaultStartAt(now.getYear()))
+                && !now.isAfter(AwardSettingJpaEntity.defaultEndAt(now.getYear()));
     }
 }
