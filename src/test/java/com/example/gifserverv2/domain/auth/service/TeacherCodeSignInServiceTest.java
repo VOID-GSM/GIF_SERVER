@@ -1,6 +1,8 @@
 package com.example.gifserverv2.domain.auth.service;
 
 import com.example.gifserverv2.domain.auth.dto.response.OAuthSignInResponse;
+import com.example.gifserverv2.domain.auth.exception.AuthErrorCode;
+import com.example.gifserverv2.domain.auth.exception.AuthException;
 import com.example.gifserverv2.domain.user.entity.AccountType;
 import com.example.gifserverv2.domain.user.entity.AdminRole;
 import com.example.gifserverv2.domain.user.entity.ClientRole;
@@ -11,6 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -18,6 +21,8 @@ import org.mockito.quality.Strictness;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.text.Normalizer;
@@ -31,6 +36,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -51,18 +57,23 @@ class TeacherCodeSignInServiceTest {
     private AuthService authService;
     @Mock
     private TeacherCodeAttemptGuard attemptGuard;
+    @Mock
+    private PlatformTransactionManager transactionManager;
+    @Mock
+    private TransactionStatus transactionStatus;
 
     private TeacherCodeSignInService service;
 
     @BeforeEach
     void setUp() {
-        service = new TeacherCodeSignInService(userRepository, authService, attemptGuard);
+        service = new TeacherCodeSignInService(userRepository, authService, attemptGuard, transactionManager);
         ReflectionTestUtils.setField(service, "teacherAccessCode", CODE);
-        when(attemptGuard.isBlocked(any())).thenReturn(false);
+        when(transactionManager.getTransaction(any())).thenReturn(transactionStatus);
+        when(attemptGuard.tryAcquire(any(), any())).thenReturn(true);
         when(authService.issueSignIn(any(UserEntity.class), any()))
                 .thenAnswer(invocation -> fakeSignIn(invocation.getArgument(0)));
-        when(userRepository.findAllByNameOrderByIdAsc(anyString())).thenReturn(List.of());
-        when(userRepository.findByEmail(anyString())).thenReturn(Optional.empty());
+        when(userRepository.findAllByNameForUpdate(anyString())).thenReturn(List.of());
+        when(userRepository.findByEmailForUpdate(anyString())).thenReturn(Optional.empty());
         when(userRepository.saveAndFlush(any(UserEntity.class))).thenAnswer(invocation -> {
             UserEntity user = invocation.getArgument(0);
             ReflectionTestUtils.setField(user, "id", 99L);
@@ -75,7 +86,7 @@ class TeacherCodeSignInServiceTest {
         ReflectionTestUtils.setField(service, "teacherAccessCode", "");
 
         assertStatus(() -> service.signIn(CODE, NAME, IP, null), HttpStatus.FORBIDDEN);
-        verifyNoInteractions(attemptGuard, userRepository);
+        verifyNoInteractions(attemptGuard, userRepository, transactionManager);
     }
 
     @Test
@@ -83,23 +94,39 @@ class TeacherCodeSignInServiceTest {
         ReflectionTestUtils.setField(service, "teacherAccessCode", "   ");
 
         assertStatus(() -> service.signIn(CODE, NAME, IP, null), HttpStatus.FORBIDDEN);
-        verifyNoInteractions(attemptGuard, userRepository);
+        verifyNoInteractions(attemptGuard, userRepository, transactionManager);
     }
 
     @Test
-    void 차단된_IP는_맞는_인증번호여도_429() {
-        when(attemptGuard.isBlocked(IP)).thenReturn(true);
+    void 시도_한도에_걸리면_맞는_인증번호여도_429이고_되돌리지_않는다() {
+        when(attemptGuard.tryAcquire(IP, NAME)).thenReturn(false);
 
         assertStatus(() -> service.signIn(CODE, NAME, IP, null), HttpStatus.TOO_MANY_REQUESTS);
-        verify(attemptGuard, never()).recordFailure(any());
-        verifyNoInteractions(userRepository);
+        verify(attemptGuard, never()).release(any(), any());
+        verifyNoInteractions(userRepository, authService, transactionManager);
     }
 
     @Test
-    void 인증번호가_틀리면_400이고_실패를_기록한다() {
+    void 시도_한도에_걸리면_인증번호를_비교하기_전에_429다() {
+        when(attemptGuard.tryAcquire(IP, NAME)).thenReturn(false);
+
+        assertStatus(() -> service.signIn("wrong", NAME, IP, null), HttpStatus.TOO_MANY_REQUESTS);
+        verify(attemptGuard, never()).release(any(), any());
+    }
+
+    @Test
+    void 인증번호가_틀리면_400이고_예약한_시도를_되돌리지_않는다() {
         assertStatus(() -> service.signIn("wrong", NAME, IP, null), HttpStatus.BAD_REQUEST);
-        verify(attemptGuard, times(1)).recordFailure(IP);
-        verifyNoInteractions(userRepository);
+        verify(attemptGuard, times(1)).tryAcquire(IP, NAME);
+        verify(attemptGuard, never()).release(any(), any());
+        verifyNoInteractions(userRepository, authService, transactionManager);
+    }
+
+    @Test
+    void 인증번호가_null이면_400이고_되돌리지_않는다() {
+        assertStatus(() -> service.signIn(null, NAME, IP, null), HttpStatus.BAD_REQUEST);
+        verify(attemptGuard, never()).release(any(), any());
+        verifyNoInteractions(userRepository, transactionManager);
     }
 
     @Test
@@ -107,7 +134,7 @@ class TeacherCodeSignInServiceTest {
         OAuthSignInResponse response = signIn("  " + CODE + "\t", NAME, IP, null);
 
         assertThat(response.accessToken()).isEqualTo("jwt");
-        verify(attemptGuard, never()).recordFailure(any());
+        verify(attemptGuard).release(IP, NAME);
     }
 
     @Test
@@ -118,17 +145,51 @@ class TeacherCodeSignInServiceTest {
     }
 
     @Test
-    void 인증번호가_맞으면_실패를_기록하지_않는다() {
+    void 인증번호가_맞으면_정규화한_이름으로_예약하고_되돌린_뒤_트랜잭션을_연다() {
+        service.signIn(CODE, "  김선생 ", IP, null);
+
+        InOrder order = inOrder(attemptGuard, transactionManager, userRepository, authService);
+        order.verify(attemptGuard).tryAcquire(IP, NAME);
+        order.verify(attemptGuard).release(IP, NAME);
+        order.verify(transactionManager).getTransaction(any());
+        order.verify(userRepository).findAllByNameForUpdate(NAME);
+        order.verify(authService).issueSignIn(any(UserEntity.class), isNull());
+        order.verify(transactionManager).commit(transactionStatus);
+    }
+
+    @Test
+    void 계정_해석이_거부되면_트랜잭션을_롤백한다() {
+        when(userRepository.findAllByNameForUpdate(NAME))
+                .thenReturn(List.of(user(30L, "m@gsm.hs.kr", NAME, Role.ADMIN, AdminRole.MASTER, null)));
+
+        assertStatus(() -> service.signIn(CODE, NAME, IP, null), HttpStatus.FORBIDDEN);
+        verify(transactionManager).rollback(transactionStatus);
+        verify(transactionManager, never()).commit(any());
+    }
+
+    @Test
+    void 이름이_비거나_너무_길면_시도_제한과_트랜잭션_전에_400() {
+        assertStatus(() -> service.signIn(CODE, "   ", IP, null), HttpStatus.BAD_REQUEST);
+        assertStatus(() -> service.signIn(CODE, null, IP, null), HttpStatus.BAD_REQUEST);
+        assertStatus(() -> service.signIn(CODE, "가".repeat(51), IP, null), HttpStatus.BAD_REQUEST);
+
+        verifyNoInteractions(attemptGuard, userRepository, transactionManager, authService);
+    }
+
+    @Test
+    void 계정은_잠금_조회로_찾는다() {
         service.signIn(CODE, NAME, IP, null);
 
-        verify(attemptGuard, never()).recordFailure(any());
+        verify(userRepository).findAllByNameForUpdate(NAME);
+        verify(userRepository).findByEmailForUpdate(TeacherCodeEmail.of(NAME));
+        verify(userRepository, never()).findByEmail(any());
     }
 
     @Test
     void 이름의_앞뒤_공백을_지우고_연속_공백을_하나로_합쳐_검색하고_생성한다() {
         OAuthSignInResponse response = signIn(CODE, "  김  선생 ", IP, null);
 
-        verify(userRepository).findAllByNameOrderByIdAsc("김 선생");
+        verify(userRepository).findAllByNameForUpdate("김 선생");
         assertThat(response.name()).isEqualTo("김 선생");
         assertThat(response.email()).isEqualTo(TeacherCodeEmail.of("김 선생"));
     }
@@ -136,7 +197,7 @@ class TeacherCodeSignInServiceTest {
     @Test
     void NFD로_입력한_한글_이름도_NFC_이름_계정과_매칭된다() {
         UserEntity teacher = user(1L, "t@gsm.hs.kr", NAME, Role.ADMIN, AdminRole.MAJOR_TEACHER, null);
-        when(userRepository.findAllByNameOrderByIdAsc(NAME)).thenReturn(List.of(teacher));
+        when(userRepository.findAllByNameForUpdate(NAME)).thenReturn(List.of(teacher));
         String nfd = Normalizer.normalize(NAME, Normalizer.Form.NFD);
         assertThat(nfd).isNotEqualTo(NAME);
 
@@ -148,8 +209,7 @@ class TeacherCodeSignInServiceTest {
     @Test
     void 유니코드_공백만으로_된_이름은_400() {
         assertStatus(() -> service.signIn(CODE, "　　", IP, null), HttpStatus.BAD_REQUEST);
-        verifyNoInteractions(userRepository);
-        verify(attemptGuard, never()).recordFailure(any());
+        verifyNoInteractions(userRepository, attemptGuard, transactionManager);
     }
 
     @Test
@@ -157,7 +217,7 @@ class TeacherCodeSignInServiceTest {
         UserEntity teacher = user(1L, "t@gsm.hs.kr", NAME, Role.ADMIN, AdminRole.MAJOR_TEACHER, null);
         ReflectionTestUtils.setField(teacher, "adminTeam", "팀A");
         ReflectionTestUtils.setField(teacher, "gradeHead", true);
-        when(userRepository.findAllByNameOrderByIdAsc(NAME)).thenReturn(List.of(teacher));
+        when(userRepository.findAllByNameForUpdate(NAME)).thenReturn(List.of(teacher));
 
         OAuthSignInResponse response = signIn(CODE, NAME, IP, null);
 
@@ -172,7 +232,7 @@ class TeacherCodeSignInServiceTest {
         assertThat(teacher.getAdminRole()).isEqualTo(AdminRole.MAJOR_TEACHER);
         verify(userRepository, never()).save(any());
         verify(userRepository, never()).saveAndFlush(any());
-        verify(userRepository, never()).findByEmail(any());
+        verify(userRepository, never()).findByEmailForUpdate(any());
         verify(authService).issueSignIn(teacher, null);
         assertThat(teacher.isTeacherCodeLinked()).isTrue();
     }
@@ -180,7 +240,7 @@ class TeacherCodeSignInServiceTest {
     @Test
     void 추가정보를_입력하지_않은_DataGSM_선생님_계정과_연결된다() {
         UserEntity teacher = user(2L, "t@gsm.hs.kr", NAME, Role.ADMIN, null, null);
-        when(userRepository.findAllByNameOrderByIdAsc(NAME)).thenReturn(List.of(teacher));
+        when(userRepository.findAllByNameForUpdate(NAME)).thenReturn(List.of(teacher));
 
         OAuthSignInResponse response = signIn(CODE, NAME, IP, null);
 
@@ -194,7 +254,7 @@ class TeacherCodeSignInServiceTest {
     void 같은_이름의_학생과_외부_계정은_무시하고_새_계정을_만든다() {
         UserEntity student = user(3L, "s24001@gsm.hs.kr", NAME, Role.USER, null, null);
         UserEntity external = user(4L, "ext@gmail.com", NAME, Role.EXTERNAL, null, null);
-        when(userRepository.findAllByNameOrderByIdAsc(NAME)).thenReturn(List.of(student, external));
+        when(userRepository.findAllByNameForUpdate(NAME)).thenReturn(List.of(student, external));
 
         OAuthSignInResponse response = signIn(CODE, NAME, IP, null);
 
@@ -205,7 +265,7 @@ class TeacherCodeSignInServiceTest {
     @Test
     void role이_ADMIN이어도_clientRole이_있는_계정은_무시한다() {
         UserEntity mixed = user(5L, "m@gsm.hs.kr", NAME, Role.ADMIN, null, ClientRole.LEADER);
-        when(userRepository.findAllByNameOrderByIdAsc(NAME)).thenReturn(List.of(mixed));
+        when(userRepository.findAllByNameForUpdate(NAME)).thenReturn(List.of(mixed));
 
         OAuthSignInResponse response = signIn(CODE, NAME, IP, null);
 
@@ -214,7 +274,7 @@ class TeacherCodeSignInServiceTest {
 
     @Test
     void 같은_이름의_MASTER_계정이_있으면_403() {
-        when(userRepository.findAllByNameOrderByIdAsc(NAME))
+        when(userRepository.findAllByNameForUpdate(NAME))
                 .thenReturn(List.of(user(6L, "m@gsm.hs.kr", NAME, Role.ADMIN, AdminRole.MASTER, null)));
 
         assertStatus(() -> service.signIn(CODE, NAME, IP, null), HttpStatus.FORBIDDEN);
@@ -223,7 +283,7 @@ class TeacherCodeSignInServiceTest {
 
     @Test
     void 같은_이름의_VOID_계정이_있으면_403() {
-        when(userRepository.findAllByNameOrderByIdAsc(NAME))
+        when(userRepository.findAllByNameForUpdate(NAME))
                 .thenReturn(List.of(user(7L, "v@gmail.com", NAME, Role.ADMIN, AdminRole.VOID, null)));
 
         assertStatus(() -> service.signIn(CODE, NAME, IP, null), HttpStatus.FORBIDDEN);
@@ -231,7 +291,7 @@ class TeacherCodeSignInServiceTest {
 
     @Test
     void MASTER와_선생님_계정이_함께_있으면_차단이_우선한다() {
-        when(userRepository.findAllByNameOrderByIdAsc(NAME)).thenReturn(List.of(
+        when(userRepository.findAllByNameForUpdate(NAME)).thenReturn(List.of(
                 user(8L, "t@gsm.hs.kr", NAME, Role.ADMIN, AdminRole.MAJOR_TEACHER, null),
                 user(9L, "m@gsm.hs.kr", NAME, Role.ADMIN, AdminRole.MASTER, null)));
 
@@ -241,7 +301,7 @@ class TeacherCodeSignInServiceTest {
 
     @Test
     void 연결_대상이_두_개면_409() {
-        when(userRepository.findAllByNameOrderByIdAsc(NAME)).thenReturn(List.of(
+        when(userRepository.findAllByNameForUpdate(NAME)).thenReturn(List.of(
                 user(10L, "a@gsm.hs.kr", NAME, Role.ADMIN, AdminRole.MAJOR_TEACHER, null),
                 user(11L, "b@gsm.hs.kr", NAME, Role.ADMIN, null, null)));
 
@@ -250,20 +310,32 @@ class TeacherCodeSignInServiceTest {
     }
 
     @Test
-    void 이름이_바뀐_합성_계정은_처음_입력한_이름으로_다시_찾는다() {
+    void 합성_이메일로_찾은_계정의_이름이_다르면_넘기지_않고_403() {
         UserEntity renamed = user(12L, TeacherCodeEmail.of(NAME), "김철수", Role.ADMIN, AdminRole.GENERAL_TEACHER, null);
-        when(userRepository.findByEmail(TeacherCodeEmail.of(NAME))).thenReturn(Optional.of(renamed));
+        when(userRepository.findByEmailForUpdate(TeacherCodeEmail.of(NAME))).thenReturn(Optional.of(renamed));
 
-        OAuthSignInResponse response = signIn(CODE, NAME, IP, null);
+        assertThatThrownBy(() -> service.signIn(CODE, NAME, IP, null))
+                .isInstanceOfSatisfying(AuthException.class, e -> {
+                    assertThat(e.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+                    assertThat(e.getErrorCode()).isEqualTo(AuthErrorCode.TEACHER_CODE_ACCOUNT_NOT_ALLOWED);
+                });
+        verify(userRepository, never()).saveAndFlush(any());
+        verify(authService, never()).issueSignIn(any(), any());
+        assertThat(renamed.isTeacherCodeLinked()).isFalse();
+    }
 
-        assertThat(response.userId()).isEqualTo(12L);
-        assertThat(response.name()).isEqualTo("김철수");
+    @Test
+    void 합성_이메일로_찾은_계정의_이름이_같으면_그_계정으로_로그인한다() {
+        UserEntity synthetic = user(15L, TeacherCodeEmail.of(NAME), NAME, Role.ADMIN, AdminRole.GENERAL_TEACHER, null);
+        when(userRepository.findByEmailForUpdate(TeacherCodeEmail.of(NAME))).thenReturn(Optional.of(synthetic));
+
+        assertThat(signIn(CODE, NAME, IP, null).userId()).isEqualTo(15L);
         verify(userRepository, never()).saveAndFlush(any());
     }
 
     @Test
     void 합성_이메일_계정이_MASTER면_403() {
-        when(userRepository.findByEmail(TeacherCodeEmail.of(NAME)))
+        when(userRepository.findByEmailForUpdate(TeacherCodeEmail.of(NAME)))
                 .thenReturn(Optional.of(user(13L, TeacherCodeEmail.of(NAME), "다른이름", Role.ADMIN, AdminRole.MASTER, null)));
 
         assertStatus(() -> service.signIn(CODE, NAME, IP, null), HttpStatus.FORBIDDEN);
@@ -272,7 +344,7 @@ class TeacherCodeSignInServiceTest {
 
     @Test
     void 합성_이메일_계정이_학생이면_403() {
-        when(userRepository.findByEmail(TeacherCodeEmail.of(NAME)))
+        when(userRepository.findByEmailForUpdate(TeacherCodeEmail.of(NAME)))
                 .thenReturn(Optional.of(user(14L, TeacherCodeEmail.of(NAME), "다른이름", Role.USER, null, null)));
 
         assertThatThrownBy(() -> service.signIn(CODE, NAME, IP, null))
@@ -334,20 +406,24 @@ class TeacherCodeSignInServiceTest {
 
     @Test
     void 이름_앞뒤의_NBSP는_지운다() {
-        assertThat(TeacherCodeSignInService.normalizeName("\u00A0김선생\u00A0")).isEqualTo("김선생");
+        assertThat(UserEntity.normalizeName("\u00A0김선생\u00A0")).isEqualTo("김선생");
+        assertThat(UserEntity.normalizeName("김\u00A0\u00A0선생")).isEqualTo("김 선생");
+        assertThat(UserEntity.normalizeName(null)).isEmpty();
     }
 
     @Test
-    void 정규화_후_20자를_넘으면_400() {
-        String nfd = java.text.Normalizer.normalize("가".repeat(7), java.text.Normalizer.Form.NFD);
-        assertStatus(() -> service.signIn(CODE, "가".repeat(21), IP, null), HttpStatus.BAD_REQUEST);
-        assertThat(signIn(CODE, nfd, IP, null).name()).isEqualTo("가".repeat(7));
+    void 정규화_후_50자를_넘으면_400이고_50자는_허용한다() {
+        String nfd = java.text.Normalizer.normalize("가".repeat(50), java.text.Normalizer.Form.NFD);
+        assertThat(nfd.length()).isGreaterThan(50);
+        assertStatus(() -> service.signIn(CODE, "가".repeat(51), IP, null), HttpStatus.BAD_REQUEST);
+        assertThat(signIn(CODE, "가".repeat(50), IP, null).name()).isEqualTo("가".repeat(50));
+        assertThat(signIn(CODE, nfd, IP, null).name()).isEqualTo("가".repeat(50));
     }
 
     @Test
     void 이전_refresh_token을_issueSignIn에_넘기고_그_결과를_그대로_돌려준다() {
         UserEntity teacher = user(20L, "t@gsm.hs.kr", NAME, Role.ADMIN, AdminRole.MAJOR_TEACHER, null);
-        when(userRepository.findAllByNameOrderByIdAsc(NAME)).thenReturn(List.of(teacher));
+        when(userRepository.findAllByNameForUpdate(NAME)).thenReturn(List.of(teacher));
         SignInResult issued = fakeSignIn(teacher);
         when(authService.issueSignIn(teacher, "previous-refresh")).thenReturn(issued);
 
@@ -368,7 +444,7 @@ class TeacherCodeSignInServiceTest {
     void 기존_DataGSM_선생님_계정으로_로그인하면_teacherCodeLinked가_표시된다() {
         UserEntity teacher = user(21L, "t@gsm.hs.kr", NAME, Role.ADMIN, AdminRole.GENERAL_TEACHER, null);
         assertThat(teacher.isTeacherCodeLinked()).isFalse();
-        when(userRepository.findAllByNameOrderByIdAsc(NAME)).thenReturn(List.of(teacher));
+        when(userRepository.findAllByNameForUpdate(NAME)).thenReturn(List.of(teacher));
         doAnswer(invocation -> {
             UserEntity signedIn = invocation.getArgument(0);
             assertThat(signedIn.isTeacherCodeLinked()).isTrue();
@@ -393,7 +469,7 @@ class TeacherCodeSignInServiceTest {
     void 로그인이_거부되면_기존_계정에_teacherCodeLinked를_남기지_않는다() {
         UserEntity a = user(22L, "a@gsm.hs.kr", NAME, Role.ADMIN, AdminRole.MAJOR_TEACHER, null);
         UserEntity b = user(23L, "b@gsm.hs.kr", NAME, Role.ADMIN, null, null);
-        when(userRepository.findAllByNameOrderByIdAsc(NAME)).thenReturn(List.of(a, b));
+        when(userRepository.findAllByNameForUpdate(NAME)).thenReturn(List.of(a, b));
 
         assertStatus(() -> service.signIn(CODE, NAME, IP, null), HttpStatus.CONFLICT);
 

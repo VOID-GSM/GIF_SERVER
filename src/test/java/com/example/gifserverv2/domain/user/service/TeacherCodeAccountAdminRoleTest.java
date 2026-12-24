@@ -32,6 +32,9 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -169,6 +172,107 @@ class TeacherCodeAccountAdminRoleTest {
     }
 
     @Test
+    void 합성_계정은_추가정보에서_다른_이름을_보내면_403이고_바뀌지_않는다() {
+        UserEntity user = givenTeacher(TeacherCodeEmail.of("김선생"), null, true);
+
+        assertNameFixed(() -> additionalInfoService.updateAdminAdditionalInfo(USER_ID,
+                new AdminAdditionalInfoRequest(AdminRole.MAJOR_TEACHER, "김철수", false)));
+        assertThat(user.getName()).isEqualTo("김선생");
+        assertThat(user.getAdminRole()).isNull();
+    }
+
+    @Test
+    void 합성_계정이_공백만_다른_같은_이름을_보내면_통과한다() {
+        UserEntity user = givenTeacher(TeacherCodeEmail.of("김선생"), null, true);
+
+        additionalInfoService.updateAdminAdditionalInfo(USER_ID,
+                new AdminAdditionalInfoRequest(AdminRole.MAJOR_TEACHER, " 김선생\u00A0", false));
+        userService.updateCurrentUser(caller(user), new UpdateCurrentUserRequest("  김선생 ", null, null, null, null));
+
+        assertThat(user.getName()).isEqualTo("김선생");
+        assertThat(user.getAdminRole()).isEqualTo(AdminRole.MAJOR_TEACHER);
+    }
+
+    @Test
+    void 합성_계정은_내_정보_수정으로_이름을_바꿀_수_없다() {
+        UserEntity user = givenTeacher(TeacherCodeEmail.of("김선생"), AdminRole.MAJOR_TEACHER, true);
+
+        assertNameFixed(() -> userService.updateCurrentUser(caller(user),
+                new UpdateCurrentUserRequest("김철수", null, null, null, null)));
+        assertThat(user.getName()).isEqualTo("김선생");
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void 합성_계정이_이름을_비워_보내면_기존_이름을_유지한다() {
+        UserEntity user = givenTeacher(TeacherCodeEmail.of("김선생"), AdminRole.MAJOR_TEACHER, true);
+
+        userService.updateCurrentUser(caller(user), new UpdateCurrentUserRequest("  ", null, null, "1팀", null));
+
+        assertThat(user.getName()).isEqualTo("김선생");
+        assertThat(user.getAdminTeam()).isEqualTo("1팀");
+    }
+
+    @Test
+    void DataGSM_계정은_이름을_정규화해서_바꾼다() {
+        UserEntity user = givenTeacher("teacher@gsm.hs.kr", null, false);
+
+        additionalInfoService.updateAdminAdditionalInfo(USER_ID,
+                new AdminAdditionalInfoRequest(AdminRole.MAJOR_TEACHER, "김  철수 ", false));
+        assertThat(user.getName()).isEqualTo("김 철수");
+
+        userService.updateCurrentUser(caller(user), new UpdateCurrentUserRequest("\u00A0박 선생\u00A0", null, null, null, null));
+        assertThat(user.getName()).isEqualTo("박 선생");
+    }
+
+    @Test
+    void 추가정보_이름이_공백뿐이면_400() {
+        givenTeacher("teacher@gsm.hs.kr", null, false);
+
+        assertThatThrownBy(() -> additionalInfoService.updateAdminAdditionalInfo(USER_ID,
+                new AdminAdditionalInfoRequest(AdminRole.MAJOR_TEACHER, "\u3000", false)))
+                .isInstanceOfSatisfying(AuthException.class, e -> {
+                    assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(e.getErrorCode()).isEqualTo(AuthErrorCode.TEACHER_NAME_INVALID);
+                });
+    }
+
+    @Test
+    void 추가정보와_내_정보_수정은_사용자_행을_잠금_조회로_읽는다() {
+        UserEntity user = givenTeacher("teacher@gsm.hs.kr", AdminRole.MAJOR_TEACHER, false);
+
+        additionalInfoService.updateAdminAdditionalInfo(USER_ID, new AdminAdditionalInfoRequest(AdminRole.MAJOR_TEACHER, "김선생", false));
+        userService.updateCurrentUser(caller(user), new UpdateCurrentUserRequest(null, null, null, "1팀", null));
+
+        verify(userRepository, times(2)).findByIdForUpdate(USER_ID);
+        verify(userRepository, never()).findById(any());
+    }
+
+    @Test
+    void 사용자가_없으면_둘_다_401() {
+        when(userRepository.findByIdForUpdate(USER_ID)).thenReturn(Optional.empty());
+        AuthenticatedUser caller = new AuthenticatedUser(USER_ID, "t@gsm.hs.kr", "김선생", null, Role.ADMIN,
+                null, null, false, null);
+
+        assertThatThrownBy(() -> additionalInfoService.updateAdminAdditionalInfo(USER_ID,
+                new AdminAdditionalInfoRequest(AdminRole.MAJOR_TEACHER, "김선생", false)))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED));
+        assertThatThrownBy(() -> userService.updateCurrentUser(caller,
+                new UpdateCurrentUserRequest("김선생", null, null, null, null)))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED));
+    }
+
+    private static void assertNameFixed(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(AuthException.class, e -> {
+            assertThat(e.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+            assertThat(e.getErrorCode()).isEqualTo(AuthErrorCode.TEACHER_CODE_NAME_FIXED);
+            assertThat(e.getCode()).isEqualTo("TEACHER_CODE_NAME_FIXED");
+        });
+    }
+
+    @Test
     void isRestrictedForTeacherCode_판정표() {
         assertThat(AdminRole.isRestrictedForTeacherCode(AdminRole.MASTER, AdminRole.MAJOR_TEACHER, true)).isTrue();
         assertThat(AdminRole.isRestrictedForTeacherCode(AdminRole.VOID, null, true)).isTrue();
@@ -189,7 +293,7 @@ class TeacherCodeAccountAdminRoleTest {
             user.markTeacherCodeLinked();
         }
         ReflectionTestUtils.setField(user, "id", USER_ID);
-        when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
+        when(userRepository.findByIdForUpdate(USER_ID)).thenReturn(Optional.of(user));
         return user;
     }
 
