@@ -19,11 +19,11 @@ public record UserProfileResponse(
         @Schema(description = "계정 유형. STUDENT(학교) / EXTERNAL(외부)", example = "STUDENT",
                 allowableValues = {"STUDENT", "EXTERNAL"})
         AccountType accountType,
-        @Schema(description = "학번. 외부 사용자는 null", example = "2101")
+        @Schema(description = "학번. 외부 사용자이거나, 외부 사용자가 조회하면 null", example = "2101")
         String studentNumber,
         @Schema(description = "학년 (학번 첫째 자리). 외부 사용자는 null", example = "2")
         Integer grade,
-        @Schema(description = "반 (학번 둘째 자리). 외부 사용자는 null", example = "1")
+        @Schema(description = "반 (학번 둘째 자리). 외부 사용자이거나, 외부 사용자가 조회하면 null", example = "1")
         Integer classNo,
         @Schema(description = "전공", example = "백엔드")
         String major,
@@ -34,6 +34,12 @@ public record UserProfileResponse(
         @Schema(description = "개인 링크 목록")
         List<UserLinkResponse> links
 ) {
+
+    /** 외부 사용자에게 보여 줄 때 학번·반을 뺀다. 이름·학년·팀은 그대로 둔다 */
+    public UserProfileResponse withoutSchoolIdentity() {
+        return new UserProfileResponse(id, name, profileImageUrl, accountType, null, grade, null,
+                major, techStacks, teams, links);
+    }
 
     public static UserProfileResponse from(MypageResponse mypage, AccountType accountType) {
         return new UserProfileResponse(
