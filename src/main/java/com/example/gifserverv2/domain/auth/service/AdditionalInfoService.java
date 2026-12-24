@@ -21,7 +21,8 @@ public class AdditionalInfoService {
 
     @Transactional
     public void updateAdminAdditionalInfo(Long userId, AdminAdditionalInfoRequest request) {
-        UserEntity user = userRepository.findById(userId)
+        // 인증번호 로그인이 같은 행의 연결 플래그를 바꾸는 것과 겹치지 않게 잠근 채 최신 값으로 판단한다
+        UserEntity user = userRepository.findByIdForUpdate(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "사용자를 찾을 수 없습니다."));
 
         if (user.getEffectiveRole() != Role.ADMIN) {
@@ -40,9 +41,17 @@ public class AdditionalInfoService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, selfAssignmentMessage);
         }
 
+        String name = UserEntity.normalizeName(request.name());
+        if (name.isEmpty()) {
+            throw AuthException.invalidTeacherName();
+        }
+        if (TeacherCodeEmail.isSynthetic(user.getEmail()) && !name.equals(user.getName())) {
+            throw AuthException.teacherCodeNameFixed();
+        }
+
         user.updateAdminAdditionalInfo(
                 request.adminRole(),
-                request.name(),
+                name,
                 null,
                 request.gradeHead()
         );
