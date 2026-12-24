@@ -25,7 +25,6 @@ import java.util.stream.Stream;
 @RequiredArgsConstructor
 public class AssessmentHistoryService {
 
-    private static final int DEFAULT_SIZE = 20;
     private static final int MAX_SIZE = 50;
 
     private static final Comparator<Record> LATEST_FIRST = Comparator
@@ -87,7 +86,7 @@ public class AssessmentHistoryService {
     // page 는 1부터. 범위를 벗어나면 가까운 값으로 보정한다
     static RecordPage page(List<Record> sorted, int page, int size) {
         int safePage = Math.max(page, 1);
-        int safeSize = size < 1 ? DEFAULT_SIZE : Math.min(size, MAX_SIZE);
+        int safeSize = Math.min(Math.max(size, 1), MAX_SIZE);
         long from = (long) (safePage - 1) * safeSize;
         if (from >= sorted.size()) {
             return new RecordPage(List.of(), sorted.size(), false);

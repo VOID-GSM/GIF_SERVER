@@ -159,6 +159,17 @@ class AssessmentHistoryServiceTest {
     }
 
     @Test
+    void 페이지_크기가_1보다_작으면_1로_50보다_크면_50으로_보정한다() {
+        for (int i = 0; i < 3; i++) {
+            catChaseRoundRepository.save(completedCatChase(USER_ID, 10, 5));
+        }
+
+        assertThat(service.getMyAssessments(USER_ID, 1, 0).recentRecords().content()).hasSize(1);
+        assertThat(service.getMyAssessments(USER_ID, 1, -5).recentRecords().hasNext()).isTrue();
+        assertThat(service.getMyAssessments(USER_ID, 1, 1000).recentRecords().content()).hasSize(3);
+    }
+
+    @Test
     void 페이지_번호와_크기가_범위를_벗어나면_보정한다() {
         catChaseRoundRepository.save(completedCatChase(USER_ID, 10, 5));
 
