@@ -17,9 +17,9 @@ public record GetAwardVoteResponse(
         Map<AwardType, Map<Integer, Long>> votes,
         @Schema(description = "지금 투표할 수 있는 상 종류", example = "[\"POPULAR\"]")
         List<AwardType> enabledTypes,
-        @Schema(description = "실제로 적용되는 투표 시작 시각(KST). 넣은 적 없으면 올해 12월 28일 00:00", example = "2026-12-28T00:00:00")
+        @Schema(description = "실제로 적용되는 투표 시작 시각(KST). 설정을 저장한 적 없으면 그해 12월 28일 00:00", example = "2026-12-28T00:00:00")
         LocalDateTime startAt,
-        @Schema(description = "실제로 적용되는 투표 종료 시각(KST, 포함). 넣은 적 없으면 올해 12월 29일 23:59:59", example = "2026-12-29T23:59:59")
+        @Schema(description = "실제로 적용되는 투표 종료 시각(KST, 포함). 설정을 저장한 적 없으면 그해 12월 29일 23:59:59", example = "2026-12-29T23:59:59")
         LocalDateTime endAt,
         @Schema(description = "지금 투표 기간인지", example = "true")
         @JsonProperty("isOpen")
