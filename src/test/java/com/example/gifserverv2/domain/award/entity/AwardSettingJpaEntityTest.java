@@ -24,10 +24,11 @@ class AwardSettingJpaEntityTest {
     }
 
     @Test
-    void 기본값은_모두_꺼져_있고_기간이_없다() {
+    void 기본값은_모두_꺼져_있고_기간은_올해_기본_기간이다() {
         AwardSettingJpaEntity setting = AwardSettingJpaEntity.defaults();
 
-        assertThat(setting.isVotingOpen(START)).isFalse();
+        assertThat(setting.getEffectiveStartAt(START)).isEqualTo(LocalDateTime.of(2026, 12, 28, 0, 0, 0));
+        assertThat(setting.getEffectiveEndAt(START)).isEqualTo(LocalDateTime.of(2026, 12, 29, 23, 59, 59));
         for (AccountType type : AccountType.values()) {
             assertThat(setting.isVoterEnabled(type)).isFalse();
         }
@@ -37,6 +38,31 @@ class AwardSettingJpaEntityTest {
         assertThat(setting.isTypeEnabled(AwardType.POPULAR)).isTrue();
         assertThat(setting.isTypeEnabled(AwardType.WORST)).isFalse();
         assertThat(setting.getUpdatedAt()).isNull();
+    }
+
+    @Test
+    void 기간을_넣지_않으면_올해_12월_28일부터_29일_끝까지_열린다() {
+        AwardSettingJpaEntity setting = AwardSettingJpaEntity.defaults();
+
+        assertThat(setting.isVotingOpen(LocalDateTime.of(2026, 12, 28, 0, 0, 0))).isTrue();
+        assertThat(setting.isVotingOpen(LocalDateTime.of(2026, 12, 29, 23, 59, 59))).isTrue();
+        assertThat(setting.isVotingOpen(LocalDateTime.of(2026, 12, 27, 23, 59, 59))).isFalse();
+        assertThat(setting.isVotingOpen(LocalDateTime.of(2026, 12, 30, 0, 0, 0))).isFalse();
+    }
+
+    @Test
+    void 한쪽만_넣으면_나머지는_기본값을_쓴다() {
+        LocalDateTime now = LocalDateTime.of(2026, 12, 24, 12, 0);
+        AwardSettingJpaEntity onlyStart = AwardSettingJpaEntity.defaults();
+        onlyStart.update(null, null, null, null, LocalDateTime.of(2026, 12, 1, 0, 0), null, null, null, null, 1L, now);
+        AwardSettingJpaEntity onlyEnd = AwardSettingJpaEntity.defaults();
+        onlyEnd.update(null, null, null, null, null, LocalDateTime.of(2026, 12, 31, 0, 0), null, null, null, 1L, now);
+
+        assertThat(onlyStart.isVotingOpen(now)).isTrue();
+        assertThat(onlyStart.getEffectiveEndAt(now)).isEqualTo(LocalDateTime.of(2026, 12, 29, 23, 59, 59));
+        assertThat(onlyEnd.isVotingOpen(now)).isFalse();
+        assertThat(onlyEnd.getEffectiveStartAt(now)).isEqualTo(LocalDateTime.of(2026, 12, 28, 0, 0, 0));
+        assertThat(onlyEnd.isVotingOpen(LocalDateTime.of(2026, 12, 30, 12, 0))).isTrue();
     }
 
     @Test
