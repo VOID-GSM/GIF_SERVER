@@ -238,14 +238,14 @@ class TeacherCodeSignInServiceTest {
     }
 
     @Test
-    void 추가정보를_입력하지_않은_DataGSM_선생님_계정과_연결된다() {
+    void 역할이_없는_DataGSM_선생님_계정과_연결되고_기본_역할을_받는다() {
         UserEntity teacher = user(2L, "t@gsm.hs.kr", NAME, Role.ADMIN, null, null);
         when(userRepository.findAllByNameForUpdate(NAME)).thenReturn(List.of(teacher));
 
         OAuthSignInResponse response = signIn(CODE, NAME, IP, null);
 
         assertThat(response.userId()).isEqualTo(2L);
-        assertThat(response.adminRole()).isNull();
+        assertThat(response.adminRole()).isEqualTo("GENERAL_TEACHER");
         assertThat(response.role()).isEqualTo("ADMIN");
         verify(userRepository, never()).saveAndFlush(any());
     }
@@ -357,20 +357,20 @@ class TeacherCodeSignInServiceTest {
     }
 
     @Test
-    void 일치하는_계정이_없으면_추가정보_미입력_선생님_계정을_만든다() {
+    void 일치하는_계정이_없으면_기본_역할의_선생님_계정을_만든다() {
         OAuthSignInResponse response = signIn(CODE, NAME, IP, null);
 
         ArgumentCaptor<UserEntity> captor = ArgumentCaptor.forClass(UserEntity.class);
         verify(userRepository).saveAndFlush(captor.capture());
         UserEntity created = captor.getValue();
         assertThat(created.getRole()).isEqualTo(Role.ADMIN);
-        assertThat(created.getAdminRole()).isNull();
+        assertThat(created.getAdminRole()).isEqualTo(AdminRole.GENERAL_TEACHER);
         assertThat(created.getClientRole()).isNull();
         assertThat(created.getEmail()).isEqualTo(TeacherCodeEmail.of(NAME));
         assertThat(created.getName()).isEqualTo(NAME);
         assertThat(created.getStudentNumber()).isNull();
         assertThat(response.accountType()).isEqualTo("TEACHER");
-        assertThat(response.adminRole()).isNull();
+        assertThat(response.adminRole()).isEqualTo("GENERAL_TEACHER");
         assertThat(response.returnTo()).isNull();
         assertThat(response.userId()).isEqualTo(99L);
     }

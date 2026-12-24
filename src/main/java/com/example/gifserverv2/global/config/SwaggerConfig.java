@@ -23,7 +23,7 @@ public class SwaggerConfig {
             - accessToken 유효 시간은 %d분이다(로그인·재발급 응답의 `accessTokenExpiresIn`, 초).
             - 로그인 응답은 `Set-Cookie`로 refresh token(`gif_refresh_token`, HttpOnly, Path=`/api/auth`)을 내려준다. 유효 기간은 로그인 시점부터 %d분이며 재발급해도 늘어나지 않는다.
             - accessToken이 만료되면 `POST /api/auth/reissue`로 새 accessToken을 받는다. 쿠키가 실리도록 `withCredentials: true`로 호출한다.
-            - 추가 정보 입력·회원 정보 수정처럼 토큰 내용이 바뀌는 API는 새 `accessToken`을 돌려주므로 그 값으로 교체해야 한다. refresh token은 그대로 유지된다.
+            - 회원 정보 수정처럼 토큰 내용이 바뀌는 API는 새 `accessToken`을 돌려주므로 그 값으로 교체해야 한다. refresh token은 그대로 유지된다.
             - 토큰이 없거나 만료·위조되면 **401** (본문 없음)을 응답한다. `POST /api/auth/reissue`의 401은 다시 로그인해야 한다는 뜻이며 본문에 `code`가 있다.
             - 오른쪽 위 **Authorize** 버튼에 토큰만 넣으면(`Bearer ` 접두어 제외) Swagger에서 바로 호출할 수 있다.
 

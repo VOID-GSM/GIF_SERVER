@@ -53,7 +53,7 @@ class StudentNumberUpdateTest {
     @Test
     void 학생이_다른_학번으로_바꾸면_403이고_바뀌지_않는다() {
         assertThatThrownBy(() -> userService.updateCurrentUser(caller(),
-                new UpdateCurrentUserRequest(null, "2199", null, null, null)))
+                new UpdateCurrentUserRequest(null, "2199", null)))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
 
@@ -62,8 +62,8 @@ class StudentNumberUpdateTest {
 
     @Test
     void 지금과_같은_학번을_보내거나_생략하면_이름만_바뀐다() {
-        userService.updateCurrentUser(caller(), new UpdateCurrentUserRequest("새이름", "2101", null, null, null));
-        userService.updateCurrentUser(caller(), new UpdateCurrentUserRequest("또바뀐이름", null, null, null, null));
+        userService.updateCurrentUser(caller(), new UpdateCurrentUserRequest("새이름", "2101", null));
+        userService.updateCurrentUser(caller(), new UpdateCurrentUserRequest("또바뀐이름", null, null));
 
         assertThat(student.getName()).isEqualTo("또바뀐이름");
         assertThat(student.getStudentNumber()).isEqualTo("2101");

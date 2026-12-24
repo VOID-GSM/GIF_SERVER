@@ -22,7 +22,7 @@ public record OAuthSignInResponse(
         String role,
         @Schema(description = "계정 유형. STUDENT / TEACHER / EXTERNAL", example = "STUDENT")
         String accountType,
-        @Schema(description = "선생님 역할. MASTER / MAJOR_TEACHER / GENERAL_TEACHER / VOID. 선생님이 아니거나 추가 정보 미입력이면 null", example = "MAJOR_TEACHER")
+        @Schema(description = "선생님 역할. MASTER / MAJOR_TEACHER / GENERAL_TEACHER / VOID. 선생님이 아니면 null. 역할이 없던 선생님은 로그인할 때 GENERAL_TEACHER를 받는다", example = "MAJOR_TEACHER")
         String adminRole,
         @Schema(description = "선생님 담당 팀. 없으면 null")
         String adminTeam,
@@ -30,7 +30,7 @@ public record OAuthSignInResponse(
         boolean gradeHead,
         @Schema(description = "학생회 여부. 학생(USER)이 아니면 항상 false", example = "false")
         boolean studentCouncil,
-        @Schema(description = "학생 팀 내 역할. LEADER / MEMBER. 학생이 아니거나 추가 정보 미입력이면 null", example = "LEADER")
+        @Schema(description = "학생 팀 내 역할. LEADER / MEMBER. 학생이 아니거나 정하지 않았으면 null", example = "LEADER")
         String clientRole,
         @Schema(description = "외부 사용자가 이름·휴대전화번호를 입력했는지. 학생·선생님·Google 관리자는 항상 true. false면 `POST /api/auth/external/profile`로 입력받는다", example = "true")
         boolean profileCompleted,

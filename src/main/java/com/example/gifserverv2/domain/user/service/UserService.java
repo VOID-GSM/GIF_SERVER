@@ -9,7 +9,6 @@ import com.example.gifserverv2.domain.project.repository.ProjectMemberRepository
 import com.example.gifserverv2.domain.user.entity.AccountType;
 import com.example.gifserverv2.domain.auth.exception.AuthException;
 import com.example.gifserverv2.domain.auth.service.TeacherCodeEmail;
-import com.example.gifserverv2.domain.user.entity.AdminRole;
 import com.example.gifserverv2.domain.user.entity.ClientRole;
 import com.example.gifserverv2.domain.user.entity.Role;
 import com.example.gifserverv2.domain.user.entity.UserEntity;
@@ -54,8 +53,7 @@ public class UserService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "사용자를 찾을 수 없습니다."));
         boolean changed = false;
 
-        boolean studentInfoRequested = request.clientRole() != null
-                || (request.studentNumber() != null && !request.studentNumber().isBlank());
+        boolean studentInfoRequested = request.studentNumber() != null && !request.studentNumber().isBlank();
         if (user.getEffectiveRole() == Role.EXTERNAL && studentInfoRequested) {
             throw new AccessDeniedException(AccessDeniedCode.EXTERNAL_USER_FORBIDDEN.getMessage());
         }
@@ -76,35 +74,11 @@ public class UserService {
             changed = true;
         }
 
-        if (request.adminRole() != null || request.adminTeam() != null) {
+        if (request.adminTeam() != null) {
             if (caller.role() == null || caller.role() != Role.ADMIN) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "관리자 정보는 관리자(선생님)만 수정할 수 있습니다.");
             }
-
-            AdminRole newAdminRole = request.adminRole() != null ? request.adminRole() : user.getAdminRole();
-            String validationMessage = AdminRole.subjectTeacherValidationMessage(newAdminRole);
-            if (validationMessage != null) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, validationMessage);
-            }
-            if (AdminRole.isRestrictedForTeacherCode(newAdminRole, user.getAdminRole(), user.isTeacherCodeLinked())) {
-                throw AuthException.teacherCodeAccountAdminRoleNotAllowed();
-            }
-            String selfAssignmentMessage = AdminRole.selfAssignmentMessage(newAdminRole, user.getAdminRole());
-            if (selfAssignmentMessage != null) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, selfAssignmentMessage);
-            }
-
-            String newAdminTeam = request.adminTeam() != null ? request.adminTeam() : user.getAdminTeam();
-
-            user.updateAdminAdditionalInfo(newAdminRole, newName, newAdminTeam, user.isGradeHead());
-            changed = true;
-        }
-
-        if (request.clientRole() != null) {
-            if (caller.role() == Role.ADMIN) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "학생 전용 필드는 관리자(선생님)가 수정할 수 없습니다.");
-            }
-            user.updateClientAdditionalInfo(request.clientRole());
+            user.updateAdminTeam(request.adminTeam());
             changed = true;
         }
 

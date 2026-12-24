@@ -63,6 +63,7 @@ public class TeacherCodeSignInService {
 
         return transactionTemplate.execute(status -> {
             UserEntity user = resolveAccount(normalizedName);
+            user.assignDefaultTeacherRoleIfMissing();
             user.markTeacherCodeLinked();
             return authService.issueSignIn(user, previousRefreshToken);
         });
