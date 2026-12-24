@@ -148,10 +148,12 @@ public class AuthController {
             새 계정의 `email`은 `teacher-code-...@teacher.gif.local` 형식의 합성 이메일이다.
             **새 계정이나 추가 정보를 아직 입력하지 않은 계정은 `adminRole`이 null이다.** 이때는 기존 DataGSM 선생님과 같이
             `/signup` → `/signup/terms` → `POST /api/additional-info/admin` 흐름으로 보내야 한다.
-            가입 화면의 이름 칸은 이 로그인에 쓴 이름(응답 `name`)으로 채워 두는 것이 좋다.
+            이름은 앞뒤 공백을 지우고 연속 공백을 하나로 합쳐 비교한다(최대 50자). **인증번호로 새로 만든 계정은 이름을 바꿀 수 없으므로**
+            가입 화면의 이름 칸은 응답 `name`으로 채우고 수정할 수 없게 해야 한다(다른 이름을 보내면 403 `TEACHER_CODE_NAME_FIXED`).
+            인증번호로 만든 계정의 선생님이 나중에 DataGSM으로 처음 로그인하면, 같은 이름의 인증번호 계정이 하나뿐일 때 그 계정을 이어 쓴다.
             인증번호로 로그인한 적이 있는 계정은 이후 `MASTER`·`VOID`를 스스로 고를 수 없다(추가 정보 입력·`PATCH /api/users/me` 모두 403). 응답에는 이 여부가 없으므로, 이 API로 로그인한 뒤 보여주는 가입·정보 수정 화면에서는 두 선택지를 숨기면 된다.
             같은 이름의 관리자(`MASTER`·`VOID`) 계정이 있으면 거부되며 DataGSM·Google 로그인을 써야 한다. 같은 이름의 선생님 계정이 여러 개면 409이며 DataGSM 로그인을 써야 한다.
-            인증번호를 같은 IP에서 10분 안에 20회 틀리면 그 IP는 첫 실패부터 10분이 지날 때까지 429(맞는 인증번호여도 거부).
+            시도 제한: 10분 동안 같은 IP·같은 이름으로 10회, 같은 IP 전체로 100회를 넘으면 첫 시도부터 10분이 지날 때까지 429(맞는 인증번호여도 거부). 성공한 시도는 세지 않는다.
             인증번호가 틀리면 401이 아니라 400을 돌려준다. 실패 응답 본문의 `code`로 이유를 구분한다.
             응답 `Set-Cookie`로 refresh token(`gif_refresh_token`, HttpOnly)이 내려간다. 프론트는 `withCredentials: true`로 받아야 저장된다.
             이 브라우저에 이전 refresh token 쿠키가 있으면 로그인 성공 뒤 그 토큰은 폐기된다.""")
@@ -160,7 +162,7 @@ public class AuthController {
             @ApiResponse(responseCode = "400", description = "인증번호·이름 누락 또는 길이 초과, 인증번호 불일치(`TEACHER_CODE_INVALID`), 공백만 있는 이름(`TEACHER_NAME_INVALID`)"),
             @ApiResponse(responseCode = "403", description = "인증번호 로그인이 꺼져 있음(`TEACHER_CODE_LOGIN_DISABLED`), 같은 이름의 관리자 계정(`TEACHER_CODE_ADMIN_ACCOUNT`), 인증번호 로그인을 쓸 수 없는 계정(`TEACHER_CODE_ACCOUNT_NOT_ALLOWED`)"),
             @ApiResponse(responseCode = "409", description = "같은 이름의 선생님 계정이 여러 개(`TEACHER_NAME_DUPLICATED`), 같은 이름으로 동시에 첫 로그인(`TEACHER_CODE_ACCOUNT_CONFLICT`)"),
-            @ApiResponse(responseCode = "429", description = "이 IP의 인증번호 실패 횟수 초과(10분에 20회, `TEACHER_CODE_TOO_MANY_ATTEMPTS`)")
+            @ApiResponse(responseCode = "429", description = "인증번호 시도 횟수 초과(10분에 IP·이름당 10회 또는 IP당 100회, `TEACHER_CODE_TOO_MANY_ATTEMPTS`)")
     })
     @PostMapping("/teacher/code")
     public ResponseEntity<OAuthSignInResponse> signInWithTeacherCode(
