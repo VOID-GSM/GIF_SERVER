@@ -201,6 +201,12 @@ public class AuthService {
         UserEntity user = isVoidEmail(email) && isEmailVerified(userInfo)
                 ? findOrCreateVoidAdmin(email, displayName)
                 : findOrCreateExternalUser(email, displayName);
+        return issueSignIn(user, previousRefreshToken);
+    }
+
+    /** 로그인이 끝난 사용자에게 accessToken과 refresh token을 발급한다. 호출한 쪽의 트랜잭션에 합류한다. */
+    @Transactional
+    public SignInResult issueSignIn(UserEntity user, String previousRefreshToken) {
         IssuedRefreshToken refreshToken = refreshTokenService.issue(user.getId(), previousRefreshToken);
         return new SignInResult(toSignInResponse(jwtTokenProvider.createToken(user), user), refreshToken);
     }
