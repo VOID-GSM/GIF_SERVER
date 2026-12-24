@@ -1,6 +1,9 @@
 package com.example.gifserverv2.domain.push.scheduler;
 
+import com.example.gifserverv2.domain.form.entity.CalendarEvent;
 import com.example.gifserverv2.domain.form.entity.Form;
+import com.example.gifserverv2.domain.form.entity.FormFieldAnswer;
+import com.example.gifserverv2.domain.form.entity.FormSubmit;
 import com.example.gifserverv2.domain.form.repository.CalendarEventRepository;
 import com.example.gifserverv2.domain.form.repository.FormRepository;
 import com.example.gifserverv2.domain.form.repository.FormSubmitRepository;
@@ -18,6 +21,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -92,13 +96,25 @@ class PushSchedulerTransactionTest {
 
     @Test
     void 일정_알림도_읽기_전용_트랜잭션을_커밋한_뒤에_보낸다() {
-        given(calendarEventRepository.findAllActiveEventsOnDate(any())).willReturn(List.of());
+        LocalDate today = LocalDate.now();
+        Project project = Project.builder().id(3L).name("팀").build();
+        FormSubmit submit = FormSubmit.builder().id(5L).projectId(3L).build();
+        FormFieldAnswer answer = FormFieldAnswer.builder().id(8L).formSubmit(submit).build();
+        CalendarEvent event = CalendarEvent.builder().id(9L).formFieldAnswer(answer).projectId(3L)
+                .eventName("개발").startDate(today.minusDays(1)).endDate(today.plusDays(1)).build();
+        given(calendarEventRepository.findAllActiveEventsOnDate(any())).willReturn(List.of(event));
+        given(projectRepository.findAllById(List.of(3L))).willReturn(List.of(project));
+        given(projectMemberRepository.findAllByProjectIdIn(List.of(3L)))
+                .willReturn(List.of(ProjectMember.builder().project(project).userId(11L).build()));
 
         scheduler.sendCurrentPeriodScheduleNotifications();
 
         ArgumentCaptor<TransactionDefinition> definition = ArgumentCaptor.forClass(TransactionDefinition.class);
-        verify(transactionManager).getTransaction(definition.capture());
-        verify(transactionManager).commit(transactionStatus);
+        InOrder order = inOrder(transactionManager, pushSenderService);
+        order.verify(transactionManager).getTransaction(definition.capture());
+        order.verify(transactionManager).commit(transactionStatus);
+        order.verify(pushSenderService).sendBulkNotifications(eq(List.of(11L)),
+                eq(PushMessageTemplate.SCHEDULE_CURRENT_PERIOD.getTitle()), any(), eq("/projects/3"), any(), any());
         assertThat(definition.getValue().isReadOnly()).isTrue();
     }
 }
