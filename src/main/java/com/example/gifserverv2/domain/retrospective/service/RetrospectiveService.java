@@ -238,9 +238,10 @@ public class RetrospectiveService {
     private Sort resolveSort(RetrospectiveSort sort) {
         RetrospectiveSort effective = sort != null ? sort : RetrospectiveSort.LATEST;
         return switch (effective) {
-            case LATEST -> Sort.by("createdAt").descending();
-            case OLDEST -> Sort.by("createdAt").ascending();
-            case BOOKMARK -> Sort.by("bookmarkCount").descending();
+            // 값이 같은 글이 페이지마다 겹치거나 빠지지 않게 id 를 보조 키로 둔다 (#398)
+            case LATEST -> Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
+            case OLDEST -> Sort.by(Sort.Order.asc("createdAt"), Sort.Order.asc("id"));
+            case BOOKMARK -> Sort.by(Sort.Order.desc("bookmarkCount"), Sort.Order.desc("id"));
         };
     }
 
