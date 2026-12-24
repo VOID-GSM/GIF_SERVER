@@ -47,7 +47,7 @@ import static org.assertj.core.api.Assertions.tuple;
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
-@Import({AwardVoteService.class, AwardSettingService.class, ExternalProfileGuard.class})
+@Import({AwardVoteService.class, AwardSettingService.class, ExternalProfileGuard.class, MutableClock.Config.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class AwardVoteServiceTest {
 
@@ -58,6 +58,7 @@ class AwardVoteServiceTest {
     @Autowired ProjectMemberRepository memberRepository;
     @Autowired UserRepository userRepository;
     @Autowired ExternalProfileJpaRepository externalProfileRepository;
+    @Autowired MutableClock clock;
 
     private AwardTestFixture fixture;
     private Team a1;
@@ -76,6 +77,7 @@ class AwardVoteServiceTest {
 
     @AfterEach
     void tearDown() {
+        clock.reset();
         voteRepository.deleteAll();
         settingRepository.deleteAll();
         externalProfileRepository.deleteAll();

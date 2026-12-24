@@ -29,17 +29,19 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
-@Import(AwardSettingService.class)
+@Import({AwardSettingService.class, MutableClock.Config.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class AwardSettingServiceTest {
 
     @Autowired AwardSettingService service;
     @Autowired AwardSettingJpaRepository settingRepository;
+    @Autowired MutableClock clock;
 
     private final AuthenticatedUser master = teacher(1L, AdminRole.MASTER);
 
     @AfterEach
     void tearDown() {
+        clock.reset();
         settingRepository.deleteAll();
     }
 

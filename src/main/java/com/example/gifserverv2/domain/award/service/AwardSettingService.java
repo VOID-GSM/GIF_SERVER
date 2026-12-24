@@ -14,6 +14,7 @@ import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Optional;
 
@@ -22,11 +23,12 @@ import java.util.Optional;
 public class AwardSettingService {
 
     private final AwardSettingJpaRepository settingRepository;
+    private final Clock clock;
 
     @Transactional(readOnly = true)
     public GetAwardSettingResponse getSettings(AuthenticatedUser user) {
         requireMaster(user);
-        return GetAwardSettingResponse.from(loadOrDefault(), LocalDateTime.now());
+        return GetAwardSettingResponse.from(loadOrDefault(), LocalDateTime.now(clock));
     }
 
     /**
@@ -45,7 +47,7 @@ public class AwardSettingService {
     @Transactional
     public GetAwardSettingResponse patchSettings(AuthenticatedUser user, PatchAwardSettingRequest request) {
         requireMaster(user);
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
         try {
             Optional<AwardSettingJpaEntity> existing = settingRepository.findByIdForUpdate(AwardSettingJpaEntity.SINGLETON_ID);
             AwardSettingJpaEntity setting = existing.orElseGet(AwardSettingJpaEntity::defaults);

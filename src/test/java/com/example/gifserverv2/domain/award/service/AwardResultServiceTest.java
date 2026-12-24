@@ -1,5 +1,6 @@
 package com.example.gifserverv2.domain.award.service;
 
+import com.example.gifserverv2.global.config.ClockConfig;
 import com.example.gifserverv2.domain.award.dto.response.GetAwardResultEntryResponse;
 import com.example.gifserverv2.domain.award.dto.response.GetAwardResultResponse;
 import com.example.gifserverv2.domain.award.dto.response.GetAwardWinnerResponse;
@@ -45,7 +46,7 @@ import static org.assertj.core.api.Assertions.tuple;
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
-@Import({AwardResultService.class, AwardSettingService.class, TeacherRankVoteService.class,
+@Import({AwardResultService.class, AwardSettingService.class, ClockConfig.class, TeacherRankVoteService.class,
         EvaluationPeriodService.class, ScoreSupport.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class AwardResultServiceTest {
