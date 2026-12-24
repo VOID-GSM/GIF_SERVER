@@ -212,7 +212,7 @@ class AwardVoteServiceTest {
     @Test
     void 기간을_정하지_않았으면_기본_기간_밖에서는_400이다() {
         clock.set(LocalDateTime.of(2026, 12, 24, 12, 0));
-        fixture.saveSetting(true, false, false, false, null, null, false, false, false);
+        fixture.saveSetting(true, false, false, false, null, null, false, false, false, LocalDateTime.of(2026, 12, 24, 12, 0));
 
         assertAwardError(() -> service.saveMyVote(student(a1.memberUserId()), vote(AwardType.POPULAR, 1, b1.projectId())),
                 HttpStatus.BAD_REQUEST, "OUT_OF_VOTING_PERIOD");
@@ -221,7 +221,7 @@ class AwardVoteServiceTest {
     @Test
     void 기간을_정하지_않았으면_기본_기간_안에서는_투표할_수_있다() {
         clock.set(LocalDateTime.of(2026, 12, 28, 12, 0));
-        fixture.saveSetting(true, false, false, false, null, null, false, false, false);
+        fixture.saveSetting(true, false, false, false, null, null, false, false, false, LocalDateTime.of(2026, 12, 28, 12, 0));
 
         GetAwardVoteResponse response = service.saveMyVote(student(a1.memberUserId()), vote(AwardType.POPULAR, 1, b1.projectId()));
 
@@ -241,7 +241,7 @@ class AwardVoteServiceTest {
         assertAwardError(() -> service.saveMyVote(voter, vote(AwardType.WORST, 2, b1.projectId())),
                 HttpStatus.FORBIDDEN, "VOTER_TYPE_DISABLED");
 
-        fixture.saveSetting(true, false, false, false, null, null, false, false, false);
+        fixture.saveSetting(true, false, false, false, null, null, false, false, false, now);
         assertAwardError(() -> service.saveMyVote(voter, vote(AwardType.WORST, 2, b1.projectId())),
                 HttpStatus.BAD_REQUEST, "OUT_OF_VOTING_PERIOD");
 
