@@ -52,10 +52,13 @@ public class AwardSettingService {
             Optional<AwardSettingJpaEntity> existing = settingRepository.findByIdForUpdate(AwardSettingJpaEntity.SINGLETON_ID);
             AwardSettingJpaEntity setting = existing.orElseGet(AwardSettingJpaEntity::defaults);
 
-            validateMerged(setting, request, now);
+            // 넣지 않은 쪽은 지금 연도의 기본값으로 채워 저장한다. 비워 두면 해가 바뀔 때 기본값이 다음 해로 넘어간다
+            LocalDateTime startAt = request.startAt() != null ? request.startAt() : setting.getEffectiveStartAt(now);
+            LocalDateTime endAt = request.endAt() != null ? request.endAt() : setting.getEffectiveEndAt(now);
+            validateMerged(setting, request, startAt, endAt, now);
             setting.update(
                     request.studentEnabled(), request.teacherEnabled(), request.externalEnabled(), request.worstEnabled(),
-                    request.startAt(), request.endAt(),
+                    startAt, endAt,
                     request.popularPublished(), request.worstPublished(), request.showVoteCount(),
                     user.userId(), now);
 
@@ -70,9 +73,8 @@ public class AwardSettingService {
         }
     }
 
-    private static void validateMerged(AwardSettingJpaEntity current, PatchAwardSettingRequest request, LocalDateTime now) {
-        LocalDateTime startAt = request.startAt() != null ? request.startAt() : current.getEffectiveStartAt(now);
-        LocalDateTime endAt = request.endAt() != null ? request.endAt() : current.getEffectiveEndAt(now);
+    private static void validateMerged(AwardSettingJpaEntity current, PatchAwardSettingRequest request,
+                                       LocalDateTime startAt, LocalDateTime endAt, LocalDateTime now) {
         if (!startAt.isBefore(endAt)) {
             throw AwardException.invalidVotingPeriod();
         }
