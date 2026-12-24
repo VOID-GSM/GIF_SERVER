@@ -2,6 +2,7 @@ package com.example.gifserverv2.domain.auth.service;
 
 import com.example.gifserverv2.domain.auth.dto.request.AdminAdditionalInfoRequest;
 import com.example.gifserverv2.domain.auth.dto.request.ClientAdditionalInfoRequest;
+import com.example.gifserverv2.domain.auth.exception.AuthException;
 import com.example.gifserverv2.domain.user.entity.AdminRole;
 import com.example.gifserverv2.domain.user.entity.Role;
 import com.example.gifserverv2.domain.user.entity.UserEntity;
@@ -30,6 +31,9 @@ public class AdditionalInfoService {
         String validationMessage = AdminRole.subjectTeacherValidationMessage(request.adminRole());
         if (validationMessage != null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, validationMessage);
+        }
+        if (AdminRole.isRestrictedForTeacherCode(request.adminRole(), user.getAdminRole(), user.isTeacherCodeLinked())) {
+            throw AuthException.teacherCodeAccountAdminRoleNotAllowed();
         }
         String selfAssignmentMessage = AdminRole.selfAssignmentMessage(request.adminRole(), user.getAdminRole());
         if (selfAssignmentMessage != null) {

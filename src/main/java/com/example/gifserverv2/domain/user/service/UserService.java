@@ -7,6 +7,7 @@ import com.example.gifserverv2.domain.auth.service.GithubOAuthClient;
 import com.example.gifserverv2.domain.project.entity.ProjectMember;
 import com.example.gifserverv2.domain.project.repository.ProjectMemberRepository;
 import com.example.gifserverv2.domain.user.entity.AccountType;
+import com.example.gifserverv2.domain.auth.exception.AuthException;
 import com.example.gifserverv2.domain.user.entity.AdminRole;
 import com.example.gifserverv2.domain.user.entity.ClientRole;
 import com.example.gifserverv2.domain.user.entity.Role;
@@ -77,6 +78,9 @@ public class UserService {
             String validationMessage = AdminRole.subjectTeacherValidationMessage(newAdminRole);
             if (validationMessage != null) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, validationMessage);
+            }
+            if (AdminRole.isRestrictedForTeacherCode(newAdminRole, user.getAdminRole(), user.isTeacherCodeLinked())) {
+                throw AuthException.teacherCodeAccountAdminRoleNotAllowed();
             }
             String selfAssignmentMessage = AdminRole.selfAssignmentMessage(newAdminRole, user.getAdminRole());
             if (selfAssignmentMessage != null) {
