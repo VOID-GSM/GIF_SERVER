@@ -6,6 +6,9 @@ public enum AdminRole {
     MASTER,
     VOID;
 
+    /** 심사가 선생님 순위 투표로 바뀌어 교과 구분을 받지 않으므로, 역할이 없는 선생님 계정에 이 값을 준다. */
+    public static final AdminRole DEFAULT_TEACHER = GENERAL_TEACHER;
+
     private static final String REQUIRED_SUBJECT_TEACHER_MESSAGE = "선생님 교과 역할을 선택해야 합니다.";
     private static final String INVALID_SUBJECT_TEACHER_MESSAGE = "선생님은 전공 교과 또는 일반 교과 중 하나를 선택해야 합니다.";
 
