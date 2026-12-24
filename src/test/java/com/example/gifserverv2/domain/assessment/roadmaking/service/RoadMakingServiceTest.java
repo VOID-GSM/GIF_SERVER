@@ -1,6 +1,7 @@
 package com.example.gifserverv2.domain.assessment.roadmaking.service;
 
 import com.example.gifserverv2.domain.assessment.common.dto.StartAssessmentRoundRequest;
+import com.example.gifserverv2.domain.assessment.common.AssessmentReward;
 import com.example.gifserverv2.domain.assessment.ranking.service.AssessmentRankingCalculator;
 import com.example.gifserverv2.domain.assessment.roadmaking.entity.RoadMakingRound;
 import com.example.gifserverv2.domain.assessment.roadmaking.repository.RoadMakingRoundRepository;
@@ -214,6 +215,29 @@ class RoadMakingServiceTest {
         assertThat(summary.elapsedSeconds()).isEqualTo(300);
         assertThat(summary.earnedCoin()).isEqualTo(submitted.correct() ? 30 : 0);
         assertThat(balanceOf(userId)).isEqualTo(summary.earnedCoin());
+    }
+
+    @Test
+    void 하루에_코인을_받은_라운드가_세_개면_네_번째_라운드는_0코인이다() {
+        LocalDateTime now = LocalDateTime.now();
+        for (int i = 0; i < AssessmentReward.DAILY_REWARDED_ROUND_LIMIT; i++) {
+            RoadMakingRound rewarded = RoadMakingRound.start(userId, 3, now.minusMinutes(30), Duration.ofMinutes(5));
+            rewarded.markSolved();
+            rewarded.complete(now.minusMinutes(20));
+            rewarded.markCoinRewarded();
+            roundRepository.save(rewarded);
+        }
+        RoadMakingRound expired = RoadMakingRound.start(userId, 3, now.minusMinutes(10), Duration.ofMinutes(5));
+        expired.markSolved();
+        roundRepository.saveAndFlush(expired);
+
+        RoadMakingRoundSummaryResponse fourth = service.getMyRounds(userId).stream()
+                .filter(summary -> summary.roundId().equals(expired.getId()))
+                .findFirst().orElseThrow();
+
+        assertThat(fourth.completed()).isTrue();
+        assertThat(fourth.earnedCoin()).isZero();
+        assertThat(balanceOf(userId)).isZero();
     }
 
     @Test
