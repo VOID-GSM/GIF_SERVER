@@ -45,15 +45,15 @@ public class UserController {
 
     @Operation(summary = "내 정보 수정", description = """
             보낸 값만 바뀌고 생략한(null·빈 문자열) 값은 유지된다. 응답의 `accessToken`에 수정 내용이 반영된 새 토큰이 담기므로 교체해야 한다.
-            - `adminRole`, `adminTeam`: 선생님만 수정할 수 있다. `adminRole`을 `VOID`로 바꾸는 것은 이미 VOID인 계정만 할 수 있다.
-            - `clientRole`: 학생만 수정할 수 있다.
-            - 외부 사용자는 `studentNumber`, `clientRole`을 보낼 수 없다(403 `EXTERNAL_USER_FORBIDDEN`).
+            - 역할(`adminRole`, `clientRole`)은 이 API로 바꿀 수 없다. 보내도 무시된다.
+            - `adminTeam`: 선생님만 수정할 수 있다.
+            - 외부 사용자는 `studentNumber`를 보낼 수 없다(403 `EXTERNAL_USER_FORBIDDEN`).
             - `studentNumber`는 DataGSM 로그인 때만 바뀐다. 지금과 다른 학번을 보내면 403이다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "수정 성공. 새 accessToken 포함"),
-            @ApiResponse(responseCode = "400", description = "학번이 숫자가 아님, 이름 50자·학번 10자 초과, 사용할 수 없는 adminRole"),
+            @ApiResponse(responseCode = "400", description = "학번이 숫자가 아님, 이름 50자·학번 10자 초과"),
             @ApiResponse(responseCode = "401", description = "로그인하지 않았거나 사용자를 찾을 수 없음"),
-            @ApiResponse(responseCode = "403", description = "학생이 선생님 필드 수정, 선생님이 학생 필드 수정, 외부 사용자가 학생 정보 수정, VOID가 아닌 계정이 VOID로 변경, 인증번호로 로그인한 적이 있는 계정이 MASTER·VOID로 변경(`TEACHER_CODE_ADMIN_ROLE_NOT_ALLOWED`), 인증번호로 만든 계정의 이름 변경(`TEACHER_CODE_NAME_FIXED`), 지금과 다른 학번")
+            @ApiResponse(responseCode = "403", description = "선생님이 아닌 계정이 adminTeam 수정, 외부 사용자가 학번 전송, 인증번호로 만든 계정의 이름 변경(`TEACHER_CODE_NAME_FIXED`), 지금과 다른 학번")
     })
     @PatchMapping("/me")
     public CurrentUserResponse updateMe(@AuthenticationPrincipal AuthenticatedUser currentUser,
