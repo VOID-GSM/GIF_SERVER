@@ -17,7 +17,7 @@ import com.example.gifserverv2.domain.project.entity.Project;
 import com.example.gifserverv2.domain.project.repository.ProjectMemberRepository;
 import com.example.gifserverv2.domain.project.repository.ProjectRepository;
 import com.example.gifserverv2.domain.push.entity.PushMessageTemplate;
-import com.example.gifserverv2.domain.push.service.PushSenderService;
+import com.example.gifserverv2.domain.push.event.PushAfterCommitEvent;
 import com.example.gifserverv2.domain.user.entity.AdminRole;
 import com.example.gifserverv2.domain.user.entity.Role;
 import com.example.gifserverv2.domain.user.entity.UserEntity;
@@ -26,6 +26,7 @@ import com.example.gifserverv2.global.file.AllowedFileExtensions;
 import com.example.gifserverv2.global.file.FileStorageService;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -50,7 +51,7 @@ public class AdminFormService {
     private final ProjectRepository projectRepository;
     private final ProjectMemberRepository projectMemberRepository;
     private final UserRepository userRepository;
-    private final PushSenderService pushSenderService;
+    private final ApplicationEventPublisher eventPublisher;
     private final FileStorageService fileStorageService;
 
     @Transactional
@@ -178,7 +179,6 @@ public class AdminFormService {
         Form form = queryFormService.getFormOrThrow(formId);
         form.announce();
 
-        String title = PushMessageTemplate.FORM_ANNOUNCED.getTitle();
         String body = PushMessageTemplate.FORM_ANNOUNCED.formatBody(form.getTitle());
         String targetUrl = PushMessageTemplate.FORM_ANNOUNCED.formatTargetUrl(form.getId());
         String tag = PushMessageTemplate.FORM_ANNOUNCED.formatTag(form.getId());
@@ -187,7 +187,7 @@ public class AdminFormService {
                 ? userRepository.findAllStudentIds()
                 : userRepository.findStudentIdsByGrade(String.valueOf(form.getTargetGrade()));
 
-        pushSenderService.sendBulkNotifications(targetUserIds, title, body, targetUrl, tag);
+        eventPublisher.publishEvent(new PushAfterCommitEvent(targetUserIds, PushMessageTemplate.FORM_ANNOUNCED, body, targetUrl, tag));
     }
 
     @Transactional
