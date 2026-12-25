@@ -67,6 +67,8 @@ public class SecurityConfig {
                         // 아래 POST 인증 규칙보다 반드시 먼저 와야 한다.
                         .requestMatchers(HttpMethod.POST, "/api/project/*/view").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/project/filter").permitAll()
+                        // 프로젝트 검색도 목록과 같이 비로그인을 허용한다. 아래 GET /api/project/* 규칙보다 먼저 와야 한다 (#413)
+                        .requestMatchers(HttpMethod.GET, "/api/project/search").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/project/{projectId:\\d+}").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/project/{projectId:\\d+}/comments").permitAll()
 
