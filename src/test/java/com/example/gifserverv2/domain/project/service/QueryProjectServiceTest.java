@@ -12,6 +12,7 @@ import com.example.gifserverv2.domain.project.entity.ProjectMember;
 import com.example.gifserverv2.domain.project.event.ProjectNameTranslationRequestedEvent;
 import com.example.gifserverv2.domain.project.event.ProjectNameTranslationRequestedEvent.Name;
 import com.example.gifserverv2.domain.project.event.ProjectTranslationRequestedEvent;
+import com.example.gifserverv2.domain.project.exception.ProjectException;
 import com.example.gifserverv2.domain.project.repository.NameTranslationJpaRepository;
 import com.example.gifserverv2.domain.project.repository.ProjectMemberRepository;
 import com.example.gifserverv2.domain.project.repository.ProjectRepository;
@@ -28,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.transaction.annotation.Propagation;
@@ -37,6 +39,7 @@ import java.time.Instant;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 @DataJpaTest(properties = {
@@ -349,5 +352,83 @@ class QueryProjectServiceTest {
         assertThat(detail.members()).extracting(PublicDetailProjectResponse.PublicMemberInfo::name).containsExactly((String) null);
         assertThat(nameRequests()).containsExactly(new ProjectNameTranslationRequestedEvent(likedProjectId,
                 List.of(new Name(NameTranslationKind.TITLE, "더모먼트"))));
+    }
+
+    // ===== 프로젝트명·팀명 검색 (#413) =====
+
+    @Test
+    void 검색은_프로젝트명과_팀명의_일부로_대소문자_없이_찾는다() {
+        assertThat(service.searchProjects("gi", null, null)).extracting(ListProjectResponse::id)
+                .containsExactly(likedProjectId);
+        assertThat(service.searchProjects("보이", null, null)).extracting(ListProjectResponse::id)
+                .containsExactly(otherProjectId);
+        assertThat(service.searchProjects("VoId", null, null)).extracting(ListProjectResponse::id)
+                .containsExactly(otherProjectId);
+    }
+
+    @Test
+    void 검색어의_퍼센트와_밑줄은_와일드카드가_아니라_글자로_찾는다() {
+        Long percent = projectRepository.save(Project.builder().name("100%달성").teamName("퍼센트").build()).getId();
+        Long underscore = projectRepository.save(Project.builder().name("snake_case").teamName("밑줄").build()).getId();
+        Long bang = projectRepository.save(Project.builder().name("앗!").teamName("느낌표").build()).getId();
+
+        assertThat(service.searchProjects("%", null, null)).extracting(ListProjectResponse::id).containsExactly(percent);
+        assertThat(service.searchProjects("_", null, null)).extracting(ListProjectResponse::id).containsExactly(underscore);
+        assertThat(service.searchProjects("!", null, null)).extracting(ListProjectResponse::id).containsExactly(bang);
+    }
+
+    @Test
+    void 검색_결과는_학년순이고_학년이_없으면_맨_뒤이며_같은_학년은_id순이다() {
+        Long secondGrade = projectRepository.save(Project.builder().name("검색B").teamName("팀B").grade(2).build()).getId();
+        Long noGrade = projectRepository.save(Project.builder().name("검색C").teamName("팀C").build()).getId();
+        Long firstGradeA = projectRepository.save(Project.builder().name("검색A1").teamName("팀A1").grade(1).build()).getId();
+        Long firstGradeB = projectRepository.save(Project.builder().name("검색A2").teamName("팀A2").grade(1).build()).getId();
+
+        assertThat(service.searchProjects("검색", null, null)).extracting(ListProjectResponse::id)
+                .containsExactly(firstGradeA, firstGradeB, secondGrade, noGrade);
+    }
+
+    @Test
+    void 검색에_학년을_주면_학년별_목록과_같이_팀원_학번으로_거른다() {
+        Project gif = projectRepository.findById(likedProjectId).orElseThrow();
+        Project voidProject = projectRepository.findById(otherProjectId).orElseThrow();
+        saveMember(gif, "s24011@gsm.hs.kr", "1101", ClientRole.LEADER);
+        saveMember(voidProject, "s24012@gsm.hs.kr", "2101", ClientRole.LEADER);
+        // 1학년 팀원이 둘이어도 한 번만 나온다
+        Project joint = projectRepository.save(Project.builder().name("GIF VOID").teamName("합동").build());
+        saveMember(joint, "s24013@gsm.hs.kr", "1102", ClientRole.LEADER);
+        saveMember(joint, "s24014@gsm.hs.kr", "1103", ClientRole.MEMBER);
+
+        assertThat(service.searchProjects("void", 2, null)).extracting(ListProjectResponse::id)
+                .containsExactly(otherProjectId);
+        assertThat(service.searchProjects("gif", 1, null)).extracting(ListProjectResponse::id)
+                .containsExactly(likedProjectId, joint.getId());
+    }
+
+    @Test
+    void 검색_응답은_목록과_같이_좋아요_수와_내_좋아요_여부를_담고_비로그인이면_false다() {
+        ListProjectResponse loggedIn = service.searchProjects("GIF", null, USER_ID).get(0);
+        ListProjectResponse anonymous = service.searchProjects("GIF", null, null).get(0);
+
+        assertThat(loggedIn.likeCount()).isEqualTo(2);
+        assertThat(loggedIn.isLiked()).isTrue();
+        assertThat(anonymous.likeCount()).isEqualTo(2);
+        assertThat(anonymous.isLiked()).isFalse();
+    }
+
+    @Test
+    void 검색어는_앞뒤_공백을_지우고_쓰며_비었거나_공백뿐이면_400이다() {
+        assertThat(service.searchProjects("  gif  ", null, null)).extracting(ListProjectResponse::id)
+                .containsExactly(likedProjectId);
+        for (String blank : new String[]{null, "", "   "}) {
+            assertThatThrownBy(() -> service.searchProjects(blank, null, null))
+                    .isInstanceOfSatisfying(ProjectException.class,
+                            e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+        }
+    }
+
+    @Test
+    void 검색_결과가_없으면_빈_배열이다() {
+        assertThat(service.searchProjects("없는프로젝트", null, USER_ID)).isEmpty();
     }
 }
