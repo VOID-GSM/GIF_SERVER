@@ -38,7 +38,7 @@ public class AwardSettingController {
 
     @Operation(summary = "투표 설정 조회 (MASTER)", description = """
             현재 인기상·워스트상 투표 설정을 반환한다. 한 번도 저장하지 않았으면 모든 boolean이 false, `updatedAt`이 null이다(조회는 설정 행을 만들지 않는다).
-            `startAt`·`endAt`은 실제로 적용되는 투표 기간이다. 설정을 한 번도 저장하지 않았으면 조회한 해의 기본 기간(12월 28일 00:00 ~ 12월 29일 23:59:59)을 돌려준다.
+            `startAt`·`endAt`은 실제로 적용되는 투표 기간이다. 설정을 한 번도 저장하지 않았으면 조회한 해의 기본 기간(12월 28일 00:00 ~ 12월 29일 23:59:59)을, 기간 없이 저장된 이전 설정이면 마지막으로 저장한 해의 기본 기간을 돌려준다.
             `isOpen`은 지금이 `startAt` ~ `endAt`(양 끝 포함, 서버 시각 KST) 안인지다.
             MASTER 선생님만 호출할 수 있다. 다른 관리자(VOID 포함)는 403 `SETTINGS_FORBIDDEN`, 학생·외부 사용자는 403.""")
     @ApiResponses({
@@ -54,7 +54,7 @@ public class AwardSettingController {
 
     @Operation(summary = "투표 설정 부분 수정 (MASTER)", description = """
             보낸 필드만 바꾸고 null(또는 생략)인 필드는 기존 값을 유지한다. 빈 본문 `{}`도 허용한다(처음이면 기본값으로 설정 행을 만든다).
-            - `startAt`·`endAt`은 서버 시각(KST) `yyyy-MM-ddTHH:mm:ss`이고 양 끝을 포함한다. 처음 저장할 때 넣지 않은 쪽은 저장하는 해의 기본 기간(12월 28일 00:00 ~ 12월 29일 23:59:59)으로 채워 저장한다. 해가 바뀌어도 저장된 기간은 그대로다. 한 번 저장된 시각을 null로 지울 수는 없다. 투표를 닫으려면 `endAt`을 과거로 둔다. 투표자 유형을 꺼도 그 유형이 이미 한 표는 결과에 그대로 센다.
+            - `startAt`·`endAt`은 서버 시각(KST) `yyyy-MM-ddTHH:mm:ss`이고 양 끝을 포함한다. 저장할 때 넣지 않은 쪽은 지금 적용되는 기본 기간(12월 28일 00:00 ~ 12월 29일 23:59:59)으로 채워 저장한다. 해가 바뀌어도 저장된 기간은 그대로다. 한 번 저장된 시각을 null로 지울 수는 없다. 투표를 닫으려면 `endAt`을 과거로 둔다. 투표자 유형을 꺼도 그 유형이 이미 한 표는 결과에 그대로 센다.
             - 병합한 값(넣지 않은 쪽은 기본 기간) 기준으로 `startAt`이 `endAt`보다 이전이어야 한다.
             - `popularPublished`·`worstPublished`는 투표 종료(`endAt` 이후) 뒤에만 true일 수 있다. 공개 상태에서 `endAt`을 미래로 옮기려면 먼저 비공개로 바꿔야 한다.
             - `showVoteCount`를 끄면 공개 결과의 `voteCount`·`voteRate`가 null로 나간다.

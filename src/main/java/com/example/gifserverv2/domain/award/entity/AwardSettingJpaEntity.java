@@ -14,7 +14,8 @@ import java.time.LocalDateTime;
 /**
  * 인기상·워스트상 투표 설정(#352). 행은 하나(id = 1)뿐이고 첫 PATCH 때 만든다.
  * 행이 없으면 defaults() 로 모두 꺼진 상태를 쓴다(아무도 투표 못 하고 아무것도 공개 안 됨).
- * 투표 기간이 저장되지 않았으면 그해 기본 기간(12월 28일 00:00 ~ 12월 29일 23:59:59)을 쓴다. 설정을 저장하면 그때 값으로 고정된다 (#382).
+ * 투표 기간이 저장되지 않았으면 기본 기간(12월 28일 00:00 ~ 12월 29일 23:59:59)을 쓴다. 설정을 저장하면 그때 값으로 고정된다 (#382).
+ * 기본 기간의 연도는 행이 없으면 지금 연도, 기간 없이 저장된 행(#382 배포 전)이면 마지막으로 저장한 연도다 (#395).
  */
 @Entity
 @Table(name = "award_setting")
@@ -90,14 +91,19 @@ public class AwardSettingJpaEntity {
         return !now.isBefore(getEffectiveStartAt(now)) && !now.isAfter(getEffectiveEndAt(now));
     }
 
-    /** 실제로 적용되는 투표 시작 시각. 넣지 않았으면 올해 기본값 */
+    /** 실제로 적용되는 투표 시작 시각. 저장되지 않았으면 기본값 */
     public LocalDateTime getEffectiveStartAt(LocalDateTime now) {
-        return startAt != null ? startAt : defaultStartAt(now.getYear());
+        return startAt != null ? startAt : defaultStartAt(defaultYear(now));
     }
 
-    /** 실제로 적용되는 투표 종료 시각(포함). 넣지 않았으면 올해 기본값 */
+    /** 실제로 적용되는 투표 종료 시각(포함). 저장되지 않았으면 기본값 */
     public LocalDateTime getEffectiveEndAt(LocalDateTime now) {
-        return endAt != null ? endAt : defaultEndAt(now.getYear());
+        return endAt != null ? endAt : defaultEndAt(defaultYear(now));
+    }
+
+    // 해가 바뀌어도 이미 저장된 설정의 기본 기간이 다음 해로 넘어가지 않게, 저장한 연도를 쓴다
+    private int defaultYear(LocalDateTime now) {
+        return updatedAt != null ? updatedAt.getYear() : now.getYear();
     }
 
     public static LocalDateTime defaultStartAt(int year) {

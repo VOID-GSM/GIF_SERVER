@@ -127,6 +127,27 @@ class AwardSettingServiceTest {
     }
 
     @Test
+    void 기간_없이_저장된_이전_설정은_다음_해_1월에도_결과를_공개할_수_있다() {
+        AwardSettingJpaEntity legacy = AwardSettingJpaEntity.defaults();
+        legacy.update(true, true, false, false, null, null, false, false, false, 1L, LocalDateTime.of(2026, 12, 22, 10, 0));
+        settingRepository.save(legacy);
+
+        clock.set(LocalDateTime.of(2027, 1, 4, 12, 0));
+        GetAwardSettingResponse before = service.getSettings(master);
+        assertThat(before.startAt()).isEqualTo(LocalDateTime.of(2026, 12, 28, 0, 0, 0));
+        assertThat(before.endAt()).isEqualTo(LocalDateTime.of(2026, 12, 29, 23, 59, 59));
+        assertThat(before.isOpen()).isFalse();
+
+        GetAwardSettingResponse published = service.patchSettings(master, publish(true, null));
+
+        assertThat(published.popularPublished()).isTrue();
+        assertThat(settingRepository.findAll()).singleElement().satisfies(saved -> {
+            assertThat(saved.getStartAt()).isEqualTo(LocalDateTime.of(2026, 12, 28, 0, 0, 0));
+            assertThat(saved.getEndAt()).isEqualTo(LocalDateTime.of(2026, 12, 29, 23, 59, 59));
+        });
+    }
+
+    @Test
     void 빈_본문으로_처음_저장해도_기본_기간이_고정된다() {
         clock.set(LocalDateTime.of(2026, 12, 24, 12, 0));
         service.patchSettings(master, empty());
