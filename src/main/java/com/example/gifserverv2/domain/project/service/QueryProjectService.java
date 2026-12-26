@@ -35,6 +35,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -94,6 +95,25 @@ public class QueryProjectService {
     public List<ListProjectResponse> getProjectsByGrade(Integer grade, Long userId) {
         if (grade == null) return getAllProjects(userId);
         return toListResponses(projectRepository.findByGrade(grade), userId);
+    }
+
+    /**
+     * 프로젝트명·팀명 검색. 대소문자를 구분하지 않는 부분 일치이고, grade 는 getProjectsByGrade 와 같은 규칙이다.
+     * userId 가 null 이면 비로그인 요청이다 (#413)
+     */
+    @Transactional(readOnly = true)
+    public List<ListProjectResponse> searchProjects(String keyword, Integer grade, Long userId) {
+        String trimmed = keyword == null ? "" : keyword.trim();
+        if (trimmed.isEmpty()) {
+            throw ProjectException.blankSearchKeyword();
+        }
+        String pattern = "%" + escapeLike(trimmed.toLowerCase(Locale.ROOT)) + "%";
+        return toListResponses(projectRepository.search(pattern, grade), userId);
+    }
+
+    // 검색어의 %, _ 가 와일드카드로 동작하지 않게 한다. 이스케이프 문자는 쿼리의 ESCAPE '!' 와 같다
+    private static String escapeLike(String value) {
+        return value.replace("!", "!!").replace("%", "!%").replace("_", "!_");
     }
 
     @Transactional(readOnly = true)

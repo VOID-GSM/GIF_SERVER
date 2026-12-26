@@ -205,6 +205,8 @@ class AccountTypeAccessTest {
     void 외부_사용자는_프로젝트를_조회할_수_있다() throws Exception {
         mockMvc.perform(get("/api/project/1").with(as(Role.EXTERNAL))).andExpect(status().isOk());
         mockMvc.perform(get("/api/project/filter").with(as(Role.EXTERNAL))).andExpect(status().isOk());
+        mockMvc.perform(get("/api/project/search").param("keyword", "gif").with(as(Role.EXTERNAL)))
+                .andExpect(status().isOk());
         mockMvc.perform(get("/api/project/1/comments").with(as(Role.EXTERNAL))).andExpect(status().isOk());
     }
 
