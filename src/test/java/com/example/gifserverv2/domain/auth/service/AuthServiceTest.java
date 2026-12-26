@@ -822,6 +822,97 @@ class AuthServiceTest {
         assertThat(existing.getRole()).isNotEqualTo(Role.EXTERNAL);
     }
 
+    @Test
+    void 선생님_첫_로그인은_같은_이름의_인증번호_계정_하나를_실제_이메일로_이어_쓴다() {
+        givenUserInfo(teacherInfo("김선생"));
+        when(userRepository.findByEmail(TEACHER_EMAIL)).thenReturn(Optional.empty());
+        UserEntity synthetic = teacherCodeAccount(31L, "김선생", AdminRole.GENERAL_TEACHER);
+        when(userRepository.findAllByNameForUpdate("김선생")).thenReturn(List.of(synthetic));
+
+        OAuthSignInResponse response = signIn();
+
+        assertThat(response.userId()).isEqualTo(31L);
+        assertThat(synthetic.getEmail()).isEqualTo(TEACHER_EMAIL);
+        assertThat(synthetic.getAdminRole()).isEqualTo(AdminRole.GENERAL_TEACHER);
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void 이어_쓸_후보는_정규화한_이름으로_잠금_조회한다() {
+        givenUserInfo(teacherInfo(" 김  선생 "));
+        when(userRepository.findByEmail(TEACHER_EMAIL)).thenReturn(Optional.empty());
+
+        signIn();
+
+        verify(userRepository).findAllByNameForUpdate("김 선생");
+    }
+
+    @Test
+    void 같은_이름의_인증번호_계정이_둘이면_이어_쓰지_않고_새_계정을_만든다() {
+        givenUserInfo(teacherInfo("김선생"));
+        when(userRepository.findByEmail(TEACHER_EMAIL)).thenReturn(Optional.empty());
+        UserEntity a = teacherCodeAccount(32L, "김선생", null);
+        UserEntity b = teacherCodeAccount(33L, "김선생", AdminRole.MAJOR_TEACHER);
+        ReflectionTestUtils.setField(b, "email", TeacherCodeEmail.of("다른이름"));
+        when(userRepository.findAllByNameForUpdate("김선생")).thenReturn(List.of(a, b));
+
+        signIn();
+
+        verify(userRepository).save(argThat(user -> TEACHER_EMAIL.equals(user.getEmail())));
+        assertThat(a.getEmail()).isEqualTo(TeacherCodeEmail.of("김선생"));
+        assertThat(b.getEmail()).isEqualTo(TeacherCodeEmail.of("다른이름"));
+    }
+
+    @Test
+    void 실제_이메일_계정이나_MASTER_합성_계정은_이어_쓰지_않는다() {
+        givenUserInfo(teacherInfo("김선생"));
+        when(userRepository.findByEmail(TEACHER_EMAIL)).thenReturn(Optional.empty());
+        UserEntity real = new UserEntity("other@gsm.hs.kr", "김선생", null, Role.ADMIN);
+        UserEntity master = teacherCodeAccount(34L, "김선생", AdminRole.MASTER);
+        when(userRepository.findAllByNameForUpdate("김선생")).thenReturn(List.of(real, master));
+
+        signIn();
+
+        verify(userRepository).save(argThat(user -> TEACHER_EMAIL.equals(user.getEmail())));
+        assertThat(real.getEmail()).isEqualTo("other@gsm.hs.kr");
+        assertThat(master.getEmail()).isEqualTo(TeacherCodeEmail.of("김선생"));
+    }
+
+    @Test
+    void 이메일로_찾은_기존_계정이_있으면_후보를_찾지_않는다() {
+        givenUserInfo(teacherInfo("김선생"));
+        when(userRepository.findByEmail(TEACHER_EMAIL))
+                .thenReturn(Optional.of(new UserEntity(TEACHER_EMAIL, "김선생", null, Role.ADMIN)));
+
+        signIn();
+
+        verify(userRepository, never()).findAllByNameForUpdate(any());
+    }
+
+    @Test
+    void 학생과_VOID_이메일은_인증번호_계정을_이어_쓰지_않는다() {
+        givenUserInfo(studentInfo(2, 2101));
+        when(userRepository.findByEmail("student@gsm.hs.kr")).thenReturn(Optional.empty());
+        signIn();
+        verify(userRepository, never()).findAllByNameForUpdate(any());
+
+        ReflectionTestUtils.setField(authService, "voidEmails", List.of(TEACHER_EMAIL));
+        givenUserInfo(teacherInfo("김선생"));
+        when(userRepository.findByEmail(TEACHER_EMAIL)).thenReturn(Optional.empty());
+        signIn();
+        verify(userRepository, never()).findAllByNameForUpdate(any());
+    }
+
+    private static UserEntity teacherCodeAccount(Long id, String name, AdminRole adminRole) {
+        UserEntity user = new UserEntity(TeacherCodeEmail.of(name), name, null, Role.ADMIN);
+        if (adminRole != null) {
+            user.updateAdminAdditionalInfo(adminRole, name, null, false);
+        }
+        user.markTeacherCodeLinked();
+        ReflectionTestUtils.setField(user, "id", id);
+        return user;
+    }
+
     private void givenVoidEmail() {
         ReflectionTestUtils.setField(authService, "voidEmails", List.of("", " VOID@gmail.com "));
     }

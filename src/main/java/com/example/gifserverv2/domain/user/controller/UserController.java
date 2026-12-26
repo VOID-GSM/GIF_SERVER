@@ -53,7 +53,7 @@ public class UserController {
             @ApiResponse(responseCode = "200", description = "수정 성공. 새 accessToken 포함"),
             @ApiResponse(responseCode = "400", description = "학번이 숫자가 아님, 이름 50자·학번 10자 초과, 사용할 수 없는 adminRole"),
             @ApiResponse(responseCode = "401", description = "로그인하지 않았거나 사용자를 찾을 수 없음"),
-            @ApiResponse(responseCode = "403", description = "학생이 선생님 필드 수정, 선생님이 학생 필드 수정, 외부 사용자가 학생 정보 수정, VOID가 아닌 계정이 VOID로 변경, 지금과 다른 학번")
+            @ApiResponse(responseCode = "403", description = "학생이 선생님 필드 수정, 선생님이 학생 필드 수정, 외부 사용자가 학생 정보 수정, VOID가 아닌 계정이 VOID로 변경, 인증번호로 로그인한 적이 있는 계정이 MASTER·VOID로 변경(`TEACHER_CODE_ADMIN_ROLE_NOT_ALLOWED`), 인증번호로 만든 계정의 이름 변경(`TEACHER_CODE_NAME_FIXED`), 지금과 다른 학번")
     })
     @PatchMapping("/me")
     public CurrentUserResponse updateMe(@AuthenticationPrincipal AuthenticatedUser currentUser,

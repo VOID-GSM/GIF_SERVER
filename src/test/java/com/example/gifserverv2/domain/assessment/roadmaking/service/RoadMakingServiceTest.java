@@ -241,6 +241,17 @@ class RoadMakingServiceTest {
     }
 
     @Test
+    void 시간이_남은_진행_중_라운드는_목록_조회_시_그대로_둔다() {
+        var start = service.startRound(userId, new StartAssessmentRoundRequest(5));
+
+        RoadMakingRoundSummaryResponse summary = service.getMyRounds(userId).get(0);
+
+        assertThat(summary.roundId()).isEqualTo(start.roundId());
+        assertThat(summary.finished()).isFalse();
+        assertThat(roundRepository.findById(start.roundId()).orElseThrow().isInProgress()).isTrue();
+    }
+
+    @Test
     void 라운드_상세에_문항별_문제와_제출한_울타리와_정답_여부가_담긴다() {
         var start = service.startRound(userId, new StartAssessmentRoundRequest(3));
         SubmitRoadMakingAnswerRequest firstAnswer = anyFences(start.problem());

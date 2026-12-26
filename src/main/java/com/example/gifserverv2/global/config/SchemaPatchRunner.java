@@ -418,6 +418,8 @@ public class SchemaPatchRunner implements ApplicationRunner {
             // 역량검사 랭킹 (#372). 기존 테이블은 REQUIRED_COLUMNS 로 컬럼이 생긴 뒤에 만든다
             new TableIndexSpec("cat_chase_round", new IndexSpec("idx_cat_chase_round_ranking", "completed, question_count")),
             new TableIndexSpec("road_making_round", new IndexSpec("idx_road_making_round_ranking", "completed, question_count")),
+            // 진행 중 라운드 잠금 조회가 다른 사용자 행까지 잠그지 않게 한다 (#397)
+            new TableIndexSpec("road_making_round", new IndexSpec("idx_road_making_round_user_status", "user_id, status")),
     };
 
     /**
@@ -488,6 +490,8 @@ public class SchemaPatchRunner implements ApplicationRunner {
             new ColumnSpec("project_teacher_assignment", "requested_by", "BIGINT NULL"),
             // 학생회 여부. DataGSM 학생 로그인 때마다 갱신한다
             new ColumnSpec("users", "student_council", "TINYINT(1) NOT NULL DEFAULT 0"),
+            // 공통 인증번호로 로그인한 적이 있는 계정. MASTER·VOID 자가 선택을 막는다 (#407)
+            new ColumnSpec("users", "teacher_code_linked", "TINYINT(1) NOT NULL DEFAULT 0"),
     };
 
     /**

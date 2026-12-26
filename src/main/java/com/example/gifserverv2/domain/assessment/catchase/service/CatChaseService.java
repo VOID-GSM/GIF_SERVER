@@ -21,6 +21,7 @@ import com.example.gifserverv2.domain.assessment.ranking.dto.AssessmentRankingRe
 import com.example.gifserverv2.domain.assessment.ranking.service.AssessmentRankingCalculator;
 import com.example.gifserverv2.domain.assessment.ranking.service.AssessmentRecord;
 import com.example.gifserverv2.domain.coin.service.CoinService;
+import com.example.gifserverv2.domain.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -53,10 +54,13 @@ public class CatChaseService {
     private final CatChaseQuestionRepository questionRepository;
     private final CatChaseJudgmentRepository judgmentRepository;
     private final CoinService coinService;
+    private final UserRepository userRepository;
     private final AssessmentRankingCalculator rankingCalculator;
 
     @Transactional
     public StartCatChaseRoundResponse startRound(Long userId, StartAssessmentRoundRequest request) {
+        // 같은 사용자가 동시에 시작해도 진행 중 라운드가 하나만 생기게 사용자 행을 잠근다 (#397)
+        userRepository.findByIdForUpdate(userId);
         Optional<CatChaseRound> active =
                 roundRepository.findFirstByUserIdAndFinishedAtIsNullAndQuestionCountGreaterThanOrderByCreatedAtDesc(userId, 0);
         if (active.isPresent()) {

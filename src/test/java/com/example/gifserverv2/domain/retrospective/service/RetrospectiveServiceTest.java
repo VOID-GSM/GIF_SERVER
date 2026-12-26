@@ -7,11 +7,13 @@ import com.example.gifserverv2.domain.project.repository.ProjectRepository;
 import com.example.gifserverv2.domain.retrospective.dto.request.CreateRetrospectiveRequest;
 import com.example.gifserverv2.domain.retrospective.dto.request.RelatedWorkRequest;
 import com.example.gifserverv2.domain.retrospective.dto.request.RetrospectivePatchRequest;
+import com.example.gifserverv2.domain.retrospective.dto.request.RetrospectiveSort;
 import com.example.gifserverv2.domain.retrospective.dto.response.DetailRetrospectiveResponse;
 import com.example.gifserverv2.domain.retrospective.dto.response.ListRetrospectiveResponse;
 import com.example.gifserverv2.domain.retrospective.entity.RelatedWorkType;
 import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveCategory;
 import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveVisibility;
+import com.example.gifserverv2.domain.retrospective.exception.RetrospectiveException;
 import com.example.gifserverv2.domain.user.entity.ClientRole;
 import com.example.gifserverv2.domain.user.entity.Role;
 import com.example.gifserverv2.domain.user.entity.UserEntity;
@@ -22,10 +24,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DataJpaTest(properties = {
         "spring.jpa.hibernate.ddl-auto=create-drop",
@@ -146,5 +151,46 @@ class RetrospectiveServiceTest {
         assertThat(draft.projectId()).isEqualTo(projectId);
         assertThat(draft.teamName()).isEqualTo("더모먼트");
         assertThat(service.getMyDrafts(readerId)).isEmpty();
+    }
+
+    @Test
+    void 북마크_수가_같은_글은_id_내림차순이라_페이지를_나눠도_겹치거나_빠지지_않는다() {
+        List<Long> ids = new java.util.ArrayList<>();
+        for (int i = 0; i < 12; i++) {
+            ids.add(createPublic("글" + i, null));
+        }
+        List<Long> expected = ids.stream().sorted(java.util.Comparator.reverseOrder()).toList();
+
+        List<Long> paged = new java.util.ArrayList<>();
+        for (int page = 0; page < 3; page++) {
+            service.getList(readerId, null, null, RetrospectiveSort.BOOKMARK, false, false, PageRequest.of(page, 5))
+                    .getContent().forEach(item -> paged.add(item.id()));
+        }
+
+        assertThat(paged).containsExactlyElementsOf(expected);
+    }
+
+    @Test
+    void 게시된_기록의_제목이나_내용을_공백으로_바꾸면_400이고_바뀌지_않는다() {
+        Long id = createPublic("원래 제목", null);
+
+        assertThatThrownBy(() -> service.update(authorId, id, new RetrospectivePatchRequest(null, null, "   ", null, null, null)))
+                .isInstanceOf(RetrospectiveException.class)
+                .satisfies(e -> assertThat(((RetrospectiveException) e).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+        assertThatThrownBy(() -> service.update(authorId, id, new RetrospectivePatchRequest(null, null, null, "", null, null)))
+                .isInstanceOf(RetrospectiveException.class)
+                .satisfies(e -> assertThat(((RetrospectiveException) e).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+
+        DetailRetrospectiveResponse detail = service.getDetail(readerId, id);
+        assertThat(detail.title()).isEqualTo("원래 제목");
+        assertThat(detail.content()).isEqualTo("내용");
+    }
+
+    @Test
+    void 임시_저장은_제목과_내용을_비워_둘_수_있다() {
+        Long draftId = service.createDraft(authorId, new RetrospectivePatchRequest(null, null, "임시", "본문", null, null));
+
+        assertThatCode(() -> service.updateDraft(authorId, draftId, new RetrospectivePatchRequest(null, null, "  ", "", null, null)))
+                .doesNotThrowAnyException();
     }
 }

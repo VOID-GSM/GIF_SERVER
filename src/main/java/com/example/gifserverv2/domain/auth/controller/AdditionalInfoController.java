@@ -39,7 +39,7 @@ public class AdditionalInfoController {
             @ApiResponse(responseCode = "200", description = "저장 성공, 새 accessToken 반환"),
             @ApiResponse(responseCode = "400", description = "adminRole 또는 name 누락"),
             @ApiResponse(responseCode = "401", description = "로그인하지 않았거나 사용자를 찾을 수 없음"),
-            @ApiResponse(responseCode = "403", description = "선생님 계정이 아님, VOID가 아닌 계정이 VOID를 고름")
+            @ApiResponse(responseCode = "403", description = "선생님 계정이 아님, VOID가 아닌 계정이 VOID를 고름, 인증번호로 로그인한 적이 있는 계정이 MASTER·VOID를 고름(`TEACHER_CODE_ADMIN_ROLE_NOT_ALLOWED`), 인증번호로 만든 계정이 로그인 이름과 다른 이름을 보냄(`TEACHER_CODE_NAME_FIXED`)")
     })
     @PostMapping("/admin")
     public ResponseEntity<Map<String, String>> updateAdminInfo(

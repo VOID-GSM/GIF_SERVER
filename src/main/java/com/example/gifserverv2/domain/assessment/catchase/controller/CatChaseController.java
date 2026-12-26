@@ -28,7 +28,7 @@ import java.util.List;
 @Tag(name = "역량검사 - 고양이 술래잡기", description = """
         36칸 격자에 쥐(1~13마리)와 고양이(빨강·파랑 2마리) 위치가 주어지면, 고양이 칸마다 쥐가 있었는지(FOUND/MISSED)와 확신도를 판단해 제출한다.
         응답 시간을 넘긴 고양이는 TIMEOUT 으로 보내며 오답으로 처리된다.
-        문항에 응답하면 다음 문항이 바로 발급된다. 학생(`role=USER`)만 호출할 수 있다. 끝까지 진행하고 1문항 이상 맞히면 20코인 + 맞힌 문항당 10코인을 받는다. 중간에 종료하거나 모두 틀리면 0코인이다. 코인은 검사별로 하루(라운드를 마친 날짜, 서버 시각 KST) 3라운드까지만 지급하고, 그 뒤에 마친 라운드는 0코인(`earnedCoin=0`)으로 기록한다.""")
+        문항에 응답하면 다음 문항이 바로 발급된다. 재학생(`role=USER`)과 외부 사용자(`role=EXTERNAL`)가 호출할 수 있고, 선생님(`role=ADMIN`)은 403이다. 끝까지 진행하고 1문항 이상 맞히면 20코인 + 맞힌 문항당 10코인을 받는다. 중간에 종료하거나 모두 틀리면 0코인이다. 코인은 검사별로 하루(라운드를 마친 날짜, 서버 시각 KST) 3라운드까지만 지급하고, 그 뒤에 마친 라운드는 0코인(`earnedCoin=0`)으로 기록한다.""")
 @RestController
 @RequestMapping("/api/assessment/cat-chase")
 @RequiredArgsConstructor
@@ -44,7 +44,7 @@ public class CatChaseController {
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "시작 성공"),
             @ApiResponse(responseCode = "400", description = "문항 수가 3~10이 아님"),
-            @ApiResponse(responseCode = "403", description = "학생이 아님")
+            @ApiResponse(responseCode = "403", description = "재학생·외부 사용자가 아님(선생님 계정)")
     })
     @PostMapping("/rounds")
     public ResponseEntity<StartCatChaseRoundResponse> startRound(
@@ -57,7 +57,7 @@ public class CatChaseController {
     @Operation(summary = "현재 문항 조회", description = "새로고침 등으로 현재 풀어야 할 문항을 다시 받을 때 쓴다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
-            @ApiResponse(responseCode = "403", description = "학생이 아님"),
+            @ApiResponse(responseCode = "403", description = "재학생·외부 사용자가 아님(선생님 계정)"),
             @ApiResponse(responseCode = "404", description = "라운드 또는 문항 없음"),
             @ApiResponse(responseCode = "409", description = "이미 종료된 라운드")
     })
@@ -77,7 +77,7 @@ public class CatChaseController {
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "제출 성공"),
             @ApiResponse(responseCode = "400", description = "고양이가 없는 칸에 대한 판단, 판단 개수 불일치, 값 누락"),
-            @ApiResponse(responseCode = "403", description = "학생이 아님"),
+            @ApiResponse(responseCode = "403", description = "재학생·외부 사용자가 아님(선생님 계정)"),
             @ApiResponse(responseCode = "404", description = "라운드 또는 문항 없음"),
             @ApiResponse(responseCode = "409", description = "이미 종료된 라운드, 이미 제출한 문항")
     })
@@ -94,7 +94,7 @@ public class CatChaseController {
     @Operation(summary = "라운드 종료", description = "진행 중인 라운드를 직접 종료한다. 모든 문항을 풀기 전에 종료하면 이탈로 처리되어 코인을 받지 않는다. 이미 끝난 라운드는 결과만 반환한다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "종료 성공"),
-            @ApiResponse(responseCode = "403", description = "학생이 아님"),
+            @ApiResponse(responseCode = "403", description = "재학생·외부 사용자가 아님(선생님 계정)"),
             @ApiResponse(responseCode = "404", description = "라운드 없음")
     })
     @PostMapping("/rounds/{roundId}/finish")
@@ -108,7 +108,7 @@ public class CatChaseController {
     @Operation(summary = "라운드 상세 결과", description = "문항별 정답(쥐·고양이 위치)과 내 판단을 반환한다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
-            @ApiResponse(responseCode = "403", description = "학생이 아님"),
+            @ApiResponse(responseCode = "403", description = "재학생·외부 사용자가 아님(선생님 계정)"),
             @ApiResponse(responseCode = "404", description = "라운드 없음")
     })
     @GetMapping("/rounds/{roundId}")
@@ -122,7 +122,7 @@ public class CatChaseController {
     @Operation(summary = "내 라운드 목록", description = "최신순으로 반환한다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
-            @ApiResponse(responseCode = "403", description = "학생이 아님")
+            @ApiResponse(responseCode = "403", description = "재학생·외부 사용자가 아님(선생님 계정)")
     })
     @GetMapping("/rounds")
     public ResponseEntity<List<CatChaseRoundSummaryResponse>> getMyRounds(@AuthenticationPrincipal AuthenticatedUser user) {
@@ -135,7 +135,7 @@ public class CatChaseController {
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
             @ApiResponse(responseCode = "400", description = "문항 수가 3~10이 아님"),
-            @ApiResponse(responseCode = "403", description = "학생이 아님")
+            @ApiResponse(responseCode = "403", description = "재학생·외부 사용자가 아님(선생님 계정)")
     })
     @GetMapping("/ranking")
     public ResponseEntity<AssessmentRankingResponse> getRanking(
