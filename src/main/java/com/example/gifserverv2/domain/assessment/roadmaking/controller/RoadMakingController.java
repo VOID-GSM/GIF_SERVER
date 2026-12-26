@@ -28,7 +28,7 @@ import java.util.List;
 
 @Tag(name = "역량검사 - 길 만들기", description = """
         격자에 차량(위치·방향)과 같은 색 사람이 주어지면, 정확히 `minFenceCount`개의 울타리를 놓아 모든 차량이 같은 색 사람에게 도착하게 한다.
-        라운드 제한 시간은 5분이다. 문항마다 한 번만 응답할 수 있고, 맞히든 틀리든 다음 문항으로 넘어간다. 학생(`role=USER`)만 호출할 수 있다. 끝까지 진행하고 1문항 이상 맞히면 20코인 + 맞힌 문항당 10코인을 받는다. 중간에 종료하거나 모두 틀리면 0코인이다.""")
+        라운드 제한 시간은 5분이다. 문항마다 한 번만 응답할 수 있고, 맞히든 틀리든 다음 문항으로 넘어간다. 재학생(`role=USER`)과 외부 사용자(`role=EXTERNAL`)가 호출할 수 있고, 선생님(`role=ADMIN`)은 403이다. 끝까지 진행하고 1문항 이상 맞히면 20코인 + 맞힌 문항당 10코인을 받는다. 중간에 종료하거나 모두 틀리면 0코인이다.""")
 @RestController
 @RequestMapping("/api/assessment/road-making")
 @RequiredArgsConstructor
@@ -44,7 +44,7 @@ public class RoadMakingController {
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "시작 성공"),
             @ApiResponse(responseCode = "400", description = "문항 수가 3~10이 아님"),
-            @ApiResponse(responseCode = "403", description = "학생이 아님"),
+            @ApiResponse(responseCode = "403", description = "재학생·외부 사용자가 아님(선생님 계정)"),
             @ApiResponse(responseCode = "500", description = "문제 생성 실패")
     })
     @PostMapping("/rounds")
@@ -61,7 +61,7 @@ public class RoadMakingController {
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
             @ApiResponse(responseCode = "400", description = "문항 수가 3~10이 아님"),
-            @ApiResponse(responseCode = "403", description = "학생이 아님")
+            @ApiResponse(responseCode = "403", description = "재학생·외부 사용자가 아님(선생님 계정)")
     })
     @GetMapping("/ranking")
     public ResponseEntity<AssessmentRankingResponse> getRanking(
@@ -75,7 +75,7 @@ public class RoadMakingController {
     @Operation(summary = "현재 문항 조회", description = "제한 시간이 지났으면 라운드를 종료 처리하고 409를 응답한다(1문항 이상 응답했으면 완료, 아니면 이탈).")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
-            @ApiResponse(responseCode = "403", description = "학생이 아님"),
+            @ApiResponse(responseCode = "403", description = "재학생·외부 사용자가 아님(선생님 계정)"),
             @ApiResponse(responseCode = "404", description = "라운드 또는 문항 없음"),
             @ApiResponse(responseCode = "409", description = "이미 종료된 라운드, 제한 시간 초과")
     })
@@ -94,7 +94,7 @@ public class RoadMakingController {
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "제출 성공"),
             @ApiResponse(responseCode = "400", description = "울타리 개수 불일치, 놓을 수 없는 위치"),
-            @ApiResponse(responseCode = "403", description = "학생이 아님"),
+            @ApiResponse(responseCode = "403", description = "재학생·외부 사용자가 아님(선생님 계정)"),
             @ApiResponse(responseCode = "404", description = "라운드 또는 문항 없음"),
             @ApiResponse(responseCode = "409", description = "이미 종료된 라운드, 이미 응답한 문항")
     })
@@ -111,7 +111,7 @@ public class RoadMakingController {
     @Operation(summary = "라운드 종료", description = "진행 중인 라운드를 직접 종료한다. 모든 문항을 풀기 전에 종료하면 이탈로 처리되어 코인을 받지 않는다. 이미 끝난 라운드는 결과만 반환한다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "종료 성공"),
-            @ApiResponse(responseCode = "403", description = "학생이 아님"),
+            @ApiResponse(responseCode = "403", description = "재학생·외부 사용자가 아님(선생님 계정)"),
             @ApiResponse(responseCode = "404", description = "라운드 없음")
     })
     @PostMapping("/rounds/{roundId}/finish")
@@ -127,7 +127,7 @@ public class RoadMakingController {
             제한 시간이 지났는데 아직 종료되지 않은 라운드는 조회 시 종료 처리한다(1문항 이상 응답했으면 완료, 아니면 이탈).""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
-            @ApiResponse(responseCode = "403", description = "학생이 아님")
+            @ApiResponse(responseCode = "403", description = "재학생·외부 사용자가 아님(선생님 계정)")
     })
     @GetMapping("/rounds")
     public ResponseEntity<List<RoadMakingRoundSummaryResponse>> getMyRounds(@AuthenticationPrincipal AuthenticatedUser user) {
@@ -139,7 +139,7 @@ public class RoadMakingController {
             제출 답 저장 이전에 응답한 문항은 `submittedFences`가 null이다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
-            @ApiResponse(responseCode = "403", description = "학생이 아님"),
+            @ApiResponse(responseCode = "403", description = "재학생·외부 사용자가 아님(선생님 계정)"),
             @ApiResponse(responseCode = "404", description = "라운드가 없거나 내 라운드가 아님")
     })
     @GetMapping("/rounds/{roundId}")

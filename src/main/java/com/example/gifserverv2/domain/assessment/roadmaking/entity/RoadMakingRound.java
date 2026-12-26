@@ -18,7 +18,11 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "road_making_round", indexes = @Index(name = "idx_road_making_round_ranking", columnList = "completed, question_count"))
+@Table(name = "road_making_round", indexes = {
+        @Index(name = "idx_road_making_round_ranking", columnList = "completed, question_count"),
+        // 진행 중 라운드 잠금 조회가 그 사용자의 행만 잠그게 한다 (#397)
+        @Index(name = "idx_road_making_round_user_status", columnList = "user_id, status")
+})
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class RoadMakingRound {

@@ -418,6 +418,8 @@ public class SchemaPatchRunner implements ApplicationRunner {
             // 역량검사 랭킹 (#372). 기존 테이블은 REQUIRED_COLUMNS 로 컬럼이 생긴 뒤에 만든다
             new TableIndexSpec("cat_chase_round", new IndexSpec("idx_cat_chase_round_ranking", "completed, question_count")),
             new TableIndexSpec("road_making_round", new IndexSpec("idx_road_making_round_ranking", "completed, question_count")),
+            // 진행 중 라운드 잠금 조회가 다른 사용자 행까지 잠그지 않게 한다 (#397)
+            new TableIndexSpec("road_making_round", new IndexSpec("idx_road_making_round_user_status", "user_id, status")),
     };
 
     /**

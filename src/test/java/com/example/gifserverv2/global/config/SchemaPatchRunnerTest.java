@@ -341,6 +341,17 @@ class SchemaPatchRunnerTest {
         assertThat(indexNames("REFRESH_TOKEN")).contains("IDX_REFRESH_TOKEN_USER_ID");
     }
 
+    @Test
+    void 길_만들기_라운드에_사용자_상태_인덱스를_만든다() {
+        jdbc.execute("CREATE TABLE road_making_round (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, user_id BIGINT NOT NULL, "
+                + "status VARCHAR(20) NOT NULL)");
+
+        runner.run(null);
+
+        assertThat(indexNames("ROAD_MAKING_ROUND")).contains("IDX_ROAD_MAKING_ROUND_USER_STATUS");
+        assertThatCode(() -> runner.run(null)).doesNotThrowAnyException();
+    }
+
     private java.util.List<String> indexNames(String table) {
         return jdbc.queryForList(
                 "SELECT UPPER(INDEX_NAME) FROM INFORMATION_SCHEMA.INDEXES WHERE UPPER(TABLE_NAME) = ?", String.class, table);
