@@ -1,5 +1,6 @@
 package com.example.gifserverv2.domain.assessment.roadmaking.service;
 
+import com.example.gifserverv2.domain.assessment.common.AssessmentReward;
 import com.example.gifserverv2.domain.assessment.common.dto.StartAssessmentRoundRequest;
 import com.example.gifserverv2.domain.assessment.ranking.dto.AssessmentRankingResponse;
 import com.example.gifserverv2.domain.assessment.ranking.service.AssessmentRankingCalculator;
@@ -229,8 +230,19 @@ public class RoadMakingService {
         if (round.isCoinRewarded()) {
             return;
         }
-        coinService.earn(round.getUserId(), round.calculateCoin());
+        int coin = round.calculateCoin();
+        // 하루 상한을 넘긴 라운드는 지급하지 않고 지급 표시도 하지 않아 earnedCoin 이 0 으로 남는다 (#399)
+        if (coin > 0 && reachedDailyRewardLimit(round.getUserId(), now)) {
+            return;
+        }
+        coinService.earn(round.getUserId(), coin);
         round.markCoinRewarded();
+    }
+
+    private boolean reachedDailyRewardLimit(Long userId, LocalDateTime now) {
+        LocalDateTime startOfDay = now.toLocalDate().atStartOfDay();
+        return roundRepository.countRewardedRounds(userId, startOfDay, startOfDay.plusDays(1))
+                >= AssessmentReward.DAILY_REWARDED_ROUND_LIMIT;
     }
 
     private RoadMakingRound getOwnedRound(Long userId, Long roundId) {

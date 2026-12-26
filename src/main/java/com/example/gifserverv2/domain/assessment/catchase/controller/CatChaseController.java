@@ -28,7 +28,7 @@ import java.util.List;
 @Tag(name = "역량검사 - 고양이 술래잡기", description = """
         36칸 격자에 쥐(1~13마리)와 고양이(빨강·파랑 2마리) 위치가 주어지면, 고양이 칸마다 쥐가 있었는지(FOUND/MISSED)와 확신도를 판단해 제출한다.
         응답 시간을 넘긴 고양이는 TIMEOUT 으로 보내며 오답으로 처리된다.
-        문항에 응답하면 다음 문항이 바로 발급된다. 재학생(`role=USER`)과 외부 사용자(`role=EXTERNAL`)가 호출할 수 있고, 선생님(`role=ADMIN`)은 403이다. 끝까지 진행하고 1문항 이상 맞히면 20코인 + 맞힌 문항당 10코인을 받는다. 중간에 종료하거나 모두 틀리면 0코인이다.""")
+        문항에 응답하면 다음 문항이 바로 발급된다. 재학생(`role=USER`)과 외부 사용자(`role=EXTERNAL`)가 호출할 수 있고, 선생님(`role=ADMIN`)은 403이다. 끝까지 진행하고 1문항 이상 맞히면 20코인 + 맞힌 문항당 10코인을 받는다. 중간에 종료하거나 모두 틀리면 0코인이다. 코인은 검사별로 하루(라운드를 마친 날짜, 서버 시각 KST) 3라운드까지만 지급하고, 그 뒤에 마친 라운드는 0코인(`earnedCoin=0`)으로 기록한다.""")
 @RestController
 @RequestMapping("/api/assessment/cat-chase")
 @RequiredArgsConstructor

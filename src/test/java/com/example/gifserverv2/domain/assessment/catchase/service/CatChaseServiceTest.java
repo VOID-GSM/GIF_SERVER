@@ -10,6 +10,7 @@ import com.example.gifserverv2.domain.assessment.catchase.entity.ConfidenceLevel
 import com.example.gifserverv2.domain.assessment.catchase.entity.Judgment;
 import com.example.gifserverv2.domain.assessment.catchase.exception.CatChaseException;
 import com.example.gifserverv2.domain.assessment.common.dto.StartAssessmentRoundRequest;
+import com.example.gifserverv2.domain.assessment.common.AssessmentReward;
 import com.example.gifserverv2.domain.assessment.ranking.dto.AssessmentRankingResponse;
 import com.example.gifserverv2.domain.assessment.ranking.service.AssessmentRankingCalculator;
 import com.example.gifserverv2.domain.assessment.catchase.entity.CatChaseRound;
@@ -29,6 +30,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -284,6 +286,41 @@ class CatChaseServiceTest {
         assertThat(service.getRanking(newcomer, 3, 7).rankings()).isEmpty();
         assertThatThrownBy(() -> service.getRanking(newcomer, 2, 7)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service.getRanking(newcomer, 11, 7)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void 하루에_코인을_받는_라운드는_세_개까지이고_네_번째부터는_0코인이다() {
+        for (int i = 0; i < AssessmentReward.DAILY_REWARDED_ROUND_LIMIT; i++) {
+            assertThat(play(userId, 3, 2).earnedCoin()).isEqualTo(40);
+        }
+
+        CatChaseRoundResultResponse fourth = play(userId, 3, 2);
+
+        assertThat(fourth.earnedCoin()).isZero();
+        assertThat(balanceOf(userId)).isEqualTo(40 * AssessmentReward.DAILY_REWARDED_ROUND_LIMIT);
+        assertThat(play(otherUserId, 3, 2).earnedCoin()).isEqualTo(40);
+    }
+
+    @Test
+    void 모두_틀린_라운드는_하루_상한에_세지_않는다() {
+        for (int i = 0; i < AssessmentReward.DAILY_REWARDED_ROUND_LIMIT; i++) {
+            play(userId, 3, 0);
+        }
+
+        assertThat(play(userId, 3, 1).earnedCoin()).isEqualTo(30);
+    }
+
+    @Test
+    void 어제_받은_라운드는_오늘_상한에_세지_않는다() {
+        for (int i = 0; i < AssessmentReward.DAILY_REWARDED_ROUND_LIMIT; i++) {
+            play(userId, 3, 2);
+        }
+        for (CatChaseRound round : roundRepository.findAllByUserIdOrderByCreatedAtDesc(userId)) {
+            ReflectionTestUtils.setField(round, "finishedAt", LocalDateTime.now().minusDays(1));
+            roundRepository.saveAndFlush(round);
+        }
+
+        assertThat(play(userId, 3, 2).earnedCoin()).isEqualTo(40);
     }
 
     /** questionCount 문항을 풀되 앞에서부터 correctCount 개만 맞힌다 */
