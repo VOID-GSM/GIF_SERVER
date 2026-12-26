@@ -32,8 +32,10 @@ public interface UserRepository extends JpaRepository<UserEntity, Long> {
 
     boolean existsByAdminTeamAndIdNotAndAdminRoleIsNotNull(String adminTeam, Long id);
 
-    @Query("SELECT u.id FROM UserEntity u")
-    List<Long> findAllUserIds();
+    /** 재학생·선생님 계정 ID. 외부 사용자는 학교 화면(성적 공지 등)을 열 수 없어 뺀다 (#400) */
+    @Query("SELECT u.id FROM UserEntity u WHERE u.role IN ("
+            + "com.example.gifserverv2.domain.user.entity.Role.USER, com.example.gifserverv2.domain.user.entity.Role.ADMIN)")
+    List<Long> findAllSchoolUserIds();
 
     @Query("SELECT u.id FROM UserEntity u WHERE u.grade = :grade AND u.adminRole IS NULL "
             + "AND u.role = com.example.gifserverv2.domain.user.entity.Role.USER")
