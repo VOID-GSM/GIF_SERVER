@@ -5,6 +5,7 @@ import com.example.gifserverv2.domain.engagement.repository.ProjectLikeRepositor
 import com.example.gifserverv2.domain.project.dto.response.DetailProjectResponse;
 import com.example.gifserverv2.domain.project.dto.response.ListProjectResponse;
 import com.example.gifserverv2.domain.project.dto.response.PublicDetailProjectResponse;
+import com.example.gifserverv2.domain.project.dto.response.UserSearchResponse;
 import com.example.gifserverv2.domain.project.entity.NameTranslationJpaEntity;
 import com.example.gifserverv2.domain.project.entity.NameTranslationKind;
 import com.example.gifserverv2.domain.project.entity.Project;
@@ -16,6 +17,7 @@ import com.example.gifserverv2.domain.project.repository.NameTranslationJpaRepos
 import com.example.gifserverv2.domain.project.repository.ProjectMemberRepository;
 import com.example.gifserverv2.domain.project.repository.ProjectRepository;
 import com.example.gifserverv2.domain.user.entity.AccountType;
+import com.example.gifserverv2.domain.user.entity.AdminRole;
 import com.example.gifserverv2.domain.user.entity.ClientRole;
 import com.example.gifserverv2.domain.user.entity.Role;
 import com.example.gifserverv2.domain.user.entity.UserEntity;
@@ -77,6 +79,38 @@ class QueryProjectServiceTest {
         projectRepository.deleteAll();
         userRepository.deleteAll();
         nameTranslationRepository.deleteAll();
+    }
+
+    @Test
+    void 팀원_후보_검색은_재학생만_학번순으로_돌려준다() {
+        Long late = userRepository.save(new UserEntity("s2102@gsm.hs.kr", "검색학생둘", "2102", Role.USER, "2")).getId();
+        Long early = userRepository.save(new UserEntity("s1101@gsm.hs.kr", "검색학생하나", "1101", Role.USER, "1")).getId();
+        userRepository.save(new UserEntity("visitor@gmail.com", "검색외부인", null, Role.EXTERNAL));
+        userRepository.save(new UserEntity("teacher@gsm.hs.kr", "검색선생님", null, Role.ADMIN, null));
+        UserEntity voidStudent = new UserEntity("s1102@gsm.hs.kr", "검색개발팀", "1102", Role.USER, "1");
+        voidStudent.updateAdminAdditionalInfo(AdminRole.VOID, "검색개발팀", null, false);
+        userRepository.save(voidStudent);
+
+        assertThat(service.searchUsers("검색")).extracting(UserSearchResponse::userId).containsExactly(early, late);
+        assertThat(service.searchUsers(" 21 ")).extracting(UserSearchResponse::userId).containsExactly(late);
+    }
+
+    @Test
+    void 팀원_후보_검색어가_비어_있으면_빈_배열이다() {
+        userRepository.save(new UserEntity("s1101@gsm.hs.kr", "학생", "1101", Role.USER, "1"));
+
+        assertThat(service.searchUsers("")).isEmpty();
+        assertThat(service.searchUsers("   ")).isEmpty();
+        assertThat(service.searchUsers(null)).isEmpty();
+    }
+
+    @Test
+    void 팀원_후보_검색은_최대_20명까지_돌려준다() {
+        for (int i = 0; i < 25; i++) {
+            userRepository.save(new UserEntity("s" + (3100 + i) + "@gsm.hs.kr", "많은학생" + i, String.valueOf(3100 + i), Role.USER, "3"));
+        }
+
+        assertThat(service.searchUsers("많은학생")).hasSize(20);
     }
 
     @Test
