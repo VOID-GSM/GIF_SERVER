@@ -78,16 +78,17 @@ public class AwardVoteController {
             - 그 상·학년의 첫 투표를 동시에 두 번 보내면 표는 1개만 저장되고 한쪽은 409 `VOTE_CONFLICT`다. 다시 조회(`GET /api/award/vote`)하면 저장된 표가 보인다.
             - `grade`는 고른 팀의 학년이다(투표자 학년이 아님). 1학년 학생이 2학년 팀에 투표할 수 있다.
             - 학생은 자기 팀에 투표할 수 없다(`OWN_TEAM_VOTE`).
+            - 인기상과 워스트상에 같은 팀을 고를 수 없다(`SAME_TEAM_VOTE`). 두 상의 팀을 서로 바꾸려면 한쪽을 먼저 다른 팀으로 옮겨야 한다. 워스트상이 꺼져 있으면 전에 저장한 워스트상 표는 검사하지 않는다.
             - 투표 기간은 설정의 `startAt` ~ `endAt`(양 끝 포함, 서버 시각 KST). 설정을 저장한 적이 없으면 그해 기본 기간(12월 28일 10:00 ~ 12월 29일 23:59:59)이다. 투표자 유형(학생·선생님·외부 사용자)은 MASTER가 켜야 하며, 설정이 없으면 모두 꺼져 있어 403 `VOTER_TYPE_DISABLED`.
             - 워스트상은 MASTER가 켰을 때만 투표할 수 있다.
             - 외부 사용자는 이름·휴대전화번호 입력(`POST /api/auth/external/profile`)을 마쳐야 한다.
             - 투표 철회(삭제)는 없다.
             투표할 수 있는 계정: 학생, 선생님(`adminRole` = MAJOR_TEACHER·GENERAL_TEACHER·MASTER), 외부 사용자. VOID 계정과 adminRole이 없는 관리자는 403 `VOTER_NOT_ALLOWED`.
-            검사 순서: 본문 형식·필수값·grade 범위(400) → 투표 가능한 계정(403 `VOTER_NOT_ALLOWED`) → 내 계정 유형 허용(403 `VOTER_TYPE_DISABLED`) → 투표 기간(400 `OUT_OF_VOTING_PERIOD`) → 상 사용(400 `AWARD_TYPE_DISABLED`) → 프로젝트 존재(404 `PROJECT_NOT_FOUND`) → 학년 소속(400 `PROJECT_NOT_IN_GRADE`) → 자기 팀(400 `OWN_TEAM_VOTE`) → 외부 사용자 프로필(403 `PROFILE_REQUIRED`) → 저장(409 `VOTE_CONFLICT`).
+            검사 순서: 본문 형식·필수값·grade 범위(400) → 투표 가능한 계정(403 `VOTER_NOT_ALLOWED`) → 내 계정 유형 허용(403 `VOTER_TYPE_DISABLED`) → 투표 기간(400 `OUT_OF_VOTING_PERIOD`) → 상 사용(400 `AWARD_TYPE_DISABLED`) → 프로젝트 존재(404 `PROJECT_NOT_FOUND`) → 학년 소속(400 `PROJECT_NOT_IN_GRADE`) → 자기 팀(400 `OWN_TEAM_VOTE`) → 다른 상에 고른 팀(400 `SAME_TEAM_VOTE`) → 외부 사용자 프로필(403 `PROFILE_REQUIRED`) → 저장(409 `VOTE_CONFLICT`).
             응답은 저장 직후 전체 투표 현황(`GET /api/award/vote`와 같은 모양)이다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "저장 성공. 저장 직후 내 투표 현황"),
-            @ApiResponse(responseCode = "400", description = "본문 형식 오류, type이 POPULAR·WORST가 아님, 필수값 누락, grade가 1·2가 아님, 투표 기간이 아님(`OUT_OF_VOTING_PERIOD`), 워스트상 투표가 꺼짐(`AWARD_TYPE_DISABLED`), 해당 학년의 프로젝트가 아님(`PROJECT_NOT_IN_GRADE`), 자기 팀(`OWN_TEAM_VOTE`)"),
+            @ApiResponse(responseCode = "400", description = "본문 형식 오류, type이 POPULAR·WORST가 아님, 필수값 누락, grade가 1·2가 아님, 투표 기간이 아님(`OUT_OF_VOTING_PERIOD`), 워스트상 투표가 꺼짐(`AWARD_TYPE_DISABLED`), 해당 학년의 프로젝트가 아님(`PROJECT_NOT_IN_GRADE`), 자기 팀(`OWN_TEAM_VOTE`), 다른 상에 이미 고른 팀(`SAME_TEAM_VOTE`)"),
             @ApiResponse(responseCode = "401", description = "로그인하지 않음"),
             @ApiResponse(responseCode = "403", description = "VOID 계정·adminRole 없는 관리자(`VOTER_NOT_ALLOWED`), 내 계정 유형의 투표가 꺼짐(`VOTER_TYPE_DISABLED`), 외부 사용자 프로필 미입력(`PROFILE_REQUIRED`)"),
             @ApiResponse(responseCode = "404", description = "존재하지 않는 프로젝트(`PROJECT_NOT_FOUND`)"),
@@ -105,6 +106,7 @@ public class AwardVoteController {
             - `popular`: 성적 공지를 발행했고 인기상 결과를 공개했을 때만 배열, 아니면 null.
             - `worst`: 워스트상 결과를 공개했을 때만 배열, 아니면 null.
             - 공개했는데 득표가 없으면 빈 배열. 학년 1 → 2, 학년 안에서 프로젝트 ID 순. 탈락팀·심사 점수는 주지 않는다.
+            - 동점이면 모두 나가고, MASTER가 한 팀을 정했으면 그 팀만 나간다(`isTied=false`).
             - `voteCount`·`voteRate`는 득표수 공개(`showVoteCount`)가 켜졌을 때만 값이 있다.
             - 투표가 끝나기 전에 공개했으면 끝날 때까지 실시간 1위다. 투표가 끝나면 수상팀·득표수를 확정하며, 그 뒤에는 순위 투표·팀 구성이 바뀌어도 바뀌지 않는다.
             로그인한 모든 사용자(학생·관리자·외부 사용자, 프로필 미입력 포함)가 호출할 수 있다.""")

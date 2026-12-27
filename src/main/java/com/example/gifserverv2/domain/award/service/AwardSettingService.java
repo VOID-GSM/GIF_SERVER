@@ -74,6 +74,10 @@ public class AwardSettingService {
             for (AwardType type : AwardType.values()) {
                 syncWinnerSnapshot(setting, type, now);
             }
+            // 투표를 다시 열면 동점이 달라질 수 있어 정해 둔 수상팀을 지운다
+            if (!setting.isVotingEnded(now)) {
+                resultService.clearTieDecisions();
+            }
             return GetAwardSettingResponse.from(setting, now);
         } catch (DataIntegrityViolationException | PessimisticLockingFailureException e) {
             throw AwardException.settingsConflict(e);

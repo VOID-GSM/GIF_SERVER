@@ -1,10 +1,12 @@
 package com.example.gifserverv2.domain.award.controller;
 
+import com.example.gifserverv2.domain.award.dto.request.CreateAwardWinnerRequest;
 import com.example.gifserverv2.domain.award.dto.request.PatchAwardSettingRequest;
 import com.example.gifserverv2.domain.award.dto.response.GetAwardResultResponse;
 import com.example.gifserverv2.domain.award.dto.response.GetAwardSettingResponse;
 import com.example.gifserverv2.domain.award.entity.AwardType;
 import com.example.gifserverv2.domain.award.service.AwardResultService;
+import com.example.gifserverv2.domain.award.service.AwardTieDecisionService;
 import com.example.gifserverv2.domain.award.service.AwardSettingService;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
 import io.swagger.v3.oas.annotations.Operation;
@@ -17,8 +19,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -35,6 +39,7 @@ public class AwardSettingController {
 
     private final AwardSettingService awardSettingService;
     private final AwardResultService awardResultService;
+    private final AwardTieDecisionService awardTieDecisionService;
 
     @Operation(summary = "투표 설정 조회 (MASTER)", description = """
             현재 인기상·워스트상 투표 설정을 반환한다. 한 번도 저장하지 않았으면 모든 boolean이 false, `updatedAt`이 null이다(조회는 설정 행을 만들지 않는다).
@@ -98,5 +103,44 @@ public class AwardSettingController {
             @Parameter(description = "상 종류", example = "POPULAR", required = true) @RequestParam AwardType type,
             @Parameter(description = "학년 (1 또는 2)", example = "1", required = true) @RequestParam Integer grade) {
         return ResponseEntity.ok(awardResultService.getResult(user, type, grade));
+    }
+
+    @Operation(summary = "동점일 때 수상팀 결정 (MASTER)", description = """
+            투표가 끝난 뒤 동점인 상·학년의 수상팀을 한 팀으로 정한다. 이미 정한 팀이 있으면 바꾼다. 정할 수 있는 팀은 결과(`GET /api/award/result`)의 `tiedProjectIds`다.
+            - 인기상은 선생님 심사 결과로 먼저 가르고, 그래도 동점일 때만 정할 수 있다. 워스트상은 득표가 같으면 정할 수 있다.
+            - 결과를 공개하기 전에도, 공개한 뒤에도 정할 수 있다. 공개한 뒤에 정하면 공개된 수상팀에 바로 반영된다.
+            - 정하지 않으면 동점 팀이 모두 수상팀으로 나간다. 투표를 다시 열면(`endAt`을 미래로 변경) 정한 내용을 지운다.
+            검사 순서: 본문 형식 → 권한(MASTER) → 투표 종료 → 동점 여부 → 동점 팀인지. 응답은 정한 뒤의 투표 결과다.""")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "저장 성공. 정한 뒤의 투표 결과"),
+            @ApiResponse(responseCode = "400", description = "본문 형식 오류, 필수값 누락, grade가 1·2가 아님, 동점 팀이 아님(`PROJECT_NOT_TIED`)"),
+            @ApiResponse(responseCode = "401", description = "로그인하지 않음"),
+            @ApiResponse(responseCode = "403", description = "관리자가 아님(학생·외부 사용자), MASTER가 아닌 관리자(`RESULT_FORBIDDEN`)"),
+            @ApiResponse(responseCode = "409", description = "투표가 끝나지 않음(`VOTING_NOT_ENDED`), 동점이 아님(`NOT_TIED`)")
+    })
+    @PreAuthorize("hasRole('ADMIN')")
+    @PutMapping("/result/winner")
+    public ResponseEntity<GetAwardResultResponse> decideWinner(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @Valid @RequestBody CreateAwardWinnerRequest request) {
+        return ResponseEntity.ok(awardTieDecisionService.decideWinner(user, request));
+    }
+
+    @Operation(summary = "동점 수상팀 결정 취소 (MASTER)", description = """
+            정한 수상팀을 취소하고 동점 팀 공동 수상으로 되돌린다. 공개된 수상팀에도 바로 반영된다. 정한 팀이 없어도 204다.""")
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "취소 성공"),
+            @ApiResponse(responseCode = "400", description = "type·grade 누락, type이 POPULAR·WORST가 아님, grade가 1·2가 아님(`INVALID_GRADE`)"),
+            @ApiResponse(responseCode = "401", description = "로그인하지 않음"),
+            @ApiResponse(responseCode = "403", description = "관리자가 아님(학생·외부 사용자), MASTER가 아닌 관리자(`RESULT_FORBIDDEN`)")
+    })
+    @PreAuthorize("hasRole('ADMIN')")
+    @DeleteMapping("/result/winner")
+    public ResponseEntity<Void> cancelWinner(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @Parameter(description = "상 종류", example = "WORST", required = true) @RequestParam AwardType type,
+            @Parameter(description = "학년 (1 또는 2)", example = "1", required = true) @RequestParam Integer grade) {
+        awardTieDecisionService.cancelDecision(user, type, grade);
+        return ResponseEntity.noContent().build();
     }
 }
