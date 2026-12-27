@@ -38,9 +38,9 @@ public record CatChaseRoundDetailResponse(
             Long questionId,
             @Schema(description = "문항 순서", example = "1")
             int sequence,
-            @Schema(description = "쥐 칸 번호", example = "[3, 14, 20]")
+            @Schema(description = "쥐 칸 번호. 진행 중인 라운드에서 아직 제출하지 않은 문항이면 null", example = "[3, 14, 20]", nullable = true)
             List<Integer> mousePositions,
-            @Schema(description = "고양이 칸 번호. [0] = 빨간 고양이, [1] = 파란 고양이", example = "[14, 30]")
+            @Schema(description = "고양이 칸 번호. [0] = 빨간 고양이, [1] = 파란 고양이. 진행 중인 라운드에서 아직 제출하지 않은 문항이면 null", example = "[14, 30]", nullable = true)
             List<Integer> catPositions,
             @Schema(description = "응답 여부", example = "true")
             boolean answered,
@@ -49,12 +49,15 @@ public record CatChaseRoundDetailResponse(
             @Schema(description = "내 판단 목록")
             List<JudgmentResult> responses
     ) {
-        public static QuestionResult from(CatChaseQuestion question, List<CatChaseJudgment> judgments) {
+        public static QuestionResult from(CatChaseQuestion question, List<CatChaseJudgment> judgments,
+                                          boolean roundInProgress) {
+            // 풀고 있는 문항의 위치를 상세 조회로 미리 알 수 없게 한다 (#415)
+            boolean hidden = roundInProgress && !question.isAnswered();
             return new QuestionResult(
                     question.getId(),
                     question.getSequence(),
-                    List.copyOf(question.getMousePositions()),
-                    List.copyOf(question.getCatPositions()),
+                    hidden ? null : List.copyOf(question.getMousePositions()),
+                    hidden ? null : List.copyOf(question.getCatPositions()),
                     question.isAnswered(),
                     question.isCorrect(),
                     judgments.stream().map(JudgmentResult::from).toList()
@@ -96,7 +99,8 @@ public record CatChaseRoundDetailResponse(
                 round.isCompleted(),
                 round.getEarnedCoin(),
                 questions.stream()
-                        .map(q -> QuestionResult.from(q, judgmentsByQuestion.getOrDefault(q.getId(), List.of())))
+                        .map(q -> QuestionResult.from(q, judgmentsByQuestion.getOrDefault(q.getId(), List.of()),
+                                round.isInProgress()))
                         .toList(),
                 round.getCreatedAt(),
                 round.getFinishedAt()
