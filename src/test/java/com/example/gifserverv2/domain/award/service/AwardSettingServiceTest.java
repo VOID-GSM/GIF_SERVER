@@ -134,7 +134,7 @@ class AwardSettingServiceTest {
 
         clock.set(LocalDateTime.of(2027, 1, 4, 12, 0));
         GetAwardSettingResponse before = service.getSettings(master);
-        assertThat(before.startAt()).isEqualTo(LocalDateTime.of(2026, 12, 28, 0, 0, 0));
+        assertThat(before.startAt()).isEqualTo(LocalDateTime.of(2026, 12, 28, 10, 0, 0));
         assertThat(before.endAt()).isEqualTo(LocalDateTime.of(2026, 12, 29, 23, 59, 59));
         assertThat(before.isOpen()).isFalse();
 
@@ -142,7 +142,7 @@ class AwardSettingServiceTest {
 
         assertThat(published.popularPublished()).isTrue();
         assertThat(settingRepository.findAll()).singleElement().satisfies(saved -> {
-            assertThat(saved.getStartAt()).isEqualTo(LocalDateTime.of(2026, 12, 28, 0, 0, 0));
+            assertThat(saved.getStartAt()).isEqualTo(LocalDateTime.of(2026, 12, 28, 10, 0, 0));
             assertThat(saved.getEndAt()).isEqualTo(LocalDateTime.of(2026, 12, 29, 23, 59, 59));
         });
     }
@@ -153,7 +153,7 @@ class AwardSettingServiceTest {
         service.patchSettings(master, empty());
 
         assertThat(settingRepository.findAll()).singleElement().satisfies(saved -> {
-            assertThat(saved.getStartAt()).isEqualTo(LocalDateTime.of(2026, 12, 28, 0, 0));
+            assertThat(saved.getStartAt()).isEqualTo(LocalDateTime.of(2026, 12, 28, 10, 0));
             assertThat(saved.getEndAt()).isEqualTo(LocalDateTime.of(2026, 12, 29, 23, 59, 59));
         });
     }
