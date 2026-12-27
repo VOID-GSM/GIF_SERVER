@@ -14,6 +14,7 @@ import com.example.gifserverv2.domain.assessment.common.AssessmentReward;
 import com.example.gifserverv2.domain.assessment.ranking.dto.AssessmentRankingResponse;
 import com.example.gifserverv2.domain.assessment.ranking.service.AssessmentRankingCalculator;
 import com.example.gifserverv2.domain.assessment.catchase.entity.CatChaseRound;
+import com.example.gifserverv2.domain.assessment.catchase.repository.CatChaseQuestionRepository;
 import com.example.gifserverv2.domain.assessment.catchase.repository.CatChaseRoundRepository;
 import com.example.gifserverv2.domain.coin.entity.CoinAccount;
 import com.example.gifserverv2.domain.coin.repository.CoinAccountRepository;
@@ -50,6 +51,7 @@ class CatChaseServiceTest {
     @Autowired UserRepository userRepository;
     @Autowired CoinAccountRepository coinAccountRepository;
     @Autowired CatChaseRoundRepository roundRepository;
+    @Autowired CatChaseQuestionRepository questionRepository;
     @Autowired TestEntityManager em;
 
     Long userId;
@@ -192,6 +194,19 @@ class CatChaseServiceTest {
                 service.submitJudgments(userId, start.roundId(), question.questionId(), answer(question, cats, true));
 
         assertThat(response.correct()).isFalse();
+    }
+
+    @Test
+    void 고양이_위치를_받기_전에_제출하면_거절한다() {
+        var start = service.startRound(userId, new StartAssessmentRoundRequest(3));
+        CatChaseQuestionResponse question = start.question();
+        List<Integer> cats = List.copyOf(questionRepository.findById(question.questionId()).orElseThrow().getCatPositions());
+
+        assertThatThrownBy(() -> service.submitJudgments(userId, start.roundId(), question.questionId(),
+                answer(question, cats, true)))
+                .isInstanceOf(CatChaseException.class)
+                .hasMessageContaining("고양이 위치를 받기 전")
+                .satisfies(e -> assertThat(((CatChaseException) e).getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
     }
 
     @Test
