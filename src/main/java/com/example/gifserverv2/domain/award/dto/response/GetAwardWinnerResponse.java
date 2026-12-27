@@ -20,7 +20,7 @@ public record GetAwardWinnerResponse(
         Integer voteCount,
         @Schema(description = "득표율(%). 득표수 공개가 꺼져 있으면 null", example = "33.3", nullable = true)
         Double voteRate,
-        @Schema(description = "같은 학년 공동 수상인지", example = "false")
+        @Schema(description = "같은 학년 공동 수상인지. 동점에서 MASTER가 한 팀을 정했으면 false", example = "false")
         @JsonProperty("isTied")
         boolean isTied
 ) {
@@ -35,5 +35,9 @@ public record GetAwardWinnerResponse(
                 showVoteCount ? winner.getVoteCount() : null,
                 showVoteCount ? winner.getVoteRate() : null,
                 winner.isTied());
+    }
+
+    public GetAwardWinnerResponse asSoleWinner() {
+        return new GetAwardWinnerResponse(grade, projectId, name, teamName, logo, voteCount, voteRate, false);
     }
 }

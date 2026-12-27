@@ -91,6 +91,21 @@ public class AwardException extends ResponseStatusException implements ErrorCode
                 "동시에 설정 저장 요청이 들어왔습니다. 다시 시도해 주세요.", cause);
     }
 
+    public static AwardException votingNotEnded() {
+        return new AwardException(HttpStatus.CONFLICT, AwardErrorCode.VOTING_NOT_ENDED,
+                "투표가 끝난 뒤에 수상팀을 정할 수 있습니다.");
+    }
+
+    public static AwardException notTied() {
+        return new AwardException(HttpStatus.CONFLICT, AwardErrorCode.NOT_TIED,
+                "동점인 팀이 없어 수상팀을 따로 정할 수 없습니다.");
+    }
+
+    public static AwardException projectNotTied() {
+        return new AwardException(HttpStatus.BAD_REQUEST, AwardErrorCode.PROJECT_NOT_TIED,
+                "동점인 팀 중에서 골라 주세요.");
+    }
+
     public static AwardException resultForbidden() {
         return new AwardException(HttpStatus.FORBIDDEN, AwardErrorCode.RESULT_FORBIDDEN,
                 "투표 결과를 조회할 권한이 없습니다.");
