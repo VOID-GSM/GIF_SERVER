@@ -2,6 +2,7 @@ package com.example.gifserverv2.domain.auth.service;
 
 import com.example.gifserverv2.domain.auth.dto.request.OAuthSignInRequest;
 import com.example.gifserverv2.domain.auth.dto.response.OAuthSignInResponse;
+import com.example.gifserverv2.domain.auth.exception.AuthException;
 import com.example.gifserverv2.domain.user.entity.AccountType;
 import com.example.gifserverv2.domain.user.entity.AdminRole;
 import com.example.gifserverv2.domain.user.entity.Role;
@@ -86,10 +87,7 @@ public class AuthService {
         assertAllowedRedirectUri(redirectUri);
 
         try {
-            TokenResponse tokenResponse = dataGsmOAuthClient.exchangeCodeForToken(
-                    authCode,
-                    redirectUri,
-                    codeVerifier);
+            TokenResponse tokenResponse = exchangeCodeForToken(authCode, redirectUri, codeVerifier);
             UserInfo userInfo = dataGsmOAuthClient.getUserInfo(tokenResponse.getAccessToken());
 
             String email = userInfo.getEmail();
@@ -186,9 +184,30 @@ public class AuthService {
                 return new SignInResult(toSignInResponse(jwtTokenProvider.createToken(user), user), refreshToken);
             });
         } catch (DataGsmException e) {
-            log.warn("DataGSM OAuth error: status={}, message={}", e.getStatusCode(), e.getMessage());
-            throw new ResponseStatusException(resolveStatus(e.getStatusCode()), "OAuth 인증에 실패했습니다.", e);
+            throw toDataGsmFailure(e, false);
         }
+    }
+
+    private TokenResponse exchangeCodeForToken(String authCode, String redirectUri, String codeVerifier) {
+        try {
+            return dataGsmOAuthClient.exchangeCodeForToken(authCode, redirectUri, codeVerifier);
+        } catch (DataGsmException e) {
+            throw toDataGsmFailure(e, true);
+        }
+    }
+
+    // DataGSM 상태를 그대로 내보내면 401·429·5xx가 우리 세션 만료나 우리 서버 장애로 읽히므로 바꿔서 응답한다
+    private AuthException toDataGsmFailure(DataGsmException e, boolean codeExchange) {
+        log.warn("DataGSM OAuth error: codeExchange={}, status={}, errorCode={}, message={}",
+                codeExchange, e.getStatusCode(), e.getErrorCode(), e.getMessage());
+        int status = e.getStatusCode();
+        if (!e.hasStatusCode() || status == HttpStatus.TOO_MANY_REQUESTS.value()) {
+            return AuthException.dataGsmUnavailable();
+        }
+        if (codeExchange && status >= 400 && status < 500) {
+            return AuthException.dataGsmAuthCodeInvalid();
+        }
+        return AuthException.dataGsmBadGateway();
     }
 
     @Transactional
@@ -257,11 +276,6 @@ public class AuthService {
         if (!allowed.contains(redirectUri)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "허용되지 않은 redirectUri입니다.");
         }
-    }
-
-    private HttpStatus resolveStatus(int statusCode) {
-        HttpStatus resolved = HttpStatus.resolve(statusCode);
-        return resolved != null ? resolved : HttpStatus.BAD_GATEWAY;
     }
 
     private UserEntity findOrCreateVoidAdmin(String email, String name) {
