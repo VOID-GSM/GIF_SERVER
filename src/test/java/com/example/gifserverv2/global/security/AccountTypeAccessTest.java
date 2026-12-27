@@ -129,6 +129,14 @@ class AccountTypeAccessTest {
     }
 
     @Test
+    void 로그인한_사용자는_누구나_다른_사용자의_장착_띤을_조회할_수_있다() throws Exception {
+        for (Role role : Role.values()) {
+            mockMvc.perform(get("/api/users/2/items/equipped").with(as(role))).andExpect(status().isOk());
+        }
+        mockMvc.perform(get("/api/users/2/items/equipped")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void 외부_사용자는_GitHub_연동을_사용할_수_없다() throws Exception {
         mockMvc.perform(post("/api/users/me/github/sync").with(as(Role.EXTERNAL)))
                 .andExpect(status().isForbidden())
