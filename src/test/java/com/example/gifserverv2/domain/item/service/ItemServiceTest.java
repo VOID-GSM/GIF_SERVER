@@ -16,6 +16,7 @@ import com.example.gifserverv2.domain.item.repository.UserItemRepository;
 import com.example.gifserverv2.domain.user.entity.Role;
 import com.example.gifserverv2.domain.user.entity.UserEntity;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
+import com.example.gifserverv2.domain.user.service.PublicProfileGuard;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,7 +45,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
-@Import({ItemService.class, CoinService.class, CoinAccountOpener.class})
+@Import({ItemService.class, CoinService.class, CoinAccountOpener.class, PublicProfileGuard.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class ItemServiceTest {
 
