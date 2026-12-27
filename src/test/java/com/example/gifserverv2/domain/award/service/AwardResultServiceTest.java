@@ -35,6 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static com.example.gifserverv2.domain.award.service.AwardTestFixture.assertAwardError;
@@ -218,6 +219,48 @@ class AwardResultServiceTest {
 
         assertThat(result.totalVotes()).isEqualTo(5);
         assertThat(result.winnerProjectIds()).containsExactly(b.projectId());
+    }
+
+    @Test
+    void MASTER가_아닌_관리자에게는_심사_점수를_가리고_득표수로만_순위를_매기며_수상팀은_그대로_준다() {
+        votes(AwardType.POPULAR, 1, a.projectId(), 2, AccountType.STUDENT);
+        votes(AwardType.POPULAR, 1, b.projectId(), 2, AccountType.STUDENT);
+        votes(AwardType.POPULAR, 1, c.projectId(), 1, AccountType.STUDENT);
+        teacherVote(1L, 1, 1, b.projectId());
+
+        for (AdminRole adminRole : List.of(AdminRole.MAJOR_TEACHER, AdminRole.GENERAL_TEACHER, AdminRole.VOID)) {
+            GetAwardResultResponse result = service.getResult(teacher(5L, adminRole), AwardType.POPULAR, 1);
+
+            assertThat(result.winnerProjectIds()).containsExactly(b.projectId());
+            assertThat(result.decidedByJudging()).isTrue();
+            assertThat(result.entries())
+                    .extracting(GetAwardResultEntryResponse::rank, GetAwardResultEntryResponse::projectId,
+                            GetAwardResultEntryResponse::isWinner, GetAwardResultEntryResponse::isTied,
+                            GetAwardResultEntryResponse::judgingTotalScore, GetAwardResultEntryResponse::judgingFirstCount,
+                            GetAwardResultEntryResponse::judgingSecondCount)
+                    .containsExactly(
+                            tuple(1, a.projectId(), false, true, null, null, null),
+                            tuple(1, b.projectId(), true, true, null, null, null),
+                            tuple(3, c.projectId(), false, false, null, null, null));
+        }
+    }
+
+    @Test
+    void 인기상_표가_없을_때_MASTER가_아닌_관리자는_심사_순서가_아닌_ID순_공동_순위를_받는다() {
+        teacherVote(1L, 1, 1, c.projectId());
+        teacherVote(2L, 1, 2, b.projectId());
+
+        GetAwardResultResponse result = service.getResult(teacher(5L, AdminRole.GENERAL_TEACHER), AwardType.POPULAR, 1);
+
+        assertThat(result.winnerProjectIds()).isEmpty();
+        assertThat(result.entries()).allSatisfy(entry -> {
+            assertThat(entry.rank()).isEqualTo(1);
+            assertThat(entry.isTied()).isTrue();
+        });
+        assertThat(result.entries()).extracting(GetAwardResultEntryResponse::projectId).isSorted();
+        assertThat(service.getResult(admin, AwardType.POPULAR, 1).entries())
+                .extracting(GetAwardResultEntryResponse::projectId)
+                .startsWith(c.projectId(), b.projectId());
     }
 
     @Test
