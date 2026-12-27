@@ -35,6 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -222,52 +223,19 @@ class AwardResultServiceTest {
     }
 
     @Test
-    void MASTER가_아닌_관리자에게는_심사_점수를_가리고_득표수로만_순위를_매기며_수상팀은_그대로_준다() {
+    void MASTER가_아닌_관리자는_인기상과_워스트상_결과를_볼_수_없다() {
         votes(AwardType.POPULAR, 1, a.projectId(), 2, AccountType.STUDENT);
-        votes(AwardType.POPULAR, 1, b.projectId(), 2, AccountType.STUDENT);
-        votes(AwardType.POPULAR, 1, c.projectId(), 1, AccountType.STUDENT);
-        teacherVote(1L, 1, 1, b.projectId());
 
-        for (AdminRole adminRole : List.of(AdminRole.MAJOR_TEACHER, AdminRole.GENERAL_TEACHER, AdminRole.VOID)) {
-            GetAwardResultResponse result = service.getResult(teacher(5L, adminRole), AwardType.POPULAR, 1);
-
-            assertThat(result.winnerProjectIds()).containsExactly(b.projectId());
-            assertThat(result.decidedByJudging()).isTrue();
-            assertThat(result.entries())
-                    .extracting(GetAwardResultEntryResponse::rank, GetAwardResultEntryResponse::projectId,
-                            GetAwardResultEntryResponse::isWinner, GetAwardResultEntryResponse::isTied,
-                            GetAwardResultEntryResponse::judgingTotalScore, GetAwardResultEntryResponse::judgingFirstCount,
-                            GetAwardResultEntryResponse::judgingSecondCount)
-                    .containsExactly(
-                            tuple(1, a.projectId(), false, true, null, null, null),
-                            tuple(1, b.projectId(), true, true, null, null, null),
-                            tuple(3, c.projectId(), false, false, null, null, null));
+        for (AdminRole adminRole : Arrays.asList(AdminRole.MAJOR_TEACHER, AdminRole.GENERAL_TEACHER, AdminRole.VOID, null)) {
+            for (AwardType type : AwardType.values()) {
+                assertAwardError(() -> service.getResult(teacher(5L, adminRole), type, 1),
+                        HttpStatus.FORBIDDEN, "RESULT_FORBIDDEN");
+            }
         }
     }
 
     @Test
-    void 인기상_표가_없을_때_MASTER가_아닌_관리자는_심사_순서가_아닌_ID순_공동_순위를_받는다() {
-        teacherVote(1L, 1, 1, c.projectId());
-        teacherVote(2L, 1, 2, b.projectId());
-
-        GetAwardResultResponse result = service.getResult(teacher(5L, AdminRole.GENERAL_TEACHER), AwardType.POPULAR, 1);
-
-        assertThat(result.winnerProjectIds()).isEmpty();
-        assertThat(result.entries()).allSatisfy(entry -> {
-            assertThat(entry.rank()).isEqualTo(1);
-            assertThat(entry.isTied()).isTrue();
-        });
-        assertThat(result.entries()).extracting(GetAwardResultEntryResponse::projectId).isSorted();
-        assertThat(service.getResult(admin, AwardType.POPULAR, 1).entries())
-                .extracting(GetAwardResultEntryResponse::projectId)
-                .startsWith(c.projectId(), b.projectId());
-    }
-
-    @Test
-    void 개발팀은_결과를_볼_수_있고_역할_없는_관리자는_403_잘못된_학년은_400이다() {
-        assertThat(service.getResult(teacher(2L, AdminRole.VOID), AwardType.POPULAR, 1)).isNotNull();
-        assertAwardError(() -> service.getResult(teacher(3L, null), AwardType.POPULAR, 1),
-                HttpStatus.FORBIDDEN, "RESULT_FORBIDDEN");
+    void 잘못된_학년은_400이다() {
         assertAwardError(() -> service.getResult(admin, AwardType.POPULAR, 3),
                 HttpStatus.BAD_REQUEST, "INVALID_GRADE");
     }
