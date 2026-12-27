@@ -1,6 +1,8 @@
 package com.example.gifserverv2.domain.auth.service;
 
 import com.example.gifserverv2.domain.auth.dto.response.OAuthSignInResponse;
+import com.example.gifserverv2.domain.auth.exception.AuthErrorCode;
+import com.example.gifserverv2.domain.auth.exception.AuthException;
 import com.example.gifserverv2.domain.user.entity.AccountType;
 import com.example.gifserverv2.domain.user.entity.AdminRole;
 import com.example.gifserverv2.domain.user.entity.ClientRole;
@@ -13,6 +15,7 @@ import com.example.gifserverv2.global.security.JwtTokenProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -134,8 +137,7 @@ class AuthServiceTest {
         when(userRepository.findByEmail("visitor@gmail.com")).thenReturn(Optional.empty());
         when(externalProfileService.isProfileCompleted(any())).thenReturn(false);
 
-        OAuthSignInResponse response = googleSignIn(
-                Map.of("email", "visitor@gmail.com", "name", "방문객"));
+        OAuthSignInResponse response = googleSignIn(googleInfo("visitor@gmail.com", "방문객"));
 
         assertThat(response.role()).isEqualTo(Role.EXTERNAL.name());
         assertThat(response.profileCompleted()).isFalse();
@@ -740,13 +742,14 @@ class AuthServiceTest {
         assertThat(signInWithVerifiedGoogle("Void@Gmail.com", "true").role()).isEqualTo(Role.ADMIN.name());
     }
 
-    @Test
-    void Google에서_인증되지_않은_VOID_이메일은_관리자가_되지_않는다() {
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"false"})
+    void Google에서_인증되지_않은_VOID_이메일은_관리자로_가입되지_않고_403(String emailVerified) {
         givenVoidEmail();
-        when(userRepository.findByEmail("void@gmail.com")).thenReturn(Optional.empty());
 
-        assertThat(signInWithVerifiedGoogle("void@gmail.com", false).role()).isEqualTo(Role.EXTERNAL.name());
-        assertThat(signInWithVerifiedGoogle("void@gmail.com", null).role()).isEqualTo(Role.EXTERNAL.name());
+        assertUnverifiedGoogleSignInForbidden("void@gmail.com", emailVerified);
+        verify(userRepository, never()).save(any());
     }
 
     @Test
@@ -756,7 +759,23 @@ class AuthServiceTest {
         existing.updateAdminAdditionalInfo(AdminRole.VOID, "보이드", null, false);
         when(userRepository.findByEmail("void@gmail.com")).thenReturn(Optional.of(existing));
 
-        assertGoogleSignInForbidden("void@gmail.com");
+        assertUnverifiedGoogleSignInForbidden("void@gmail.com", false);
+    }
+
+    @Test
+    void Google에서_인증되지_않은_이메일은_기존_외부_사용자_계정으로_로그인할_수_없다() {
+        UserEntity existing = new UserEntity("s24001@gsm.hs.kr", "김삼학년", "3101", Role.EXTERNAL);
+        when(userRepository.findByEmail("s24001@gsm.hs.kr")).thenReturn(Optional.of(existing));
+
+        assertUnverifiedGoogleSignInForbidden("s24001@gsm.hs.kr", false);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"false"})
+    void Google에서_인증되지_않은_이메일로는_외부_사용자_계정을_만들_수_없다(String emailVerified) {
+        assertUnverifiedGoogleSignInForbidden("s24001@gsm.hs.kr", emailVerified);
+        verify(userRepository, never()).save(any());
     }
 
     @Test
@@ -983,10 +1002,21 @@ class AuthServiceTest {
         verify(refreshTokenService, never()).issue(any(), any());
     }
 
+    private void assertUnverifiedGoogleSignInForbidden(String email, Object emailVerified) {
+        assertThatThrownBy(() -> signInWithVerifiedGoogle(email, emailVerified))
+                .isInstanceOfSatisfying(AuthException.class, e -> {
+                    assertThat(e.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+                    assertThat(e.getErrorCode()).isEqualTo(AuthErrorCode.GOOGLE_EMAIL_NOT_VERIFIED);
+                });
+        verify(jwtTokenProvider, never()).createToken(any());
+        verify(refreshTokenService, never()).issue(any(), any());
+    }
+
     private Map<String, Object> googleInfo(String email, String name) {
         Map<String, Object> info = new HashMap<>();
         info.put("email", email);
         info.put("name", name);
+        info.put("email_verified", true);
         return info;
     }
 
