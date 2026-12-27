@@ -11,6 +11,7 @@ import com.example.gifserverv2.domain.item.repository.ItemRepository;
 import com.example.gifserverv2.domain.item.repository.UserItemRepository;
 import com.example.gifserverv2.domain.user.entity.UserEntity;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
+import com.example.gifserverv2.domain.user.service.PublicProfileGuard;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -22,6 +23,8 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.*;
 import java.util.stream.Collectors;
 import com.example.gifserverv2.domain.item.dto.response.MyItemResponse;
+import com.example.gifserverv2.domain.item.dto.response.GetEquippedItemResponse;
+import com.example.gifserverv2.domain.item.dto.response.GetEquippedItemsResponse;
 import com.example.gifserverv2.domain.item.dto.response.MyItemsResponse;
 
 @Service
@@ -34,6 +37,7 @@ public class ItemService {
     private final UserItemRepository userItemRepository;
     private final CoinService coinService;
     private final UserRepository userRepository;
+    private final PublicProfileGuard publicProfileGuard;
 
     @Transactional(readOnly = true)
     public List<ItemResponse> getAllItems(Long userId) {
@@ -99,6 +103,16 @@ public class ItemService {
         Map<ItemCategory, MyItemResponse> equipped = new EnumMap<>(ItemCategory.class);
         items.stream().filter(MyItemResponse::equipped).forEach(item -> equipped.put(item.category(), item));
         return new MyItemsResponse(items, equipped);
+    }
+
+    @Transactional(readOnly = true)
+    public GetEquippedItemsResponse getEquippedItems(Long userId) {
+        publicProfileGuard.requireVisibleUser(userId);
+        Map<ItemCategory, GetEquippedItemResponse> equipped = new EnumMap<>(ItemCategory.class);
+        userItemRepository.findEquippedItemsByUserId(userId).stream()
+                .map(GetEquippedItemResponse::from)
+                .forEach(item -> equipped.put(item.category(), item));
+        return new GetEquippedItemsResponse(equipped);
     }
 
     @Transactional

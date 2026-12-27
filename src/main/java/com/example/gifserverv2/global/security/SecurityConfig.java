@@ -98,6 +98,9 @@ public class SecurityConfig {
 
                         // 다른 사용자의 공개 프로필
                         .requestMatchers(HttpMethod.GET, "/api/users/{userId:\\d+}/profile").authenticated()
+                        // 다른 사용자의 장착 띤은 프로필과 같이 외부 사용자에게도 연다. 활동 기록은 기존 활동 기록 API처럼 재학생·선생님만 (#427)
+                        .requestMatchers(HttpMethod.GET, "/api/users/{userId:\\d+}/items/equipped").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/users/{userId:\\d+}/retrospectives").hasAnyRole(SCHOOL_ROLES)
 
                         // Thyn 꾸미기(아이템)
                         .requestMatchers("/api/items/**").authenticated()

@@ -23,6 +23,7 @@ import com.example.gifserverv2.domain.project.service.CommandProjectService;
 import com.example.gifserverv2.domain.project.service.ProjectLinkService;
 import com.example.gifserverv2.domain.project.service.ProjectNoteService;
 import com.example.gifserverv2.domain.project.service.QueryProjectService;
+import com.example.gifserverv2.domain.retrospective.service.RetrospectiveService;
 import com.example.gifserverv2.domain.user.controller.MypageController;
 import com.example.gifserverv2.domain.user.controller.UserController;
 import com.example.gifserverv2.domain.user.controller.UserProfileController;
@@ -89,6 +90,7 @@ class AccountTypeAccessTest {
     @MockitoBean CoinSyncService coinSyncService;
     @MockitoBean CatChaseService catChaseService;
     @MockitoBean RoadMakingService roadMakingService;
+    @MockitoBean RetrospectiveService retrospectiveService;
 
     @Test
     void 외부_사용자는_마이페이지를_사용할_수_있다() throws Exception {
@@ -124,6 +126,23 @@ class AccountTypeAccessTest {
             mockMvc.perform(get("/api/users/2/profile").with(as(role))).andExpect(status().isOk());
         }
         mockMvc.perform(get("/api/users/2/profile")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 로그인한_사용자는_누구나_다른_사용자의_장착_띤을_조회할_수_있다() throws Exception {
+        for (Role role : Role.values()) {
+            mockMvc.perform(get("/api/users/2/items/equipped").with(as(role))).andExpect(status().isOk());
+        }
+        mockMvc.perform(get("/api/users/2/items/equipped")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 다른_사용자의_활동_기록은_재학생과_선생님만_조회하고_외부_사용자는_403이다() throws Exception {
+        for (Role role : List.of(Role.USER, Role.ADMIN)) {
+            mockMvc.perform(get("/api/users/2/retrospectives").with(as(role))).andExpect(status().isOk());
+        }
+        mockMvc.perform(get("/api/users/2/retrospectives").with(as(Role.EXTERNAL))).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/users/2/retrospectives")).andExpect(status().isUnauthorized());
     }
 
     @Test

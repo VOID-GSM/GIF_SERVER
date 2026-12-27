@@ -55,7 +55,7 @@ import static org.mockito.Mockito.verify;
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
-@Import(MypageService.class)
+@Import({MypageService.class, PublicProfileGuard.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class MypageServiceTest {
 

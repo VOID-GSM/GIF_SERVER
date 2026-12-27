@@ -53,6 +53,7 @@ public class MypageService {
     private static final Pattern PORT = Pattern.compile("\\d{1,5}");
 
     private final UserRepository userRepository;
+    private final PublicProfileGuard publicProfileGuard;
     private final UserLinkRepository userLinkRepository;
     private final ProjectMemberRepository projectMemberRepository;
     private final FileStorageService fileStorageService;
@@ -69,12 +70,8 @@ public class MypageService {
      */
     @Transactional(readOnly = true)
     public UserProfileResponse getProfile(Long userId, AuthenticatedUser viewer) {
-        UserEntity user = userRepository.findById(userId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "사용자를 찾을 수 없습니다."));
+        UserEntity user = publicProfileGuard.requireVisibleUser(userId);
         AccountType accountType = AccountType.of(user);
-        if (accountType == AccountType.TEACHER) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "사용자를 찾을 수 없습니다.");
-        }
         UserProfileResponse profile = UserProfileResponse.from(buildMypage(user), accountType);
         boolean externalViewer = viewer == null || viewer.role() == Role.EXTERNAL;
         return externalViewer ? profile.withoutSchoolIdentity() : profile;
