@@ -137,6 +137,28 @@ class ScoreNoticeServiceVoteTest {
     }
 
     @Test
+    void MASTER가_아닌_관리자는_공지_전에는_순위를_볼_수_없고_공지_후에는_스냅샷을_본다() {
+        List<AuthenticatedUser> admins = List.of(admin(11L, AdminRole.MAJOR_TEACHER), admin(12L, AdminRole.GENERAL_TEACHER),
+                admin(13L, AdminRole.VOID), admin(14L, null));
+        for (AuthenticatedUser admin : admins) {
+            assertThatThrownBy(() -> service.getRankByGradeAndRank(admin, 1, null))
+                    .isInstanceOfSatisfying(ResponseStatusException.class, e -> {
+                        assertThat(e.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+                        assertThat(e.getReason()).isEqualTo("순위가 아직 공개되지 않았습니다.");
+                    });
+        }
+
+        service.publish(master);
+        saveVote(103L, 1, c1, null, null);
+
+        for (AuthenticatedUser admin : admins) {
+            assertThat(service.getRankByGradeAndRank(admin, 1, null))
+                    .extracting(GetScoreRankResponse::teamName, GetScoreRankResponse::totalScore)
+                    .containsExactly(tuple("A팀", 8), tuple("B팀", 8), tuple("C팀", 2));
+        }
+    }
+
+    @Test
     void 이전_형식의_공지만_있으면_관리자가_아닌_사용자의_순위는_빈_배열이다() {
         noticeRepository.save(new ScoreNotice(true, Instant.now(),
                 "[{\"projectId\":1,\"teamName\":\"VOID\",\"averageScore\":234.5,\"scoreCount\":4}]", 1L));
@@ -204,6 +226,10 @@ class ScoreNoticeServiceVoteTest {
             assertThat(summary.thirdCount()).isNull();
             assertThat(summary.isTied()).isNull();
         });
+    }
+
+    private AuthenticatedUser admin(Long userId, AdminRole adminRole) {
+        return new AuthenticatedUser(userId, "admin" + userId + "@gsm.hs.kr", "관리자", null, Role.ADMIN, adminRole, null, false, null);
     }
 
     private void saveVote(Long evaluatorId, int grade, Long first, Long second, Long third) {
