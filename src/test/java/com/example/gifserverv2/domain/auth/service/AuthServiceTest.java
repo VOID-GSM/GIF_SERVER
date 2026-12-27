@@ -16,6 +16,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -29,6 +30,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.server.ResponseStatusException;
 import team.themoment.datagsm.sdk.oauth.DataGsmOAuthClient;
+import team.themoment.datagsm.sdk.oauth.exception.DataGsmException;
 import team.themoment.datagsm.sdk.oauth.model.AccountObjectType;
 import team.themoment.datagsm.sdk.oauth.model.AccountRole;
 import team.themoment.datagsm.sdk.oauth.model.AccountStatus;
@@ -38,6 +40,7 @@ import team.themoment.datagsm.sdk.oauth.model.Teacher;
 import team.themoment.datagsm.sdk.oauth.model.TokenResponse;
 import team.themoment.datagsm.sdk.oauth.model.UserInfo;
 
+import java.net.SocketTimeoutException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -213,6 +216,50 @@ class AuthServiceTest {
         when(userRepository.findByEmail("student@gsm.hs.kr")).thenReturn(Optional.empty());
 
         assertThat(signIn().role()).isEqualTo(Role.USER.name());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "400, BAD_REQUEST, DATAGSM_AUTH_CODE_INVALID",
+            "401, BAD_REQUEST, DATAGSM_AUTH_CODE_INVALID",
+            "429, SERVICE_UNAVAILABLE, DATAGSM_UNAVAILABLE",
+            "500, BAD_GATEWAY, DATAGSM_BAD_GATEWAY",
+            "503, BAD_GATEWAY, DATAGSM_BAD_GATEWAY"
+    })
+    void 인가_코드_교환의_DataGSM_오류는_상태를_바꿔_응답한다(int dataGsmStatus, HttpStatus expected, AuthErrorCode code) {
+        when(dataGsmOAuthClient.exchangeCodeForToken("code", REDIRECT_URI, "verifier"))
+                .thenThrow(new DataGsmException("DataGSM error", dataGsmStatus));
+
+        assertDataGsmFailure(expected, code);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "401, BAD_GATEWAY, DATAGSM_BAD_GATEWAY",
+            "429, SERVICE_UNAVAILABLE, DATAGSM_UNAVAILABLE",
+            "500, BAD_GATEWAY, DATAGSM_BAD_GATEWAY"
+    })
+    void 사용자_정보_조회의_DataGSM_오류는_상태를_바꿔_응답한다(int dataGsmStatus, HttpStatus expected, AuthErrorCode code) {
+        when(dataGsmOAuthClient.getUserInfo("dg-token")).thenThrow(new DataGsmException("DataGSM error", dataGsmStatus));
+
+        assertDataGsmFailure(expected, code);
+    }
+
+    @Test
+    void 상태_코드_없는_DataGSM_연결_실패는_503() {
+        when(dataGsmOAuthClient.exchangeCodeForToken("code", REDIRECT_URI, "verifier"))
+                .thenThrow(new DataGsmException("timeout", new SocketTimeoutException()));
+
+        assertDataGsmFailure(HttpStatus.SERVICE_UNAVAILABLE, AuthErrorCode.DATAGSM_UNAVAILABLE);
+    }
+
+    private void assertDataGsmFailure(HttpStatus expected, AuthErrorCode code) {
+        assertThatThrownBy(this::signIn)
+                .isInstanceOfSatisfying(AuthException.class, e -> {
+                    assertThat(e.getStatusCode()).isEqualTo(expected);
+                    assertThat(e.getErrorCode()).isEqualTo(code);
+                });
+        verify(refreshTokenService, never()).issue(any(), any());
     }
 
     @Test
