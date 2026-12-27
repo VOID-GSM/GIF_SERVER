@@ -19,6 +19,9 @@ import java.util.List;
 @Builder
 public class Project {
 
+    /** 요약 생성 규칙 버전. 규칙을 바꾸면 올리고, SchemaPatchRunner 백필로 옛 규칙의 요약을 지운다 (#416) */
+    public static final int AI_SUMMARY_VERSION = 1;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -53,6 +56,9 @@ public class Project {
     @Column
     private LocalDateTime aiSummarizedAt;
 
+    @Column(name = "ai_summary_version", nullable = false, columnDefinition = "int default 0")
+    private int aiSummaryVersion;
+
     // 소개(description)의 일본어 AI 번역. descriptionJaSourceHash 가 지금 소개의 해시와 같을 때만 유효하다.
     @Column(length = 2000)
     private String descriptionJa;
@@ -79,6 +85,7 @@ public class Project {
     public void updateAiSummary(String aiSummary) {
         this.aiSummary = aiSummary;
         this.aiSummarizedAt = LocalDateTime.now();
+        this.aiSummaryVersion = AI_SUMMARY_VERSION;
         this.aiSummaryJa = null;
     }
 
