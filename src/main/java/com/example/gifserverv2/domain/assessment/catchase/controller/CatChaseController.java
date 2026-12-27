@@ -89,16 +89,16 @@ public class CatChaseController {
     }
 
     @Operation(summary = "판단 제출", description = """
-            문항의 고양이 칸(2개)마다 정확히 한 번씩 판단을 보낸다. 모든 판단이 맞아야 정답이다.
+            고양이 위치(`/cats`)를 받은 뒤, 고양이 칸(2개)마다 정확히 한 번씩 판단을 보낸다. 모든 판단이 맞아야 정답이다.
             응답 시간을 넘긴 칸은 `judgment: TIMEOUT`, `confidence: null` 로 보내며, 쥐 유무와 관계없이 오답이다.
-            문항 발급 후 제한 시간(고양이 1마리당 10초)을 넘겨 제출하면 보낸 값과 관계없이 모든 판단을 TIMEOUT 으로 기록한다.
+            고양이 위치를 받은 뒤 제한 시간(고양이 표시 2초 + 고양이 1마리당 10초)을 넘기거나, 고양이 표시가 끝나기 전(고양이 위치를 받은 뒤 1.5초 이내)에 제출하면 보낸 값과 관계없이 모든 판단을 TIMEOUT 으로 기록한다.
             남은 문항이 있으면 `nextQuestion`이, 마지막 문항이었으면 `result`(지급 코인 포함)가 채워진다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "제출 성공"),
             @ApiResponse(responseCode = "400", description = "고양이가 없는 칸에 대한 판단, 판단 개수 불일치, 값 누락"),
             @ApiResponse(responseCode = "403", description = "재학생·외부 사용자가 아님(선생님 계정)"),
             @ApiResponse(responseCode = "404", description = "라운드 또는 문항 없음"),
-            @ApiResponse(responseCode = "409", description = "이미 종료된 라운드, 이미 제출한 문항")
+            @ApiResponse(responseCode = "409", description = "이미 종료된 라운드, 이미 제출한 문항, 고양이 위치를 받기 전")
     })
     @PostMapping("/rounds/{roundId}/questions/{questionId}/judgments")
     public ResponseEntity<SubmitCatChaseJudgmentsResponse> submitJudgments(
