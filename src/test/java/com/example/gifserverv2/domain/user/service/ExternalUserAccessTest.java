@@ -112,18 +112,8 @@ class ExternalUserAccessTest {
     }
 
     @Test
-    void 외부_사용자는_clientRole을_설정해_권한을_올릴_수_없다() {
-        UpdateCurrentUserRequest request = new UpdateCurrentUserRequest(null, null, null, null, ClientRole.LEADER);
-
-        assertForbidden(request);
-
-        assertThat(external.getClientRole()).isNull();
-        assertThat(external.getEffectiveRole()).isEqualTo(Role.EXTERNAL);
-    }
-
-    @Test
     void 외부_사용자는_학번을_설정할_수_없다() {
-        UpdateCurrentUserRequest request = new UpdateCurrentUserRequest(null, "2101", null, null, null);
+        UpdateCurrentUserRequest request = new UpdateCurrentUserRequest(null, "2101", null);
 
         assertForbidden(request);
 
@@ -132,7 +122,7 @@ class ExternalUserAccessTest {
 
     @Test
     void 외부_사용자는_학번이_빈_값이면_이름을_수정할_수_있다() {
-        UpdateCurrentUserRequest request = new UpdateCurrentUserRequest("새이름", "", null, null, null);
+        UpdateCurrentUserRequest request = new UpdateCurrentUserRequest("새이름", "", null);
 
         userService.updateCurrentUser(caller(), request);
 
@@ -143,7 +133,7 @@ class ExternalUserAccessTest {
     @Test
     void 내_정보_응답의_profileCompleted는_외부_프로필_규칙으로_채운다() {
         when(externalProfileService.isProfileCompleted(external)).thenReturn(false);
-        UpdateCurrentUserRequest request = new UpdateCurrentUserRequest("새이름", "", null, null, null);
+        UpdateCurrentUserRequest request = new UpdateCurrentUserRequest("새이름", "", null);
 
         assertThat(userService.updateCurrentUser(caller(), request).profileCompleted()).isFalse();
 
