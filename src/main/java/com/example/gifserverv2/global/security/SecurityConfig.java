@@ -71,6 +71,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/project/search").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/project/{projectId:\\d+}").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/project/{projectId:\\d+}/comments").permitAll()
+                        // 공개 목록·상세에서 AI 요약을 보여준다. 저장된 요약을 재사용하고, 동시 첫 요청·실패 재시도는 AiSummaryService 가 막는다 (#416)
+                        .requestMatchers(HttpMethod.GET, "/api/project/{projectId:\\d+}/summary").permitAll()
 
                         .requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/auth/external/profile").hasRole("EXTERNAL")
