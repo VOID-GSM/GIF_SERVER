@@ -67,6 +67,13 @@ class SecurityConfigTest {
     }
 
     @Test
+    void 비로그인_프로젝트_AI_요약_조회는_허용된다() throws Exception {
+        // GET /api/project/* 규칙은 한 단계만 맞아 요약 경로는 anyRequest 에 걸렸었다 (#416)
+        mockMvc.perform(get("/api/project/1/summary")).andExpect(status().isOk());
+        mockMvc.perform(get("/api/project/abc/summary")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void 비로그인은_내_프로젝트_관리자_목록_통계_댓글_목록을_조회할_수_없다() throws Exception {
         // 열어준 경로(filter, 숫자 id)와 이름이 비슷한 경로는 여전히 인증이 필요해야 한다.
         mockMvc.perform(get("/api/project/me")).andExpect(status().isUnauthorized());

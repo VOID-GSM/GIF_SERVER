@@ -208,6 +208,7 @@ class AccountTypeAccessTest {
         mockMvc.perform(get("/api/project/search").param("keyword", "gif").with(as(Role.EXTERNAL)))
                 .andExpect(status().isOk());
         mockMvc.perform(get("/api/project/1/comments").with(as(Role.EXTERNAL))).andExpect(status().isOk());
+        mockMvc.perform(get("/api/project/1/summary").with(as(Role.EXTERNAL))).andExpect(status().isOk());
     }
 
     @Test
