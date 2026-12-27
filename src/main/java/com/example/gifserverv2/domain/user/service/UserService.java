@@ -169,6 +169,7 @@ public class UserService {
                 user.getGithubAvatarUrl(),
                 user.getCoinBalance(),
                 externalProfileService.isProfileCompleted(user),
+                user.isTermsAgreed(),
                 accessToken
         );
     }

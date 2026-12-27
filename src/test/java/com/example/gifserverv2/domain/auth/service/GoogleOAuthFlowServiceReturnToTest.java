@@ -104,6 +104,6 @@ class GoogleOAuthFlowServiceReturnToTest {
 
     private SignInResult signedIn() {
         return new SignInResult(new OAuthSignInResponse("jwt", 3600L, 2L, "guest@gmail.com", "게스트", null, null, "EXTERNAL",
-                "EXTERNAL", null, null, false, false, null, false, null), null);
+                "EXTERNAL", null, null, false, false, null, false, true, null), null);
     }
 }
