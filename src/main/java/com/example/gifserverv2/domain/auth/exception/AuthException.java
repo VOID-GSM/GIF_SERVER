@@ -101,4 +101,19 @@ public class AuthException extends ResponseStatusException implements ErrorCodeP
         return new AuthException(HttpStatus.FORBIDDEN, AuthErrorCode.TERMS_NOT_REQUIRED,
                 "재학생만 약관 동의를 기록할 수 있습니다.");
     }
+
+    public static AuthException dataGsmAuthCodeInvalid() {
+        return new AuthException(HttpStatus.BAD_REQUEST, AuthErrorCode.DATAGSM_AUTH_CODE_INVALID,
+                "DataGSM 인증이 만료되었거나 올바르지 않습니다. 다시 로그인해주세요.");
+    }
+
+    public static AuthException dataGsmUnavailable() {
+        return new AuthException(HttpStatus.SERVICE_UNAVAILABLE, AuthErrorCode.DATAGSM_UNAVAILABLE,
+                "DataGSM에 연결할 수 없습니다. 잠시 후 다시 시도해주세요.");
+    }
+
+    public static AuthException dataGsmBadGateway() {
+        return new AuthException(HttpStatus.BAD_GATEWAY, AuthErrorCode.DATAGSM_BAD_GATEWAY,
+                "DataGSM 오류로 로그인하지 못했습니다. 잠시 후 다시 시도해주세요.");
+    }
 }
