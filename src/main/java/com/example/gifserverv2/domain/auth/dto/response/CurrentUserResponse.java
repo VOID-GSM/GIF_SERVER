@@ -40,6 +40,8 @@ public record CurrentUserResponse(
         int coinBalance,
         @Schema(description = "외부 사용자가 이름·휴대전화번호를 입력했는지. 학생·선생님·Google 관리자는 항상 true. false면 `POST /api/auth/external/profile`로 입력받는다", example = "true")
         boolean profileCompleted,
+        @Schema(description = "재학생이 약관에 동의했는지. 선생님·외부 사용자는 항상 true. false면 약관 화면을 보여주고 `POST /api/auth/terms`로 동의를 기록한다", example = "true")
+        boolean termsAgreed,
         @Schema(description = "새로 발급된 토큰. 내 정보 수정 응답에서만 채워지고 그 외에는 null")
         String accessToken
 ) {

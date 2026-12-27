@@ -72,6 +72,6 @@ class DgOAuthFlowServiceReturnToTest {
 
     private SignInResult signedIn() {
         return new SignInResult(new OAuthSignInResponse("jwt", 3600L, 1L, "s@gsm.hs.kr", "학생", "1101", "1", "USER",
-                "STUDENT", null, null, false, false, null, true, null), null);
+                "STUDENT", null, null, false, false, null, true, true, null), null);
     }
 }
