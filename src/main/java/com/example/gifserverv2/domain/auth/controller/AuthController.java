@@ -70,6 +70,7 @@ public class AuthController {
     @Operation(summary = "DataGSM 로그인 완료", description = """
             redirectUri로 전달받은 `code`, `state`로 로그인을 완료하고 `accessToken`을 발급한다.
             처음 로그인하면 계정이 생성된다. 선생님은 `role=ADMIN`, 학생은 `role=USER`가 된다. 추가 정보 입력 단계는 없다.
+            학생은 약관에 동의하지 않았으면 `termsAgreed=false`다. 프론트는 약관 화면을 보여주고 `POST /api/auth/terms`로 동의를 기록한다.
             선생님은 역할이 없으면 로그인할 때 `adminRole=GENERAL_TEACHER`를 받는다(이미 정한 역할은 유지). 학생의 `clientRole`은 null이어도 된다.
             승인되지 않은 DataGSM 계정은 로그인할 수 없다. 3학년 학생은 외부 사용자(`role=EXTERNAL`)로 로그인되며, 처음이면 외부 프로필을 입력해야 한다(`profileCompleted=false`). `state`는 한 번만 사용할 수 있다.
             응답 `Set-Cookie`로 refresh token(`gif_refresh_token`, HttpOnly)이 내려간다. 프론트는 `withCredentials: true`로 받아야 저장된다.

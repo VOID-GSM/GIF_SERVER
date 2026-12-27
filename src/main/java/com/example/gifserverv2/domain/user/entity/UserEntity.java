@@ -90,6 +90,10 @@ public class UserEntity {
     @Column(name = "profile_image_url", length = 500)
     private String profileImageUrl;
 
+    /** 재학생이 서비스 이용약관·개인정보 처리방침에 동의한 시각. 동의하지 않았으면 null */
+    @Column(name = "terms_agreed_at")
+    private Instant termsAgreedAt;
+
     @ElementCollection
     @CollectionTable(name = "user_tech_stack", joinColumns = @JoinColumn(name = "user_id"))
     @OrderColumn(name = "sort_order")
@@ -188,6 +192,22 @@ public class UserEntity {
 
     public String getProfileImageUrl() {
         return profileImageUrl;
+    }
+
+    public Instant getTermsAgreedAt() {
+        return termsAgreedAt;
+    }
+
+    /** 약관 동의가 필요한 재학생(USER)만 동의 기록을 본다. 선생님·외부 사용자는 항상 true (외부 사용자는 외부 프로필에서 동의한다) */
+    public boolean isTermsAgreed() {
+        return getEffectiveRole() != Role.USER || termsAgreedAt != null;
+    }
+
+    /** 처음 동의한 시각을 남긴다. 이미 동의했으면 바꾸지 않는다 */
+    public void agreeTerms(Instant now) {
+        if (this.termsAgreedAt == null) {
+            this.termsAgreedAt = now;
+        }
     }
 
     /** 업로드한 이미지가 있으면 그것을, 없으면 GitHub 아바타를 반환한다. */

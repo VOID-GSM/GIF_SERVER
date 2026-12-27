@@ -96,4 +96,9 @@ public class AuthException extends ResponseStatusException implements ErrorCodeP
         return new AuthException(HttpStatus.FORBIDDEN, AuthErrorCode.TEACHER_CODE_NAME_FIXED,
                 "인증번호로 만든 계정은 로그인할 때 쓴 이름을 바꿀 수 없습니다.");
     }
+
+    public static AuthException termsNotRequired() {
+        return new AuthException(HttpStatus.FORBIDDEN, AuthErrorCode.TERMS_NOT_REQUIRED,
+                "재학생만 약관 동의를 기록할 수 있습니다.");
+    }
 }

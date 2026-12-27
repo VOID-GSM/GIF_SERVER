@@ -59,7 +59,7 @@ class TeacherCodeSecurityTest {
     @BeforeEach
     void setUp() {
         OAuthSignInResponse response = new OAuthSignInResponse("jwt", 3600L, 1L, "t@gsm.hs.kr", "김선생", null, null,
-                "ADMIN", "TEACHER", null, null, false, false, null, true, null);
+                "ADMIN", "TEACHER", null, null, false, false, null, true, true, null);
         when(teacherCodeSignInService.signIn(anyString(), anyString(), any(), any()))
                 .thenReturn(new SignInResult(response, new IssuedRefreshToken("new-refresh", 1_209_600L)));
     }

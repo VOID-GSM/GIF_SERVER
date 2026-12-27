@@ -485,7 +485,7 @@ class TeacherCodeSignInServiceTest {
         OAuthSignInResponse response = new OAuthSignInResponse("jwt", 3600L, user.getId(), user.getEmail(), user.getName(),
                 user.getStudentNumber(), user.getGrade(), user.getRole().name(), AccountType.of(user).name(),
                 user.getAdminRole() != null ? user.getAdminRole().name() : null, user.getAdminTeam(), user.isGradeHead(),
-                user.isStudentCouncil(), user.getClientRole() != null ? user.getClientRole().name() : null, true, null);
+                user.isStudentCouncil(), user.getClientRole() != null ? user.getClientRole().name() : null, true, true, null);
         return new SignInResult(response, new IssuedRefreshToken("refresh", 1_209_600L));
     }
 

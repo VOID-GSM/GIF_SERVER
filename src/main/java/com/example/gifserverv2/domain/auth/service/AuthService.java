@@ -232,6 +232,7 @@ public class AuthService {
                 user.isStudentCouncil(),
                 user.getClientRole() != null ? user.getClientRole().name() : null,
                 externalProfileService.isProfileCompleted(user),
+                user.isTermsAgreed(),
                 null);
     }
 
