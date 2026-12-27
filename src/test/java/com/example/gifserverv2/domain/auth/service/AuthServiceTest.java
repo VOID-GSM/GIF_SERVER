@@ -1,6 +1,8 @@
 package com.example.gifserverv2.domain.auth.service;
 
 import com.example.gifserverv2.domain.auth.dto.response.OAuthSignInResponse;
+import com.example.gifserverv2.domain.auth.exception.AuthErrorCode;
+import com.example.gifserverv2.domain.auth.exception.AuthException;
 import com.example.gifserverv2.domain.user.entity.AccountType;
 import com.example.gifserverv2.domain.user.entity.AdminRole;
 import com.example.gifserverv2.domain.user.entity.ClientRole;
@@ -13,6 +15,7 @@ import com.example.gifserverv2.global.security.JwtTokenProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -740,13 +743,14 @@ class AuthServiceTest {
         assertThat(signInWithVerifiedGoogle("Void@Gmail.com", "true").role()).isEqualTo(Role.ADMIN.name());
     }
 
-    @Test
-    void Google에서_인증되지_않은_VOID_이메일은_관리자가_되지_않는다() {
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"false"})
+    void Google에서_인증되지_않은_VOID_이메일은_관리자로_가입되지_않고_403(String emailVerified) {
         givenVoidEmail();
-        when(userRepository.findByEmail("void@gmail.com")).thenReturn(Optional.empty());
 
-        assertThat(signInWithVerifiedGoogle("void@gmail.com", false).role()).isEqualTo(Role.EXTERNAL.name());
-        assertThat(signInWithVerifiedGoogle("void@gmail.com", null).role()).isEqualTo(Role.EXTERNAL.name());
+        assertUnverifiedGoogleSignInForbidden("void@gmail.com", emailVerified);
+        verify(userRepository, never()).save(any());
     }
 
     @Test
@@ -756,7 +760,7 @@ class AuthServiceTest {
         existing.updateAdminAdditionalInfo(AdminRole.VOID, "보이드", null, false);
         when(userRepository.findByEmail("void@gmail.com")).thenReturn(Optional.of(existing));
 
-        assertGoogleSignInForbidden("void@gmail.com");
+        assertUnverifiedGoogleSignInForbidden("void@gmail.com", false);
     }
 
     @Test
@@ -979,6 +983,16 @@ class AuthServiceTest {
         assertThatThrownBy(() -> googleSignIn(googleInfo(email, "구글이름")))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
+        verify(jwtTokenProvider, never()).createToken(any());
+        verify(refreshTokenService, never()).issue(any(), any());
+    }
+
+    private void assertUnverifiedGoogleSignInForbidden(String email, Object emailVerified) {
+        assertThatThrownBy(() -> signInWithVerifiedGoogle(email, emailVerified))
+                .isInstanceOfSatisfying(AuthException.class, e -> {
+                    assertThat(e.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+                    assertThat(e.getErrorCode()).isEqualTo(AuthErrorCode.GOOGLE_EMAIL_NOT_VERIFIED);
+                });
         verify(jwtTokenProvider, never()).createToken(any());
         verify(refreshTokenService, never()).issue(any(), any());
     }
