@@ -210,6 +210,21 @@ class CatChaseServiceTest {
     }
 
     @Test
+    void 고양이_표시_시간보다_빨리_제출하면_보낸_판단과_관계없이_TIMEOUT으로_기록한다() {
+        var start = service.startRound(userId, new StartAssessmentRoundRequest(3));
+        CatChaseQuestionResponse question = start.question();
+        backdate("created_at", question.questionId(), 4);
+        List<Integer> cats = service.revealCats(userId, start.roundId(), question.questionId()).catPositions();
+
+        SubmitCatChaseJudgmentsResponse response =
+                service.submitJudgments(userId, start.roundId(), question.questionId(), answer(question, cats, true));
+
+        assertThat(response.correct()).isFalse();
+        assertThat(service.getRound(userId, start.roundId()).questions().get(0).responses())
+                .allSatisfy(r -> assertThat(r.judgment()).isEqualTo(Judgment.TIMEOUT));
+    }
+
+    @Test
     void TIMEOUT_판단은_쥐_유무와_관계없이_오답이고_문항도_오답이다() {
         var start = service.startRound(userId, new StartAssessmentRoundRequest(3));
         CatChaseQuestionResponse question = start.question();
