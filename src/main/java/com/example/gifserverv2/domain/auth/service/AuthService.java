@@ -2,6 +2,7 @@ package com.example.gifserverv2.domain.auth.service;
 
 import com.example.gifserverv2.domain.auth.dto.request.OAuthSignInRequest;
 import com.example.gifserverv2.domain.auth.dto.response.OAuthSignInResponse;
+import com.example.gifserverv2.domain.auth.exception.AuthException;
 import com.example.gifserverv2.domain.user.entity.AccountType;
 import com.example.gifserverv2.domain.user.entity.AdminRole;
 import com.example.gifserverv2.domain.user.entity.Role;
@@ -198,6 +199,11 @@ public class AuthService {
 
         if (email == null || email.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Google 사용자 이메일을 가져오지 못했습니다.");
+        }
+
+        if (!isEmailVerified(userInfo)) {
+            log.warn("Google login blocked for unverified email: email='{}'", email);
+            throw AuthException.googleEmailNotVerified();
         }
 
         String displayName = (name != null && !name.isBlank()) ? name : email.split("@")[0];
