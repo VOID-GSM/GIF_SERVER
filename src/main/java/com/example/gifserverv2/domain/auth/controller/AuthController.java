@@ -179,6 +179,7 @@ public class AuthController {
             호출할 때마다 refresh token을 새 값으로 바꾸고(rotation) 응답 `Set-Cookie`로 내려준다. refresh token 만료 시각은 로그인 시점 기준으로 고정이며 재발급해도 늘어나지 않는다.
             새 accessToken은 DB의 최신 사용자 정보로 만든다.
             이미 사용한(교체된) refresh token을 다시 보내면 탈취로 보고 그 사용자의 모든 기기에서 로그아웃시킨다. 여러 탭이 같은 쿠키로 동시에 호출해도 이 경우에 해당하므로, 프론트는 재발급 요청을 하나로 묶어야 한다.
+            단, 서버에 유예 시간(`jwt.refresh-reuse-grace-seconds`)이 설정돼 있으면 처음 교체된 지 그 시간이 지나지 않은 토큰은 재사용으로 보지 않고 받아 준다(유예 안이면 여러 번 내도 된다). 이때도 새 refresh token을 `Set-Cookie`로 내려주므로, 응답을 받지 못해 이전 쿠키로 다시 호출한 브라우저도 최신 쿠키로 돌아온다.
             이 API의 401은 다시 로그인해야 한다는 뜻이다. 재시도하지 말고 로그인 페이지로 보낸다. 401 본문의 `code`로 이유를 구분한다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "재발급 성공. `Set-Cookie`로 새 refresh token"),
