@@ -54,8 +54,9 @@ public class AwardResultService {
         int validGrade = AwardGrades.validate(grade);
         AwardRanking ranking = rank(type, validGrade);
         boolean showJudging = user.adminRole() == AdminRole.MASTER;
+        List<RankedEntry<Project>> visibleEntries = showJudging ? ranking.entries() : rankByVotesOnly(ranking);
 
-        List<GetAwardResultEntryResponse> entries = ranking.entries().stream()
+        List<GetAwardResultEntryResponse> entries = visibleEntries.stream()
                 .map(entry -> toResultEntry(ranking, entry, showJudging))
                 .toList();
         List<Long> winners = ranking.entries().stream()
@@ -144,6 +145,13 @@ public class AwardResultService {
                 && winners.size() < topVoteGroupSize;
 
         return new AwardRanking(type, grade, totalVotes, entries, voteCounts, winners, decidedByJudging);
+    }
+
+    // 심사 순위가 순서·공동 여부로 새지 않도록 MASTER 가 아니면 득표수로만 순위를 다시 매긴다 (#426)
+    private static List<RankedEntry<Project>> rankByVotesOnly(AwardRanking ranking) {
+        List<Project> projects = ranking.entries().stream().map(RankedEntry::item).toList();
+        Comparator<Project> byVotes = Comparator.comparingInt((Project p) -> ranking.voteCountOf(p.getId())).reversed();
+        return VoteRanking.rankBy(projects, p -> VoteTally.empty(), byVotes, TIE_DISPLAY_ORDER);
     }
 
     // 심사 점수는 선생님 순위 투표 실시간 득표라 MASTER 에게만 보여 준다 (#426)
