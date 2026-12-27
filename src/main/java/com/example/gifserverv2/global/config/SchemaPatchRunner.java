@@ -504,6 +504,8 @@ public class SchemaPatchRunner implements ApplicationRunner {
             new ColumnSpec("users", "student_council", "TINYINT(1) NOT NULL DEFAULT 0"),
             // 공통 인증번호로 로그인한 적이 있는 계정. MASTER·VOID 자가 선택을 막는다 (#407)
             new ColumnSpec("users", "teacher_code_linked", "TINYINT(1) NOT NULL DEFAULT 0"),
+            // 재학생 약관 동의 시각. null 이면 첫 로그인 때 약관 화면을 보여준다
+            new ColumnSpec("users", "terms_agreed_at", "DATETIME(6) NULL"),
     };
 
     /**
