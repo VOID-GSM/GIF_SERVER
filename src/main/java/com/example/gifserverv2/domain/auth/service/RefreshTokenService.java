@@ -154,12 +154,13 @@ public class RefreshTokenService {
             token.revoke(now, RefreshTokenRevokeReason.LOGOUT);
             return;
         }
-        // 로그아웃과 동시에 끝난 재발급의 후속 토큰이 쿠키를 되살리지 못하게 rotation 체인을 따라 폐기한다
+        // 로그아웃과 동시에 끝난 재발급의 후속 토큰이 쿠키를 되살리지 못하게 rotation 체인을 따라 폐기한다.
+        // 재발급이 rotation 중인 후속 토큰을 옛 값으로 덮어쓰지 않도록 잠그고 읽는다 (#430)
         RefreshTokenJpaEntity current = token;
         for (int i = 0; i < MAX_SUCCESSOR_CHAIN
                 && current.getRevokeReason() == RefreshTokenRevokeReason.ROTATED
                 && current.getReplacedById() != null; i++) {
-            Optional<RefreshTokenJpaEntity> successor = refreshTokenRepository.findById(current.getReplacedById());
+            Optional<RefreshTokenJpaEntity> successor = refreshTokenRepository.findByIdForUpdate(current.getReplacedById());
             if (successor.isEmpty()) {
                 return;
             }
