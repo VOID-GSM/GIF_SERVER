@@ -24,6 +24,8 @@ public interface RetrospectiveRepository extends JpaRepository<Retrospective, Lo
 
     Page<Retrospective> findAllByUserIdAndIsDraftFalseAndVisibility(Long userId, RetrospectiveVisibility visibility, Pageable pageable);
 
+    Page<Retrospective> findAllByUserIdAndIsDraftFalse(Long userId, Pageable pageable);
+
     @Query("""
             SELECT r FROM Retrospective r
             WHERE r.isDraft = false
