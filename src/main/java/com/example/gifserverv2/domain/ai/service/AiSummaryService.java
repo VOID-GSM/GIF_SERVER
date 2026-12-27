@@ -10,7 +10,12 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 @Slf4j
 @Service
@@ -18,10 +23,16 @@ import java.util.List;
 public class AiSummaryService {
 
     private static final int MAX_SUMMARY_JA_LENGTH = 1_000;
+    private static final Duration FAILURE_COOLDOWN = Duration.ofSeconds(30);
 
     private final AiSummaryPersistenceService persistenceService;
     private final OpenAiService openAiService;
     private final AiTranslationService translationService;
+    private final Clock clock;
+
+    // 비로그인에게도 열려 있어(#416) 같은 프로젝트의 첫 요청이 몰리면 AI를 한 번만 부르고, 실패 직후에는 잠시 다시 부르지 않는다.
+    private final ConcurrentMap<Long, Object> generationLocks = new ConcurrentHashMap<>();
+    private final ConcurrentMap<Long, Instant> lastFailureAt = new ConcurrentHashMap<>();
 
     public String summarizeProject(Long projectId, Language lang) {
         String summary = summarizeProjectInKorean(projectId);
@@ -41,20 +52,34 @@ public class AiSummaryService {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "AI 기능이 아직 설정되지 않았습니다.");
         }
 
-        String summary;
-        try {
-            summary = openAiService.summarize(context.prompt());
-        } catch (RuntimeException e) {
-            log.warn("AI summary request failed for project {}", projectId, e);
-            throw aiFailed();
-        }
-        if (summary == null || summary.isBlank()) {
-            throw aiFailed();
-        }
+        synchronized (generationLocks.computeIfAbsent(projectId, id -> new Object())) {
+            context = persistenceService.loadProjectContext(projectId);
+            if (context.cachedSummary() != null) {
+                return context.cachedSummary();
+            }
+            Instant failedAt = lastFailureAt.get(projectId);
+            if (failedAt != null && clock.instant().isBefore(failedAt.plus(FAILURE_COOLDOWN))) {
+                throw aiFailed();
+            }
 
-        summary = summary.strip();
-        persistenceService.saveProjectSummary(projectId, summary);
-        return summary;
+            String summary;
+            try {
+                summary = openAiService.summarize(context.prompt());
+            } catch (RuntimeException e) {
+                log.warn("AI summary request failed for project {}", projectId, e);
+                lastFailureAt.put(projectId, clock.instant());
+                throw aiFailed();
+            }
+            if (summary == null || summary.isBlank()) {
+                lastFailureAt.put(projectId, clock.instant());
+                throw aiFailed();
+            }
+
+            summary = summary.strip();
+            persistenceService.saveProjectSummary(projectId, summary);
+            lastFailureAt.remove(projectId);
+            return summary;
+        }
     }
 
     private static ResponseStatusException aiFailed() {

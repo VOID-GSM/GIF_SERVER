@@ -233,8 +233,10 @@ public class ProjectController {
 
     @Operation(summary = "프로젝트 AI 요약", description = """
             프로젝트명·팀명·설명을 AI가 한 문장으로 요약해 문자열로 반환한다. 만든 요약은 저장해 두고 다음부터 그대로 준다.
+            요약은 "프로젝트 'OOO'는" 같은 프로젝트명·팀명 머리말 없이 설명 내용으로 바로 시작한다(예: `택배 도착을 실시간으로 알려주는 알림 서비스`).
             설명을 수정하면 저장된 요약이 초기화되어 다음 호출 때 새로 만든다.
-            `lang=ja`면 한국어 요약을 일본어로 번역해 준다. 번역에 실패하면 한국어 요약을 준다.""")
+            `lang=ja`면 한국어 요약을 일본어로 번역해 준다. 번역에 실패하면 한국어 요약을 준다.
+            로그인 없이 호출할 수 있다(토큰은 선택). 외부 사용자도 호출할 수 있다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "요약 성공"),
             @ApiResponse(responseCode = "404", description = "존재하지 않는 프로젝트"),
