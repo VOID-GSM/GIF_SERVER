@@ -23,6 +23,7 @@ import com.example.gifserverv2.domain.project.service.CommandProjectService;
 import com.example.gifserverv2.domain.project.service.ProjectLinkService;
 import com.example.gifserverv2.domain.project.service.ProjectNoteService;
 import com.example.gifserverv2.domain.project.service.QueryProjectService;
+import com.example.gifserverv2.domain.retrospective.service.RetrospectiveService;
 import com.example.gifserverv2.domain.user.controller.MypageController;
 import com.example.gifserverv2.domain.user.controller.UserController;
 import com.example.gifserverv2.domain.user.controller.UserProfileController;
@@ -89,6 +90,7 @@ class AccountTypeAccessTest {
     @MockitoBean CoinSyncService coinSyncService;
     @MockitoBean CatChaseService catChaseService;
     @MockitoBean RoadMakingService roadMakingService;
+    @MockitoBean RetrospectiveService retrospectiveService;
 
     @Test
     void 외부_사용자는_마이페이지를_사용할_수_있다() throws Exception {
