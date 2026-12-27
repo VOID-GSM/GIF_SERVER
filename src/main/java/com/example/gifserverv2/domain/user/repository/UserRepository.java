@@ -48,6 +48,11 @@ public interface UserRepository extends JpaRepository<UserEntity, Long> {
 
     List<UserEntity> findAllByAdminRoleIsNotNull();
 
+    /** 선생님(ADMIN) 역할이나 관리자 역할이 남아 있는 계정 */
+    @Query("SELECT u FROM UserEntity u WHERE u.adminRole IS NOT NULL "
+            + "OR u.role = com.example.gifserverv2.domain.user.entity.Role.ADMIN")
+    List<UserEntity> findAllWithAdminAccess();
+
     List<UserEntity> findAllByAdminRoleIsNotNullAndAdminRoleNotOrderByNameAscIdAsc(AdminRole excludedAdminRole);
 
     /** 학생 계정(선생님·외부 사용자 제외)을 학번 순으로 가져온다. */

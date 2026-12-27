@@ -1,6 +1,8 @@
 package com.example.gifserverv2.domain.auth.service;
 
 import com.example.gifserverv2.domain.auth.dto.response.OAuthSignInResponse;
+import com.example.gifserverv2.domain.auth.exception.AuthErrorCode;
+import com.example.gifserverv2.domain.auth.exception.AuthException;
 import com.example.gifserverv2.domain.user.entity.AccountType;
 import com.example.gifserverv2.domain.user.entity.AdminRole;
 import com.example.gifserverv2.domain.user.entity.ClientRole;
@@ -13,6 +15,8 @@ import com.example.gifserverv2.global.security.JwtTokenProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -26,6 +30,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.server.ResponseStatusException;
 import team.themoment.datagsm.sdk.oauth.DataGsmOAuthClient;
+import team.themoment.datagsm.sdk.oauth.exception.DataGsmException;
 import team.themoment.datagsm.sdk.oauth.model.AccountObjectType;
 import team.themoment.datagsm.sdk.oauth.model.AccountRole;
 import team.themoment.datagsm.sdk.oauth.model.AccountStatus;
@@ -35,6 +40,7 @@ import team.themoment.datagsm.sdk.oauth.model.Teacher;
 import team.themoment.datagsm.sdk.oauth.model.TokenResponse;
 import team.themoment.datagsm.sdk.oauth.model.UserInfo;
 
+import java.net.SocketTimeoutException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -134,8 +140,7 @@ class AuthServiceTest {
         when(userRepository.findByEmail("visitor@gmail.com")).thenReturn(Optional.empty());
         when(externalProfileService.isProfileCompleted(any())).thenReturn(false);
 
-        OAuthSignInResponse response = googleSignIn(
-                Map.of("email", "visitor@gmail.com", "name", "방문객"));
+        OAuthSignInResponse response = googleSignIn(googleInfo("visitor@gmail.com", "방문객"));
 
         assertThat(response.role()).isEqualTo(Role.EXTERNAL.name());
         assertThat(response.profileCompleted()).isFalse();
@@ -211,6 +216,98 @@ class AuthServiceTest {
         when(userRepository.findByEmail("student@gsm.hs.kr")).thenReturn(Optional.empty());
 
         assertThat(signIn().role()).isEqualTo(Role.USER.name());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "400, BAD_REQUEST, DATAGSM_AUTH_CODE_INVALID",
+            "401, BAD_REQUEST, DATAGSM_AUTH_CODE_INVALID",
+            "429, SERVICE_UNAVAILABLE, DATAGSM_UNAVAILABLE",
+            "500, BAD_GATEWAY, DATAGSM_BAD_GATEWAY",
+            "503, BAD_GATEWAY, DATAGSM_BAD_GATEWAY"
+    })
+    void 인가_코드_교환의_DataGSM_오류는_상태를_바꿔_응답한다(int dataGsmStatus, HttpStatus expected, AuthErrorCode code) {
+        when(dataGsmOAuthClient.exchangeCodeForToken("code", REDIRECT_URI, "verifier"))
+                .thenThrow(new DataGsmException("DataGSM error", dataGsmStatus));
+
+        assertDataGsmFailure(expected, code);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "401, BAD_GATEWAY, DATAGSM_BAD_GATEWAY",
+            "429, SERVICE_UNAVAILABLE, DATAGSM_UNAVAILABLE",
+            "500, BAD_GATEWAY, DATAGSM_BAD_GATEWAY"
+    })
+    void 사용자_정보_조회의_DataGSM_오류는_상태를_바꿔_응답한다(int dataGsmStatus, HttpStatus expected, AuthErrorCode code) {
+        when(dataGsmOAuthClient.getUserInfo("dg-token")).thenThrow(new DataGsmException("DataGSM error", dataGsmStatus));
+
+        assertDataGsmFailure(expected, code);
+    }
+
+    @Test
+    void 상태_코드_없는_DataGSM_연결_실패는_503() {
+        when(dataGsmOAuthClient.exchangeCodeForToken("code", REDIRECT_URI, "verifier"))
+                .thenThrow(new DataGsmException("timeout", new SocketTimeoutException()));
+
+        assertDataGsmFailure(HttpStatus.SERVICE_UNAVAILABLE, AuthErrorCode.DATAGSM_UNAVAILABLE);
+    }
+
+    private void assertDataGsmFailure(HttpStatus expected, AuthErrorCode code) {
+        assertThatThrownBy(this::signIn)
+                .isInstanceOfSatisfying(AuthException.class, e -> {
+                    assertThat(e.getStatusCode()).isEqualTo(expected);
+                    assertThat(e.getErrorCode()).isEqualTo(code);
+                });
+        verify(refreshTokenService, never()).issue(any(), any());
+    }
+
+    @Test
+    void 기동_정리는_관리자_테스트_이메일에서_빠진_학생_계정의_선생님_권한을_회수한다() {
+        ReflectionTestUtils.setField(authService, "adminEmails", List.of("s24002@gsm.hs.kr"));
+        UserEntity removed = adminTestAccount("s24001@gsm.hs.kr");
+        when(userRepository.findAllWithAdminAccess()).thenReturn(List.of(removed));
+
+        assertThat(authService.revokeRemovedAdminTestAccounts()).isEqualTo(1);
+
+        assertThat(removed.getEffectiveRole()).isEqualTo(Role.USER);
+        assertThat(removed.getAdminRole()).isNull();
+        assertThat(removed.getAdminTeam()).isNull();
+        assertThat(removed.isGradeHead()).isFalse();
+    }
+
+    @Test
+    void 기동_정리는_관리자_테스트_이메일에_남은_학생_계정을_건드리지_않는다() {
+        ReflectionTestUtils.setField(authService, "adminEmails", List.of(" S24001@GSM.hs.kr "));
+        UserEntity listed = adminTestAccount("s24001@gsm.hs.kr");
+        when(userRepository.findAllWithAdminAccess()).thenReturn(List.of(listed));
+
+        assertThat(authService.revokeRemovedAdminTestAccounts()).isZero();
+
+        assertThat(listed.getEffectiveRole()).isEqualTo(Role.ADMIN);
+        assertThat(listed.getAdminRole()).isEqualTo(AdminRole.GENERAL_TEACHER);
+    }
+
+    @Test
+    void 기동_정리는_선생님과_VOID_계정을_건드리지_않는다() {
+        ReflectionTestUtils.setField(authService, "voidEmails", List.of("s24004@gsm.hs.kr"));
+        UserEntity teacher = adminTestAccount(TEACHER_EMAIL);
+        UserEntity voidStudent = new UserEntity("s24003@gsm.hs.kr", "보이드", null, Role.ADMIN);
+        voidStudent.updateAdminAdditionalInfo(AdminRole.VOID, "보이드", null, false);
+        UserEntity voidListed = adminTestAccount("s24004@gsm.hs.kr");
+        when(userRepository.findAllWithAdminAccess()).thenReturn(List.of(teacher, voidStudent, voidListed));
+
+        assertThat(authService.revokeRemovedAdminTestAccounts()).isZero();
+
+        assertThat(teacher.getAdminRole()).isEqualTo(AdminRole.GENERAL_TEACHER);
+        assertThat(voidStudent.getAdminRole()).isEqualTo(AdminRole.VOID);
+        assertThat(voidListed.getAdminRole()).isEqualTo(AdminRole.GENERAL_TEACHER);
+    }
+
+    private static UserEntity adminTestAccount(String email) {
+        UserEntity user = new UserEntity(email, "김학생", null, Role.ADMIN);
+        user.updateAdminAdditionalInfo(AdminRole.GENERAL_TEACHER, "김학생", "1팀", true);
+        return user;
     }
 
     @Test
@@ -740,13 +837,14 @@ class AuthServiceTest {
         assertThat(signInWithVerifiedGoogle("Void@Gmail.com", "true").role()).isEqualTo(Role.ADMIN.name());
     }
 
-    @Test
-    void Google에서_인증되지_않은_VOID_이메일은_관리자가_되지_않는다() {
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"false"})
+    void Google에서_인증되지_않은_VOID_이메일은_관리자로_가입되지_않고_403(String emailVerified) {
         givenVoidEmail();
-        when(userRepository.findByEmail("void@gmail.com")).thenReturn(Optional.empty());
 
-        assertThat(signInWithVerifiedGoogle("void@gmail.com", false).role()).isEqualTo(Role.EXTERNAL.name());
-        assertThat(signInWithVerifiedGoogle("void@gmail.com", null).role()).isEqualTo(Role.EXTERNAL.name());
+        assertUnverifiedGoogleSignInForbidden("void@gmail.com", emailVerified);
+        verify(userRepository, never()).save(any());
     }
 
     @Test
@@ -756,7 +854,23 @@ class AuthServiceTest {
         existing.updateAdminAdditionalInfo(AdminRole.VOID, "보이드", null, false);
         when(userRepository.findByEmail("void@gmail.com")).thenReturn(Optional.of(existing));
 
-        assertGoogleSignInForbidden("void@gmail.com");
+        assertUnverifiedGoogleSignInForbidden("void@gmail.com", false);
+    }
+
+    @Test
+    void Google에서_인증되지_않은_이메일은_기존_외부_사용자_계정으로_로그인할_수_없다() {
+        UserEntity existing = new UserEntity("s24001@gsm.hs.kr", "김삼학년", "3101", Role.EXTERNAL);
+        when(userRepository.findByEmail("s24001@gsm.hs.kr")).thenReturn(Optional.of(existing));
+
+        assertUnverifiedGoogleSignInForbidden("s24001@gsm.hs.kr", false);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"false"})
+    void Google에서_인증되지_않은_이메일로는_외부_사용자_계정을_만들_수_없다(String emailVerified) {
+        assertUnverifiedGoogleSignInForbidden("s24001@gsm.hs.kr", emailVerified);
+        verify(userRepository, never()).save(any());
     }
 
     @Test
@@ -983,10 +1097,21 @@ class AuthServiceTest {
         verify(refreshTokenService, never()).issue(any(), any());
     }
 
+    private void assertUnverifiedGoogleSignInForbidden(String email, Object emailVerified) {
+        assertThatThrownBy(() -> signInWithVerifiedGoogle(email, emailVerified))
+                .isInstanceOfSatisfying(AuthException.class, e -> {
+                    assertThat(e.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+                    assertThat(e.getErrorCode()).isEqualTo(AuthErrorCode.GOOGLE_EMAIL_NOT_VERIFIED);
+                });
+        verify(jwtTokenProvider, never()).createToken(any());
+        verify(refreshTokenService, never()).issue(any(), any());
+    }
+
     private Map<String, Object> googleInfo(String email, String name) {
         Map<String, Object> info = new HashMap<>();
         info.put("email", email);
         info.put("name", name);
+        info.put("email_verified", true);
         return info;
     }
 

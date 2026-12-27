@@ -13,6 +13,7 @@ import com.example.gifserverv2.domain.project.repository.ProjectMemberRepository
 import com.example.gifserverv2.domain.project.repository.ProjectRepository;
 import com.example.gifserverv2.domain.user.entity.AccountType;
 import com.example.gifserverv2.domain.user.entity.AdminRole;
+import com.example.gifserverv2.domain.user.repository.UserRepository;
 import com.example.gifserverv2.domain.user.service.ExternalProfileGuard;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
 import lombok.RequiredArgsConstructor;
@@ -44,6 +45,7 @@ public class AwardVoteService {
     private final AwardSettingService settingService;
     private final ProjectRepository projectRepository;
     private final ProjectMemberRepository projectMemberRepository;
+    private final UserRepository userRepository;
     private final ExternalProfileGuard externalProfileGuard;
     private final Clock clock;
 
@@ -63,7 +65,7 @@ public class AwardVoteService {
     }
 
     /**
-     * 검사 순서: 투표 가능한 계정 → 계정 유형 허용 → 기간 → 상 사용 → 프로젝트 존재·학년 → 자기 팀 → 외부 사용자 프로필.
+     * 검사 순서: 투표 가능한 계정 → 계정 유형 허용 → 기간 → 상 사용 → 프로젝트 존재·학년 → 자기 팀 → 다른 상에 고른 팀 → 외부 사용자 프로필.
      */
     @Transactional
     public GetAwardVoteResponse saveMyVote(AuthenticatedUser user, CreateAwardVoteRequest request) {
@@ -74,6 +76,9 @@ public class AwardVoteService {
         if (!isAllowedVoter(user)) {
             throw AwardException.voterNotAllowed();
         }
+        // 두 상의 투표가 동시에 들어와도 같은 팀 검사를 지나치지 못하게 사용자 행을 잠근다.
+        // MySQL(REPEATABLE READ)은 첫 일반 조회 때 읽을 시점이 정해지므로 다른 조회보다 먼저 잠가야 앞 요청의 표가 보인다
+        userRepository.findByIdForUpdate(user.userId());
         AccountType accountType = voterTypeOf(user);
         AwardSettingJpaEntity setting = settingService.loadOrDefault();
         if (!setting.isVoterEnabled(accountType)) {
@@ -97,6 +102,9 @@ public class AwardVoteService {
         if (projectMemberRepository.existsByProjectIdAndUserId(projectId, user.userId())) {
             throw AwardException.ownTeamVote();
         }
+        if (votedForOtherAward(user.userId(), type, projectId, setting)) {
+            throw AwardException.sameTeamVote();
+        }
         externalProfileGuard.requireCompletedProfile(user);
 
         // 기존 행 갱신은 유니크 키가 바뀌지 않아 충돌하지 않는다. 첫 투표가 동시에 두 번 들어온 경우만 flush 에서 유니크 위반이 난다.
@@ -113,6 +121,13 @@ public class AwardVoteService {
         }
 
         return buildVoteResponse(user, setting, now);
+    }
+
+    // 꺼진 상의 표는 사용자가 바꿀 수 없어서, 그 표 때문에 투표가 막히지 않게 뺀다
+    private boolean votedForOtherAward(Long userId, AwardType type, Long projectId, AwardSettingJpaEntity setting) {
+        return voteRepository.findByUserId(userId).stream()
+                .filter(vote -> vote.getType() != type && setting.isTypeEnabled(vote.getType()))
+                .anyMatch(vote -> vote.getProjectId().equals(projectId));
     }
 
     private GetAwardVoteResponse buildVoteResponse(AuthenticatedUser user, AwardSettingJpaEntity setting, LocalDateTime now) {

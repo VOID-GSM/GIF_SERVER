@@ -77,8 +77,10 @@ public class AuthController {
             이 브라우저에 이전 refresh token 쿠키가 있으면 로그인 성공 뒤 그 토큰은 폐기된다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "로그인 성공. `Set-Cookie`로 refresh token 쿠키 발급"),
-            @ApiResponse(responseCode = "400", description = "code/state 누락, 만료·재사용된 state, DataGSM 사용자 정보 오류"),
-            @ApiResponse(responseCode = "403", description = "승인되지 않은 계정, 로그인할 수 없는 계정 유형")
+            @ApiResponse(responseCode = "400", description = "code/state 누락, 만료·재사용된 state, DataGSM 사용자 정보 오류, DataGSM이 거절한 인가 코드(`DATAGSM_AUTH_CODE_INVALID`)"),
+            @ApiResponse(responseCode = "403", description = "승인되지 않은 계정, 로그인할 수 없는 계정 유형"),
+            @ApiResponse(responseCode = "502", description = "DataGSM 오류 응답(`DATAGSM_BAD_GATEWAY`)"),
+            @ApiResponse(responseCode = "503", description = "DataGSM 요청 한도 초과·연결 실패(`DATAGSM_UNAVAILABLE`)")
     })
     @GetMapping("/dg/callback")
     public ResponseEntity<OAuthSignInResponse> dgCallback(
@@ -115,7 +117,7 @@ public class AuthController {
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "로그인 성공. `Set-Cookie`로 refresh token 쿠키 발급"),
             @ApiResponse(responseCode = "400", description = "code/state 누락, 만료·재사용된 state, 이메일 정보 없음"),
-            @ApiResponse(responseCode = "403", description = "교내 계정의 Google 로그인 시도"),
+            @ApiResponse(responseCode = "403", description = "교내 계정의 Google 로그인 시도, Google에서 인증되지 않은 이메일(`GOOGLE_EMAIL_NOT_VERIFIED`)"),
             @ApiResponse(responseCode = "502", description = "Google 토큰 교환·사용자 정보 조회 실패")
     })
     @GetMapping("/google/callback")
@@ -133,8 +135,10 @@ public class AuthController {
             이 브라우저에 이전 refresh token 쿠키가 있으면 로그인 성공 뒤 그 토큰은 폐기된다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "로그인 성공. `Set-Cookie`로 refresh token 쿠키 발급"),
-            @ApiResponse(responseCode = "400", description = "필수 값 누락, 허용되지 않은 redirectUri, DataGSM 사용자 정보 오류"),
-            @ApiResponse(responseCode = "403", description = "승인되지 않은 계정, 로그인할 수 없는 계정 유형")
+            @ApiResponse(responseCode = "400", description = "필수 값 누락, 허용되지 않은 redirectUri, DataGSM 사용자 정보 오류, DataGSM이 거절한 인가 코드(`DATAGSM_AUTH_CODE_INVALID`)"),
+            @ApiResponse(responseCode = "403", description = "승인되지 않은 계정, 로그인할 수 없는 계정 유형"),
+            @ApiResponse(responseCode = "502", description = "DataGSM 오류 응답(`DATAGSM_BAD_GATEWAY`)"),
+            @ApiResponse(responseCode = "503", description = "DataGSM 요청 한도 초과·연결 실패(`DATAGSM_UNAVAILABLE`)")
     })
     @PostMapping("/signin")
     public ResponseEntity<OAuthSignInResponse> signIn(

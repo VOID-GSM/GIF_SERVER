@@ -3,6 +3,7 @@ package com.example.gifserverv2.domain.award.service;
 import com.example.gifserverv2.domain.award.dto.request.PatchAwardSettingRequest;
 import com.example.gifserverv2.domain.award.dto.response.GetAwardSettingResponse;
 import com.example.gifserverv2.domain.award.entity.AwardSettingJpaEntity;
+import com.example.gifserverv2.domain.award.entity.AwardType;
 import com.example.gifserverv2.domain.award.exception.AwardException;
 import com.example.gifserverv2.domain.award.repository.AwardSettingJpaRepository;
 import com.example.gifserverv2.domain.user.entity.AdminRole;
@@ -23,6 +24,7 @@ import java.util.Optional;
 public class AwardSettingService {
 
     private final AwardSettingJpaRepository settingRepository;
+    private final AwardResultService resultService;
     private final Clock clock;
 
     @Transactional(readOnly = true)
@@ -55,7 +57,9 @@ public class AwardSettingService {
             // 넣지 않은 쪽은 지금 연도의 기본값으로 채워 저장한다. 비워 두면 해가 바뀔 때 기본값이 다음 해로 넘어간다
             LocalDateTime startAt = request.startAt() != null ? request.startAt() : setting.getEffectiveStartAt(now);
             LocalDateTime endAt = request.endAt() != null ? request.endAt() : setting.getEffectiveEndAt(now);
-            validateMerged(setting, request, startAt, endAt, now);
+            if (!startAt.isBefore(endAt)) {
+                throw AwardException.invalidVotingPeriod();
+            }
             setting.update(
                     request.studentEnabled(), request.teacherEnabled(), request.externalEnabled(), request.worstEnabled(),
                     startAt, endAt,
@@ -67,27 +71,40 @@ public class AwardSettingService {
             } else {
                 setting = settingRepository.saveAndFlush(setting);
             }
+            for (AwardType type : AwardType.values()) {
+                syncWinnerSnapshot(setting, type, now);
+            }
+            // 투표를 다시 열면 동점이 달라질 수 있어 정해 둔 수상팀을 지운다
+            if (!setting.isVotingEnded(now)) {
+                resultService.clearTieDecisions();
+            }
             return GetAwardSettingResponse.from(setting, now);
         } catch (DataIntegrityViolationException | PessimisticLockingFailureException e) {
             throw AwardException.settingsConflict(e);
         }
     }
 
-    private static void validateMerged(AwardSettingJpaEntity current, PatchAwardSettingRequest request,
-                                       LocalDateTime startAt, LocalDateTime endAt, LocalDateTime now) {
-        if (!startAt.isBefore(endAt)) {
-            throw AwardException.invalidVotingPeriod();
-        }
-
-        boolean anyPublished = valueOr(request.popularPublished(), current.isPopularPublished())
-                || valueOr(request.worstPublished(), current.isWorstPublished());
-        if (anyPublished && !now.isAfter(endAt)) {
-            throw AwardException.publishWhileVoting();
-        }
+    /** 투표가 끝나기 전에 공개한 상의 수상팀을 투표가 끝난 뒤 확정한다. 이미 확정했으면 아무것도 하지 않는다. */
+    @Transactional
+    public void finalizePublishedWinners() {
+        LocalDateTime now = LocalDateTime.now(clock);
+        settingRepository.findByIdForUpdate(AwardSettingJpaEntity.SINGLETON_ID)
+                .filter(setting -> setting.isVotingEnded(now))
+                .ifPresent(setting -> {
+                    for (AwardType type : AwardType.values()) {
+                        syncWinnerSnapshot(setting, type, now);
+                    }
+                });
     }
 
-    private static boolean valueOr(Boolean value, boolean current) {
-        return value != null ? value : current;
+    // 투표가 끝난 뒤에는 순위 투표·팀 구성 변경으로 공개한 수상팀이 바뀌지 않도록 저장한다 (#449)
+    // 투표가 끝나기 전에 저장하면 중간 순위가 최종 결과로 굳으므로, 그동안은 저장하지 않고 실시간 순위를 보여 준다
+    private void syncWinnerSnapshot(AwardSettingJpaEntity setting, AwardType type, LocalDateTime now) {
+        if (setting.isPublished(type) && setting.isVotingEnded(now)) {
+            resultService.snapshotWinnersIfAbsent(type, now);
+        } else {
+            resultService.clearWinnerSnapshot(type);
+        }
     }
 
     private static void requireMaster(AuthenticatedUser user) {

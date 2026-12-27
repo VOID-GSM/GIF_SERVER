@@ -2,6 +2,7 @@ package com.example.gifserverv2.domain.auth.service;
 
 import com.example.gifserverv2.domain.auth.dto.request.OAuthSignInRequest;
 import com.example.gifserverv2.domain.auth.dto.response.OAuthSignInResponse;
+import com.example.gifserverv2.domain.auth.exception.AuthException;
 import com.example.gifserverv2.domain.user.entity.AccountType;
 import com.example.gifserverv2.domain.user.entity.AdminRole;
 import com.example.gifserverv2.domain.user.entity.Role;
@@ -86,10 +87,7 @@ public class AuthService {
         assertAllowedRedirectUri(redirectUri);
 
         try {
-            TokenResponse tokenResponse = dataGsmOAuthClient.exchangeCodeForToken(
-                    authCode,
-                    redirectUri,
-                    codeVerifier);
+            TokenResponse tokenResponse = exchangeCodeForToken(authCode, redirectUri, codeVerifier);
             UserInfo userInfo = dataGsmOAuthClient.getUserInfo(tokenResponse.getAccessToken());
 
             String email = userInfo.getEmail();
@@ -186,9 +184,30 @@ public class AuthService {
                 return new SignInResult(toSignInResponse(jwtTokenProvider.createToken(user), user), refreshToken);
             });
         } catch (DataGsmException e) {
-            log.warn("DataGSM OAuth error: status={}, message={}", e.getStatusCode(), e.getMessage());
-            throw new ResponseStatusException(resolveStatus(e.getStatusCode()), "OAuth 인증에 실패했습니다.", e);
+            throw toDataGsmFailure(e, false);
         }
+    }
+
+    private TokenResponse exchangeCodeForToken(String authCode, String redirectUri, String codeVerifier) {
+        try {
+            return dataGsmOAuthClient.exchangeCodeForToken(authCode, redirectUri, codeVerifier);
+        } catch (DataGsmException e) {
+            throw toDataGsmFailure(e, true);
+        }
+    }
+
+    // DataGSM 상태를 그대로 내보내면 401·429·5xx가 우리 세션 만료나 우리 서버 장애로 읽히므로 바꿔서 응답한다
+    private AuthException toDataGsmFailure(DataGsmException e, boolean codeExchange) {
+        log.warn("DataGSM OAuth error: codeExchange={}, status={}, errorCode={}, message={}",
+                codeExchange, e.getStatusCode(), e.getErrorCode(), e.getMessage());
+        int status = e.getStatusCode();
+        if (!e.hasStatusCode() || status == HttpStatus.TOO_MANY_REQUESTS.value()) {
+            return AuthException.dataGsmUnavailable();
+        }
+        if (codeExchange && status >= 400 && status < 500) {
+            return AuthException.dataGsmAuthCodeInvalid();
+        }
+        return AuthException.dataGsmBadGateway();
     }
 
     @Transactional
@@ -200,9 +219,14 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Google 사용자 이메일을 가져오지 못했습니다.");
         }
 
+        if (!isEmailVerified(userInfo)) {
+            log.warn("Google login blocked for unverified email: email='{}'", email);
+            throw AuthException.googleEmailNotVerified();
+        }
+
         String displayName = (name != null && !name.isBlank()) ? name : email.split("@")[0];
 
-        UserEntity user = isVoidEmail(email) && isEmailVerified(userInfo)
+        UserEntity user = isVoidEmail(email)
                 ? findOrCreateVoidAdmin(email, displayName)
                 : findOrCreateExternalUser(email, displayName);
         return issueSignIn(user, previousRefreshToken);
@@ -236,6 +260,32 @@ public class AuthService {
                 null);
     }
 
+    /**
+     * APP_ADMIN_EMAILS에서 빠진 학생 이메일 계정에 남은 선생님 권한을 회수한다.
+     * 목록은 재기동해야 바뀌므로 기동할 때 부르면 다음 DataGSM 로그인을 기다리지 않는다.
+     */
+    @Transactional
+    public int revokeRemovedAdminTestAccounts() {
+        List<UserEntity> removed = userRepository.findAllWithAdminAccess().stream()
+                .filter(this::isRemovedAdminTestAccount)
+                .toList();
+        for (UserEntity user : removed) {
+            log.warn("[AdminTest] Revoking teacher role of student account removed from APP_ADMIN_EMAILS: userId={}, email='{}'",
+                    user.getId(), user.getEmail());
+            user.revokeAdminRole(Role.USER);
+        }
+        return removed.size();
+    }
+
+    private boolean isRemovedAdminTestAccount(UserEntity user) {
+        String email = user.getEmail();
+        return email != null
+                && STUDENT_EMAIL.matcher(email.trim().toLowerCase(Locale.ROOT)).matches()
+                && user.getAdminRole() != AdminRole.VOID
+                && !isAdminTestEmail(email)
+                && !isVoidEmail(email);
+    }
+
     @Transactional(readOnly = true)
     public UserEntity requireUser(Long userId) {
         return userRepository.findById(userId)
@@ -257,11 +307,6 @@ public class AuthService {
         if (!allowed.contains(redirectUri)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "허용되지 않은 redirectUri입니다.");
         }
-    }
-
-    private HttpStatus resolveStatus(int statusCode) {
-        HttpStatus resolved = HttpStatus.resolve(statusCode);
-        return resolved != null ? resolved : HttpStatus.BAD_GATEWAY;
     }
 
     private UserEntity findOrCreateVoidAdmin(String email, String name) {

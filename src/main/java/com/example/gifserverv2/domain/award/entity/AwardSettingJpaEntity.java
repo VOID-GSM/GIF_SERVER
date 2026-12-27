@@ -91,6 +91,10 @@ public class AwardSettingJpaEntity {
         return !now.isBefore(getEffectiveStartAt(now)) && !now.isAfter(getEffectiveEndAt(now));
     }
 
+    public boolean isVotingEnded(LocalDateTime now) {
+        return now.isAfter(getEffectiveEndAt(now));
+    }
+
     /** 실제로 적용되는 투표 시작 시각. 저장되지 않았으면 기본값 */
     public LocalDateTime getEffectiveStartAt(LocalDateTime now) {
         return startAt != null ? startAt : defaultStartAt(defaultYear(now));

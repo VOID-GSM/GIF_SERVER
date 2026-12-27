@@ -47,9 +47,9 @@ public class ScoreNoticeController {
             - `popular`: 성적 공지가 발행(`isPublished=true`)되고 MASTER가 공개했을 때만 담긴다. 그 전에는 null.
             - `worst`: MASTER가 공개하면 성적 공지 유무(`isPublished`)와 상관없이 담긴다. 그 전에는 null.
             - 수상팀만 담는다(탈락팀 득표·선생님 심사 값은 공개하지 않는다). 순서는 학년 1 → 2, 학년 안에서 프로젝트 ID 순.
-            - 인기상은 득표 → 선생님 심사 총점 → 1등 표 → 2등 표 순으로 정하고, 넷이 모두 같으면 공동 수상. 워스트상은 득표가 같으면 모두 수상. 공동 수상이면 `isTied=true`.
+            - 인기상은 득표 → 선생님 심사 총점 → 1등 표 → 2등 표 순으로 정하고, 넷이 모두 같으면 공동 수상. 워스트상은 득표가 같으면 모두 수상. 공동 수상이면 `isTied=true`. 동점에서 MASTER가 한 팀을 정했으면 그 팀만 담고 `isTied=false`.
             - 득표수 공개(`showVoteCount`)를 끄면 `voteCount`·`voteRate`는 null.
-            - 조회 시점에 실시간으로 계산한다(공개는 투표 종료 후에만 가능하다).""")
+            - 투표가 끝나기 전에 공개했으면 끝날 때까지 실시간 1위이고, 투표가 끝나면 그때의 수상팀으로 확정한다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
             @ApiResponse(responseCode = "401", description = "로그인하지 않음"),

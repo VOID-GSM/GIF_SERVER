@@ -1,13 +1,18 @@
 package com.example.gifserverv2.domain.award.service;
 
 import com.example.gifserverv2.global.config.ClockConfig;
+import com.example.gifserverv2.domain.award.dto.request.CreateAwardWinnerRequest;
+import com.example.gifserverv2.domain.award.dto.request.PatchAwardSettingRequest;
 import com.example.gifserverv2.domain.award.dto.response.GetAwardResultEntryResponse;
 import com.example.gifserverv2.domain.award.dto.response.GetAwardResultResponse;
 import com.example.gifserverv2.domain.award.dto.response.GetAwardWinnerResponse;
 import com.example.gifserverv2.domain.award.dto.response.GetAwardWinnersResponse;
+import com.example.gifserverv2.domain.award.entity.AwardSettingJpaEntity;
 import com.example.gifserverv2.domain.award.entity.AwardType;
 import com.example.gifserverv2.domain.award.entity.AwardVoteJpaEntity;
 import com.example.gifserverv2.domain.award.repository.AwardSettingJpaRepository;
+import com.example.gifserverv2.domain.award.repository.AwardTieDecisionJpaRepository;
+import com.example.gifserverv2.domain.award.repository.AwardWinnerSnapshotJpaRepository;
 import com.example.gifserverv2.domain.award.repository.AwardVoteJpaRepository;
 import com.example.gifserverv2.domain.award.service.AwardTestFixture.Team;
 import com.example.gifserverv2.domain.project.repository.ProjectMemberRepository;
@@ -48,7 +53,7 @@ import static org.assertj.core.api.Assertions.tuple;
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
-@Import({AwardResultService.class, AwardSettingService.class, ClockConfig.class, TeacherRankVoteService.class,
+@Import({AwardResultService.class, AwardSettingService.class, AwardTieDecisionService.class, ClockConfig.class, TeacherRankVoteService.class,
         EvaluationPeriodService.class, ScoreSupport.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class AwardResultServiceTest {
@@ -56,6 +61,10 @@ class AwardResultServiceTest {
     @Autowired AwardResultService service;
     @Autowired AwardVoteJpaRepository voteRepository;
     @Autowired AwardSettingJpaRepository settingRepository;
+    @Autowired AwardWinnerSnapshotJpaRepository snapshotRepository;
+    @Autowired AwardTieDecisionJpaRepository tieDecisionRepository;
+    @Autowired AwardTieDecisionService tieDecisionService;
+    @Autowired AwardSettingService settingService;
     @Autowired TeacherRankVoteJpaRepository teacherVoteRepository;
     @Autowired ProjectRepository projectRepository;
     @Autowired ProjectMemberRepository memberRepository;
@@ -87,6 +96,8 @@ class AwardResultServiceTest {
         voteRepository.deleteAll();
         teacherVoteRepository.deleteAll();
         settingRepository.deleteAll();
+        snapshotRepository.deleteAll();
+        tieDecisionRepository.deleteAll();
         noticeRepository.deleteAll();
         memberRepository.deleteAll();
         projectRepository.deleteAll();
@@ -284,6 +295,217 @@ class AwardResultServiceTest {
                 .extracting(GetAwardWinnerResponse::projectId, GetAwardWinnerResponse::voteCount,
                         GetAwardWinnerResponse::voteRate)
                 .containsExactly(tuple(c.projectId(), null, null));
+    }
+
+    @Test
+    void 공개한_뒤_순위_투표를_바꿔도_공개된_수상팀이_그대로다() {
+        votes(AwardType.POPULAR, 1, a.projectId(), 2, AccountType.STUDENT);
+        votes(AwardType.POPULAR, 1, b.projectId(), 2, AccountType.STUDENT);
+        teacherVote(1L, 1, 1, a.projectId());
+        publish(true);
+
+        teacherVoteRepository.deleteAll();
+        teacherVote(1L, 1, 1, b.projectId());
+
+        assertThat(service.getResult(admin, AwardType.POPULAR, 1).winnerProjectIds()).containsExactly(b.projectId());
+        assertThat(service.getPublishedWinners(AwardType.POPULAR))
+                .extracting(GetAwardWinnerResponse::grade, GetAwardWinnerResponse::projectId,
+                        GetAwardWinnerResponse::name, GetAwardWinnerResponse::voteCount, GetAwardWinnerResponse::isTied)
+                .containsExactly(tuple(1, a.projectId(), "A팀프로젝트", null, false));
+    }
+
+    @Test
+    void 공개한_뒤_득표수_공개를_켜면_공개할_때의_득표수를_보여준다() {
+        votes(AwardType.POPULAR, 1, a.projectId(), 3, AccountType.STUDENT);
+        votes(AwardType.POPULAR, 1, b.projectId(), 1, AccountType.STUDENT);
+        publish(true);
+        votes(AwardType.POPULAR, 1, b.projectId(), 5, AccountType.STUDENT);
+
+        settingService.patchSettings(admin, new PatchAwardSettingRequest(null, null, null, null,
+                null, null, null, null, true));
+
+        assertThat(service.getPublishedWinners(AwardType.POPULAR))
+                .extracting(GetAwardWinnerResponse::projectId, GetAwardWinnerResponse::voteCount,
+                        GetAwardWinnerResponse::voteRate)
+                .containsExactly(tuple(a.projectId(), 3, 75.0));
+    }
+
+    @Test
+    void 공개를_끄면_저장한_수상팀을_지우고_다시_공개하면_그때_값으로_저장한다() {
+        votes(AwardType.POPULAR, 1, a.projectId(), 2, AccountType.STUDENT);
+        votes(AwardType.POPULAR, 1, b.projectId(), 2, AccountType.STUDENT);
+        teacherVote(1L, 1, 1, a.projectId());
+        publish(true);
+
+        publish(false);
+        assertThat(snapshotRepository.count()).isZero();
+        assertThat(service.getPublishedWinners(AwardType.POPULAR)).isNull();
+
+        teacherVoteRepository.deleteAll();
+        teacherVote(1L, 1, 1, b.projectId());
+        publish(true);
+
+        assertThat(service.getPublishedWinners(AwardType.POPULAR))
+                .extracting(GetAwardWinnerResponse::projectId)
+                .containsExactly(b.projectId());
+    }
+
+    @Test
+    void 투표_중에_공개하면_실시간_1위를_보여주고_투표가_끝나면_확정한다() {
+        LocalDateTime now = LocalDateTime.now();
+        period(now.minusHours(1), now.plusHours(1));
+        publish(true);
+        assertThat(service.getPublishedWinners(AwardType.POPULAR)).isEmpty();
+
+        votes(AwardType.POPULAR, 1, a.projectId(), 1, AccountType.STUDENT);
+        settingService.finalizePublishedWinners();
+        assertThat(publishedProjectIds()).containsExactly(a.projectId());
+
+        votes(AwardType.POPULAR, 1, b.projectId(), 2, AccountType.STUDENT);
+        assertThat(publishedProjectIds()).containsExactly(b.projectId());
+        assertThat(snapshotRepository.count()).isZero();
+
+        endVotingWithoutPatch(now.minusMinutes(1));
+        settingService.finalizePublishedWinners();
+        assertThat(snapshotRepository.count()).isEqualTo(1);
+
+        votes(AwardType.POPULAR, 1, a.projectId(), 5, AccountType.STUDENT);
+        settingService.finalizePublishedWinners();
+        assertThat(publishedProjectIds()).containsExactly(b.projectId());
+    }
+
+    @Test
+    void 확정한_뒤_종료_시각을_미래로_옮기면_다시_실시간으로_보여준다() {
+        votes(AwardType.POPULAR, 1, a.projectId(), 1, AccountType.STUDENT);
+        publish(true);
+        assertThat(snapshotRepository.count()).isEqualTo(1);
+
+        period(null, LocalDateTime.now().plusHours(1));
+        votes(AwardType.POPULAR, 1, b.projectId(), 2, AccountType.STUDENT);
+
+        assertThat(snapshotRepository.count()).isZero();
+        assertThat(publishedProjectIds()).containsExactly(b.projectId());
+    }
+
+    @Test
+    void 공개하지_않은_상은_투표가_끝나도_확정하지_않는다() {
+        votes(AwardType.POPULAR, 1, a.projectId(), 1, AccountType.STUDENT);
+
+        settingService.finalizePublishedWinners();
+
+        assertThat(snapshotRepository.count()).isZero();
+    }
+
+    @Test
+    void 공개한_뒤_동점_수상팀을_정하고_바꾸고_취소하면_공개된_수상팀에_바로_반영된다() {
+        votes(AwardType.POPULAR, 1, a.projectId(), 2, AccountType.STUDENT);
+        votes(AwardType.POPULAR, 1, b.projectId(), 2, AccountType.STUDENT);
+        votes(AwardType.POPULAR, 2, d2.projectId(), 1, AccountType.STUDENT);
+        publish(true);
+        assertThat(publishedProjectIds()).containsExactly(a.projectId(), b.projectId(), d2.projectId());
+
+        decide(AwardType.POPULAR, 1, a.projectId());
+        GetAwardResultResponse decided = decide(AwardType.POPULAR, 1, b.projectId());
+
+        assertThat(decided.winnerProjectIds()).containsExactly(b.projectId());
+        assertThat(decided.tiedProjectIds()).containsExactly(a.projectId(), b.projectId());
+        assertThat(decided.decidedProjectId()).isEqualTo(b.projectId());
+        assertThat(decided.entries()).filteredOn(GetAwardResultEntryResponse::isWinner)
+                .extracting(GetAwardResultEntryResponse::projectId).containsExactly(b.projectId());
+        assertThat(tieDecisionRepository.count()).isEqualTo(1);
+        assertThat(service.getPublishedWinners(AwardType.POPULAR))
+                .extracting(GetAwardWinnerResponse::projectId, GetAwardWinnerResponse::isTied)
+                .containsExactly(tuple(b.projectId(), false), tuple(d2.projectId(), false));
+
+        tieDecisionService.cancelDecision(admin, AwardType.POPULAR, 1);
+        assertThat(publishedProjectIds()).containsExactly(a.projectId(), b.projectId(), d2.projectId());
+        assertThat(service.getResult(admin, AwardType.POPULAR, 1).decidedProjectId()).isNull();
+    }
+
+    @Test
+    void 워스트상_동점을_공개_전에_정하면_공개할_때_그_팀만_보인다() {
+        votes(AwardType.WORST, 1, a.projectId(), 1, AccountType.STUDENT);
+        votes(AwardType.WORST, 1, b.projectId(), 1, AccountType.STUDENT);
+        decide(AwardType.WORST, 1, a.projectId());
+
+        settingService.patchSettings(admin, new PatchAwardSettingRequest(null, null, null, null,
+                null, null, null, true, null));
+
+        assertThat(service.getPublishedWinners(AwardType.WORST))
+                .extracting(GetAwardWinnerResponse::projectId).containsExactly(a.projectId());
+    }
+
+    @Test
+    void 동점이_아니거나_동점_팀이_아니면_수상팀을_정할_수_없다() {
+        votes(AwardType.POPULAR, 1, a.projectId(), 2, AccountType.STUDENT);
+        votes(AwardType.POPULAR, 1, b.projectId(), 2, AccountType.STUDENT);
+        assertAwardError(() -> decide(AwardType.POPULAR, 1, c.projectId()), HttpStatus.BAD_REQUEST, "PROJECT_NOT_TIED");
+        assertAwardError(() -> decide(AwardType.WORST, 1, a.projectId()), HttpStatus.CONFLICT, "NOT_TIED");
+
+        teacherVote(1L, 1, 1, b.projectId());
+        assertAwardError(() -> decide(AwardType.POPULAR, 1, a.projectId()), HttpStatus.CONFLICT, "NOT_TIED");
+        assertThat(tieDecisionRepository.count()).isZero();
+    }
+
+    @Test
+    void 정한_뒤_심사_결과로_동점이_풀리면_정한_팀을_적용하지_않는다() {
+        votes(AwardType.POPULAR, 1, a.projectId(), 2, AccountType.STUDENT);
+        votes(AwardType.POPULAR, 1, b.projectId(), 2, AccountType.STUDENT);
+        decide(AwardType.POPULAR, 1, a.projectId());
+
+        teacherVote(1L, 1, 1, b.projectId());
+
+        GetAwardResultResponse result = service.getResult(admin, AwardType.POPULAR, 1);
+        assertThat(result.winnerProjectIds()).containsExactly(b.projectId());
+        assertThat(result.decidedProjectId()).isNull();
+    }
+
+    @Test
+    void 투표가_끝나기_전에는_정할_수_없고_투표를_다시_열면_정한_팀을_지운다() {
+        votes(AwardType.WORST, 1, a.projectId(), 1, AccountType.STUDENT);
+        votes(AwardType.WORST, 1, b.projectId(), 1, AccountType.STUDENT);
+        decide(AwardType.WORST, 1, a.projectId());
+
+        period(null, LocalDateTime.now().plusHours(1));
+
+        assertThat(tieDecisionRepository.count()).isZero();
+        assertAwardError(() -> decide(AwardType.WORST, 1, a.projectId()), HttpStatus.CONFLICT, "VOTING_NOT_ENDED");
+    }
+
+    @Test
+    void MASTER가_아니면_수상팀을_정하거나_취소할_수_없다() {
+        for (AdminRole role : List.of(AdminRole.GENERAL_TEACHER, AdminRole.MAJOR_TEACHER, AdminRole.VOID)) {
+            AuthenticatedUser caller = teacher(2L, role);
+            assertAwardError(() -> tieDecisionService.decideWinner(caller,
+                            new CreateAwardWinnerRequest(AwardType.WORST, 1, a.projectId())),
+                    HttpStatus.FORBIDDEN, "RESULT_FORBIDDEN");
+            assertAwardError(() -> tieDecisionService.cancelDecision(caller, AwardType.WORST, 1),
+                    HttpStatus.FORBIDDEN, "RESULT_FORBIDDEN");
+        }
+    }
+
+    private GetAwardResultResponse decide(AwardType type, int grade, Long projectId) {
+        return tieDecisionService.decideWinner(admin, new CreateAwardWinnerRequest(type, grade, projectId));
+    }
+
+    private List<Long> publishedProjectIds() {
+        return service.getPublishedWinners(AwardType.POPULAR).stream().map(GetAwardWinnerResponse::projectId).toList();
+    }
+
+    private void period(LocalDateTime startAt, LocalDateTime endAt) {
+        settingService.patchSettings(admin, new PatchAwardSettingRequest(null, null, null, null,
+                startAt, endAt, null, null, null));
+    }
+
+    private void endVotingWithoutPatch(LocalDateTime endAt) {
+        AwardSettingJpaEntity setting = settingRepository.findAll().get(0);
+        setting.update(null, null, null, null, null, endAt, null, null, null, admin.userId(), LocalDateTime.now());
+        settingRepository.save(setting);
+    }
+
+    private void publish(boolean popularPublished) {
+        settingService.patchSettings(admin, new PatchAwardSettingRequest(null, null, null, null,
+                null, null, popularPublished, null, null));
     }
 
     private void votes(AwardType type, int grade, Long projectId, int count, AccountType accountType) {

@@ -4,6 +4,10 @@ import com.example.gifserverv2.domain.award.dto.request.PatchAwardSettingRequest
 import com.example.gifserverv2.domain.award.dto.response.GetAwardSettingResponse;
 import com.example.gifserverv2.domain.award.entity.AwardSettingJpaEntity;
 import com.example.gifserverv2.domain.award.repository.AwardSettingJpaRepository;
+import com.example.gifserverv2.domain.award.repository.AwardWinnerSnapshotJpaRepository;
+import com.example.gifserverv2.domain.score.service.EvaluationPeriodService;
+import com.example.gifserverv2.domain.score.service.ScoreSupport;
+import com.example.gifserverv2.domain.score.service.TeacherRankVoteService;
 import com.example.gifserverv2.domain.user.entity.AdminRole;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
 import org.junit.jupiter.api.AfterEach;
@@ -29,12 +33,14 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
-@Import({AwardSettingService.class, MutableClock.Config.class})
+@Import({AwardSettingService.class, AwardResultService.class, TeacherRankVoteService.class, EvaluationPeriodService.class,
+        ScoreSupport.class, MutableClock.Config.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class AwardSettingServiceTest {
 
     @Autowired AwardSettingService service;
     @Autowired AwardSettingJpaRepository settingRepository;
+    @Autowired AwardWinnerSnapshotJpaRepository snapshotRepository;
     @Autowired MutableClock clock;
 
     private final AuthenticatedUser master = teacher(1L, AdminRole.MASTER);
@@ -43,6 +49,7 @@ class AwardSettingServiceTest {
     void tearDown() {
         clock.reset();
         settingRepository.deleteAll();
+        snapshotRepository.deleteAll();
     }
 
     @Test
@@ -187,23 +194,21 @@ class AwardSettingServiceTest {
     }
 
     @Test
-    void 투표가_끝나기_전에는_결과를_공개할_수_없고_끝난_뒤에는_된다() {
+    void 투표_시작_전과_투표_중에도_결과를_공개할_수_있고_공개_중에_종료_시각을_미래로_옮길_수_있다() {
         LocalDateTime now = LocalDateTime.now();
+        service.patchSettings(master, period(now.plusHours(1), now.plusHours(2)));
+        assertThat(service.patchSettings(master, publish(true, null)).popularPublished()).isTrue();
+
         service.patchSettings(master, period(now.minusHours(1), now.plusHours(1)));
-        assertAwardError(() -> service.patchSettings(master, publish(true, null)),
-                HttpStatus.CONFLICT, "PUBLISH_WHILE_VOTING");
-        assertAwardError(() -> service.patchSettings(master, publish(null, true)),
-                HttpStatus.CONFLICT, "PUBLISH_WHILE_VOTING");
+        GetAwardSettingResponse published = service.patchSettings(master, publish(null, true));
+        assertThat(published.popularPublished()).isTrue();
+        assertThat(published.worstPublished()).isTrue();
+        assertThat(published.isOpen()).isTrue();
 
         service.patchSettings(master, period(now.minusHours(2), now.minusHours(1)));
-        GetAwardSettingResponse published = service.patchSettings(master, publish(true, null));
-        assertThat(published.popularPublished()).isTrue();
-        assertThat(published.worstPublished()).isFalse();
-
-        assertAwardError(() -> service.patchSettings(master, period(null, now.plusHours(1))),
-                HttpStatus.CONFLICT, "PUBLISH_WHILE_VOTING");
-        assertThat(settingRepository.findAll()).singleElement()
-                .satisfies(saved -> assertThat(saved.getEndAt()).isBefore(now));
+        GetAwardSettingResponse reopened = service.patchSettings(master, period(null, now.plusHours(1)));
+        assertThat(reopened.isOpen()).isTrue();
+        assertThat(reopened.popularPublished()).isTrue();
     }
 
     private static PatchAwardSettingRequest empty() {
