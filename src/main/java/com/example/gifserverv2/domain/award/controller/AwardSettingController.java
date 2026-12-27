@@ -82,6 +82,7 @@ public class AwardSettingController {
             - 순위는 1, 1, 3 방식이고 같은 순위끼리는 프로젝트 ID 오름차순이다.
             - 득표율 = 득표수 × 100 / `totalVotes`, 소수 첫째 자리 반올림. 표가 없으면 `winnerProjectIds=[]`, 모든 득표율 0.0.
             - 학년에서 빠진 팀에 들어간 표는 세지 않는다. 투표자 유형을 꺼도 그 유형이 이미 한 표는 센다.
+            - 심사 결과는 선생님 순위 투표의 실시간 득표라 아이디어 페스티벌 담당(`adminRole=MASTER`)에게만 보여 준다. 그 밖의 관리자에게는 인기상도 `judging*` 필드가 null이고, `rank`·`isTied`·순서를 득표수로만 매긴다(득표가 같으면 공동 순위, 프로젝트 ID 오름차순). 수상팀(`winnerProjectIds`·`isWinner`)과 `decidedByJudging`은 심사까지 반영한 실제 결과 그대로다. 그래서 `rank=1`·`isTied=true`여도 수상하지 않은 팀이 있을 수 있으니 수상 여부는 `isWinner`로 판단한다.
             관리자 중 역할(adminRole)이 있는 계정만 호출할 수 있다. VOID 계정도 조회할 수 있고, 역할이 아직 없는 관리자는 403 `RESULT_FORBIDDEN`. 검사 순서: 파라미터 형식 → 역할 확인 → grade 1·2.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
