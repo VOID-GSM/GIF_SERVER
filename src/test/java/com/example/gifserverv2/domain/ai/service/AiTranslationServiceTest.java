@@ -55,6 +55,76 @@ class AiTranslationServiceTest {
     }
 
     @Test
+    void 번역_규칙에_입력_틀을_출력하지_말라는_규칙이_있다() {
+        given(openAiService.isConfigured()).willReturn(true);
+        given(openAiService.generate(anyString(), anyString(), anyInt(), eq(false)))
+                .willReturn(new ChatResult("GIFです。", false));
+
+        service.translateToJapanese("GIF입니다.", List.of("GIF"));
+
+        ArgumentCaptor<String> systemPrompt = ArgumentCaptor.forClass(String.class);
+        verify(openAiService).generate(systemPrompt.capture(), anyString(), anyInt(), eq(false));
+        assertThat(systemPrompt.getValue()).contains("<keep>·<text> 태그와 <keep> 블록은 출력하지 않는다");
+    }
+
+    @Test
+    void 입력_틀이_붙은_번역은_keep_블록과_text_태그를_지운다() {
+        given(openAiService.isConfigured()).willReturn(true);
+        given(openAiService.generate(anyString(), anyString(), anyInt(), eq(false)))
+                .willReturn(new ChatResult("<keep>\nタケバワットション\n콩순이のリズム教室\n</keep>\n\n<text>\nタケバワットションは、学校の寮です。\n\n- 項目\n</text>\n", false));
+
+        assertThat(service.translateToJapanese("탁배왓숑은 학교 기숙사입니다.\n\n- 항목", List.of("탁배왓숑")))
+                .isEqualTo("タケバワットションは、学校の寮です。\n\n- 項目");
+    }
+
+    @Test
+    void 입력_틀은_한쪽만_남아도_지운다() {
+        assertThat(AiTranslationService.stripInputWrapper("<text>\n本文です。")).isEqualTo("本文です。");
+        assertThat(AiTranslationService.stripInputWrapper("本文です。\n</text>")).isEqualTo("本文です。");
+        assertThat(AiTranslationService.stripInputWrapper("<keep>\r\nGIF\r\n</keep>\r\n本文です。")).isEqualTo("本文です。");
+    }
+
+    @Test
+    void keep_블록이_줄바꿈_없이_시작하거나_한_줄이어도_지운다() {
+        assertThat(AiTranslationService.stripInputWrapper("<keep>GIF\nVOID\n</keep>\n\n<text>\n本文です。\n</text>"))
+                .isEqualTo("本文です。");
+        assertThat(AiTranslationService.stripInputWrapper("<keep>GIF, VOID</keep>\n\n<text>\n本文です。\n</text>"))
+                .isEqualTo("本文です。");
+    }
+
+    @Test
+    void 닫히지_않은_keep_블록은_본문의_keep까지_삼키지_않는다() {
+        assertThat(AiTranslationService.stripInputWrapper("<keep>\nGIF\n\nGIFは<keep>VOID</keep>のサービスです。"))
+                .endsWith("GIFはVOIDのサービスです。");
+    }
+
+    @Test
+    void 입력_틀이_없는_번역은_그대로_둔다() {
+        String translated = "GIFは運営プラットフォームです。\n\n## 機能\n- `<div>` を使う";
+
+        assertThat(AiTranslationService.stripInputWrapper(translated)).isEqualTo(translated);
+    }
+
+    @Test
+    void 본문_중간의_한_줄짜리_keep은_태그만_지우고_글자는_남긴다() {
+        assertThat(AiTranslationService.stripInputWrapper("<keep>GIF</keep>は<keep>VOID</keep>チームのサービスです。"))
+                .isEqualTo("GIFはVOIDチームのサービスです。");
+        assertThat(AiTranslationService.stripInputWrapper("<text>\n<keep>GIF</keep>は運営です。\n</text>"))
+                .isEqualTo("GIFは運営です。");
+    }
+
+    @Test
+    void 틀만_있고_번역문이_없으면_실패로_본다() {
+        given(openAiService.isConfigured()).willReturn(true);
+        given(openAiService.generate(anyString(), anyString(), anyInt(), eq(false)))
+                .willReturn(new ChatResult("<keep>\nGIF\n</keep>\n\n<text>\n</text>", false));
+
+        assertThatThrownBy(() -> service.translateToJapanese("GIF", List.of("GIF")))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("번역 결과가 비어 있습니다.");
+    }
+
+    @Test
     void 잘린_번역은_실패로_본다() {
         given(openAiService.isConfigured()).willReturn(true);
         given(openAiService.generate(anyString(), anyString(), anyInt(), anyBoolean()))

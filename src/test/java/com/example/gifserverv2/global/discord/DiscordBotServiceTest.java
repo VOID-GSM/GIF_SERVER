@@ -126,6 +126,13 @@ class DiscordBotServiceTest {
     }
 
     @Test
+    void 바로가기_문구를_지정하면_그_문구로_링크를_붙인다() {
+        discordBotService.sendNotice("제목", "내용", "https://gif.io.kr/rank", "순위 확인하러 가기", List.of());
+
+        assertThat(sentMessage()).isEqualTo("# 제목\n내용\n\n[순위 확인하러 가기](<https://gif.io.kr/rank>)");
+    }
+
+    @Test
     void 메시지_길이_제한을_넘어도_링크는_남기고_본문을_자른다() {
         String link = "\n\n[공지 보러 가기](<https://gif.io.kr/notice/1>)";
 

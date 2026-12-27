@@ -18,6 +18,10 @@ public interface RefreshTokenJpaRepository extends JpaRepository<RefreshTokenJpa
     @Query("select t from RefreshTokenJpaEntity t where t.tokenHash = :tokenHash")
     Optional<RefreshTokenJpaEntity> findByTokenHashForUpdate(@Param("tokenHash") String tokenHash);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from RefreshTokenJpaEntity t where t.id = :id")
+    Optional<RefreshTokenJpaEntity> findByIdForUpdate(@Param("id") Long id);
+
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update RefreshTokenJpaEntity t set t.revokedAt = :now, t.revokeReason = :reason "
             + "where t.userId = :userId and t.revokedAt is null")

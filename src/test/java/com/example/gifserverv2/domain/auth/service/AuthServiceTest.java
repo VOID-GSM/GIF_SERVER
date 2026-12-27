@@ -470,10 +470,62 @@ class AuthServiceTest {
     }
 
     @Test
-    void 삼학년_학생은_기존처럼_403() {
-        givenUserInfo(studentInfo(3, 3101));
+    void 삼학년_학생은_학번_없는_외부_사용자로_가입된다() {
+        givenUserInfo(studentInfo(3, 3101, StudentRole.STUDENT_COUNCIL));
+        when(userRepository.findByEmail("student@gsm.hs.kr")).thenReturn(Optional.empty());
 
-        assertSignInFails(HttpStatus.FORBIDDEN);
+        OAuthSignInResponse response = signIn();
+
+        assertThat(response.role()).isEqualTo(Role.EXTERNAL.name());
+        assertThat(response.accountType()).isEqualTo(AccountType.EXTERNAL.name());
+        assertThat(response.name()).isEqualTo("김학생");
+        assertThat(response.studentNumber()).isNull();
+        assertThat(response.grade()).isNull();
+        assertThat(response.studentCouncil()).isFalse();
+    }
+
+    @Test
+    void 삼학년이_된_기존_학생_계정은_학번을_유지한_채_외부_사용자로_전환된다() {
+        UserEntity existing = new UserEntity("student@gsm.hs.kr", "김학생", "2101", Role.USER, "2");
+        existing.updateClientAdditionalInfo(ClientRole.LEADER);
+        existing.updateStudentCouncil(true);
+        givenUserInfo(studentInfo(3, 3101, StudentRole.STUDENT_COUNCIL));
+        when(userRepository.findByEmail("student@gsm.hs.kr")).thenReturn(Optional.of(existing));
+
+        OAuthSignInResponse response = signIn();
+
+        assertThat(response.role()).isEqualTo(Role.EXTERNAL.name());
+        assertThat(existing.getEffectiveRole()).isEqualTo(Role.EXTERNAL);
+        assertThat(existing.getClientRole()).isNull();
+        assertThat(existing.isStudentCouncil()).isFalse();
+        assertThat(existing.getStudentNumber()).isEqualTo("2101");
+        assertThat(existing.getGrade()).isEqualTo("2");
+    }
+
+    @Test
+    void 삼학년_학생_계정에_남은_관리자_권한은_회수한다() {
+        UserEntity existing = new UserEntity("student@gsm.hs.kr", "김학생", "2101", Role.ADMIN, "2");
+        existing.updateAdminAdditionalInfo(AdminRole.GENERAL_TEACHER, "김학생", "1팀", true);
+        givenUserInfo(studentInfo(3, 3101));
+        when(userRepository.findByEmail("student@gsm.hs.kr")).thenReturn(Optional.of(existing));
+
+        signIn();
+
+        assertThat(existing.getEffectiveRole()).isEqualTo(Role.EXTERNAL);
+        assertThat(existing.getAdminRole()).isNull();
+        assertThat(existing.isGradeHead()).isFalse();
+    }
+
+    @Test
+    void VOID_이메일인_삼학년은_VOID_관리자로_로그인된다() {
+        ReflectionTestUtils.setField(authService, "voidEmails", List.of("student@gsm.hs.kr"));
+        givenUserInfo(studentInfo(3, 3101));
+        when(userRepository.findByEmail("student@gsm.hs.kr")).thenReturn(Optional.empty());
+
+        OAuthSignInResponse response = signIn();
+
+        assertThat(response.role()).isEqualTo(Role.ADMIN.name());
+        assertThat(response.adminRole()).isEqualTo(AdminRole.VOID.name());
     }
 
     @Test

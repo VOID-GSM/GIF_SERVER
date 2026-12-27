@@ -92,13 +92,13 @@ public class ScoreNoticeService {
     }
 
     /**
-     * 역할(adminRole)이 부여된 관리자는 실시간 득표 순위를 본다.
-     * 그 밖의 사용자(역할 없는 관리자 포함)는 투표 중 순위가 새지 않도록 공지가 발행된 뒤에만,
+     * 아이디어 페스티벌 담당(adminRole=MASTER) 관리자는 실시간 득표 순위를 본다.
+     * 그 밖의 사용자(다른 선생님·VOID·역할 없는 관리자 포함)는 투표 중 순위가 새지 않도록 공지가 발행된 뒤에만,
      * 발행 시점 스냅샷의 순위를 본다(발행 후 표가 바뀌어도 공개된 순위는 그대로).
      */
     @Transactional(readOnly = true)
     public List<GetScoreRankResponse> getRankByGradeAndRank(AuthenticatedUser user, Integer grade, Integer targetRank) {
-        if (user.role() == Role.ADMIN && user.adminRole() != null) {
+        if (user.role() == Role.ADMIN && user.adminRole() == AdminRole.MASTER) {
             return getLiveRank(grade, targetRank);
         }
         ScoreNotice notice = scoreNoticeRepository.findTopByOrderByPublishedAtDesc()

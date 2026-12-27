@@ -81,12 +81,13 @@ public class TeacherRankVoteController {
             - 순위: 총점 → 1등 표 수 → 2등 표 수 순으로 비교한다. 셋이 모두 같으면 같은 rank에 `isTied=true`이고 최종 결정은 전문교육부가 한다. 다음 순위는 건너뛴다(1, 1, 3).
             - 같은 순위끼리는 프로젝트 ID 오름차순으로 나열한다.
             - 학년에서 빠진 팀에 들어간 표는 세지 않는다. 프로젝트가 없으면 빈 배열.
-            투표 기간 중에도 실시간으로 조회할 수 있다. 관리자 중 역할(adminRole)이 있는 계정만 호출할 수 있다. VOID 계정도 조회할 수 있고, 역할이 아직 없는 관리자는 403.""")
+            투표 기간 중에도 실시간으로 조회할 수 있다. 아이디어 페스티벌 담당(`adminRole=MASTER`) 선생님만 호출할 수 있다. 다른 선생님·VOID·역할이 없는 관리자는 403.
+            검사 순서는 권한 → 학년이라 MASTER가 아닌 관리자는 학년이 잘못돼도 403이다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공. 프로젝트가 없으면 빈 배열"),
             @ApiResponse(responseCode = "400", description = "grade 누락, 숫자가 아님, 1·2가 아님"),
             @ApiResponse(responseCode = "401", description = "로그인하지 않음"),
-            @ApiResponse(responseCode = "403", description = "관리자가 아님(학생·외부 사용자), 역할(adminRole)이 없는 관리자")
+            @ApiResponse(responseCode = "403", description = "관리자가 아님(학생·외부 사용자), MASTER가 아닌 관리자(다른 선생님·VOID·역할 없음)")
     })
     @GetMapping("/result")
     @PreAuthorize("hasRole('ADMIN')")
@@ -96,7 +97,7 @@ public class TeacherRankVoteController {
         return ResponseEntity.ok(teacherRankVoteService.getResult(user, grade));
     }
 
-    @Operation(summary = "학년별 순위 투표 현황 (선생님)", description = """
+    @Operation(summary = "학년별 순위 투표 현황 (MASTER)", description = """
             해당 학년의 투표 대상 선생님과 각자의 투표 여부를 반환한다.
             - 대상: 투표할 수 있는 선생님(`adminRole` = MAJOR_TEACHER·GENERAL_TEACHER·MASTER) 전체 + 그 학년에 표가 남아 있는 계정. 표를 남긴 뒤 역할을 잃었거나 VOID로 바뀐 계정도 `voted=true`로 포함되므로 totalCount가 현재 선생님 수보다 클 수 있다. 사용자 정보를 찾을 수 없는 계정은 name이 null이다.
             - `voted`: 그 학년에 저장된 표가 하나라도 있으면 true. 세 칸을 모두 지우면 다시 false.
@@ -104,13 +105,13 @@ public class TeacherRankVoteController {
             - 정렬: 투표한 선생님 먼저, 그 안에서 이름 오름차순(이름이 없으면 맨 뒤) → 사용자 ID 오름차순.
             - 누가 어느 팀을 골랐는지(프로젝트, 1·2·3등)는 내려주지 않는다.
             - 학년에서 빠진 팀에만 표가 있어도 voted=true다. 이런 표는 `GET /api/score/vote/result`에서 세지 않으므로 결과 집계와 다를 수 있다.
-            투표 기간과 무관하게 조회할 수 있다. 관리자 중 역할(adminRole)이 있는 계정만 호출할 수 있다. VOID 계정도 조회할 수 있고, 역할이 아직 없는 관리자는 403.
-            검사 순서: 권한 → 학년. 그래서 역할이 없는 관리자가 잘못된 학년을 보내면 403이다.""")
+            투표 기간과 무관하게 조회할 수 있다. 아이디어 페스티벌 담당(`adminRole=MASTER`) 선생님만 호출할 수 있다. 다른 선생님·VOID·역할이 없는 관리자는 403.
+            검사 순서: 권한 → 학년. 그래서 MASTER가 아닌 관리자가 잘못된 학년을 보내면 403이다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공. 대상이 없으면 teachers 빈 배열"),
             @ApiResponse(responseCode = "400", description = "grade 누락, 숫자가 아님, 1·2가 아님"),
             @ApiResponse(responseCode = "401", description = "로그인하지 않음"),
-            @ApiResponse(responseCode = "403", description = "관리자가 아님(학생·외부 사용자), 역할(adminRole)이 없는 관리자")
+            @ApiResponse(responseCode = "403", description = "관리자가 아님(학생·외부 사용자), MASTER가 아닌 관리자")
     })
     @GetMapping("/voters")
     @PreAuthorize("hasRole('ADMIN')")

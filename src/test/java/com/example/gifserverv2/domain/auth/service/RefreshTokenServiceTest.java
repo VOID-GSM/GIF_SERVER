@@ -22,8 +22,10 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpStatus;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -91,6 +93,7 @@ class RefreshTokenServiceTest {
     @Autowired UserRepository userRepository;
     @Autowired JwtTokenProvider jwtTokenProvider;
     @Autowired MutableClock clock;
+    @Autowired PlatformTransactionManager transactionManager;
 
     Long userId;
     Long otherUserId;
@@ -259,17 +262,46 @@ class RefreshTokenServiceTest {
     }
 
     @Test
-    void 유예를_켜면_유예_시간_안의_재제출은_accessToken만_주고_쿠키는_바꾸지_않는다() {
+    void 유예_안에_이전_토큰을_다시_내면_후속_토큰을_rotation해_새_쿠키를_주고_그_쿠키로_다음_재발급이_된다() {
         String first = graceRefreshTokenService.issue(userId, null).value();
-        String rotated = graceRefreshTokenService.reissue(first).refreshToken().value();
+        LocalDateTime originalExpiry = row(first).getExpiresAt();
+        String lost = graceRefreshTokenService.reissue(first).refreshToken().value();
         clock.advance(Duration.ofSeconds(GRACE_SECONDS));
 
         ReissueResult again = graceRefreshTokenService.reissue(first);
 
-        assertThat(again.refreshToken()).isNull();
+        assertThat(again.refreshToken()).isNotNull();
+        String retried = again.refreshToken().value();
+        assertThat(retried).isNotEqualTo(first).isNotEqualTo(lost);
+        assertThat(again.refreshToken().maxAgeSeconds()).isEqualTo(1_209_600L - GRACE_SECONDS);
         assertThat(jwtTokenProvider.parseClaims(again.response().accessToken()).getSubject()).isEqualTo(userId.toString());
+        RefreshTokenJpaEntity lostRow = row(lost);
+        RefreshTokenJpaEntity retriedRow = row(retried);
+        assertThat(lostRow.getRevokeReason()).isEqualTo(RefreshTokenRevokeReason.ROTATED);
+        assertThat(lostRow.getReplacedById()).isEqualTo(retriedRow.getId());
+        assertThat(retriedRow.getExpiresAt()).isEqualTo(originalExpiry);
         assertThat(activeCount(userId)).isEqualTo(1);
-        assertThat(row(rotated).getRevokedAt()).isNull();
+
+        clock.advance(Duration.ofHours(1));
+        ReissueResult next = graceRefreshTokenService.reissue(retried);
+
+        assertThat(next.refreshToken()).isNotNull();
+        assertThat(row(retried).getRevokeReason()).isEqualTo(RefreshTokenRevokeReason.ROTATED);
+        assertThat(activeCount(userId)).isEqualTo(1);
+    }
+
+    @Test
+    void 유예_안에_이전_토큰을_두_번_다시_내도_체인의_활성_토큰을_rotation해_새_쿠키를_준다() {
+        String first = graceRefreshTokenService.issue(userId, null).value();
+        graceRefreshTokenService.reissue(first);
+        graceRefreshTokenService.reissue(first);
+        clock.advance(Duration.ofSeconds(GRACE_SECONDS));
+
+        ReissueResult third = graceRefreshTokenService.reissue(first);
+
+        assertThat(third.refreshToken()).isNotNull();
+        assertThat(row(third.refreshToken().value()).getRevokedAt()).isNull();
+        assertThat(activeCount(userId)).isEqualTo(1);
     }
 
     @Test
@@ -331,6 +363,36 @@ class RefreshTokenServiceTest {
     }
 
     @Test
+    void 이전_쿠키_로그아웃이_체인_중간_토큰의_재발급과_겹쳐도_로그아웃_뒤_활성_토큰이_남지_않는다() throws Exception {
+        String first = refreshTokenService.issue(userId, null).value();
+        String second = refreshTokenService.reissue(first).refreshToken().value();
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+        CountDownLatch rotated = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+
+        String next;
+        try {
+            Future<String> reissue = executor.submit(() -> transaction.execute(status -> {
+                String rotatedRaw = refreshTokenService.reissue(second).refreshToken().value();
+                rotated.countDown();
+                sleepQuietly(Duration.ofMillis(500));
+                return rotatedRaw;
+            }));
+            assertThat(rotated.await(5, TimeUnit.SECONDS)).isTrue();
+            Future<?> logout = executor.submit(() -> refreshTokenService.revoke(first));
+            next = reissue.get(10, TimeUnit.SECONDS);
+            logout.get(10, TimeUnit.SECONDS);
+        } finally {
+            executor.shutdown();
+        }
+
+        assertThat(row(second).getRevokeReason()).isEqualTo(RefreshTokenRevokeReason.ROTATED);
+        assertThat(row(second).getReplacedById()).isEqualTo(row(next).getId());
+        assertThat(row(next).getRevokeReason()).isEqualTo(RefreshTokenRevokeReason.LOGOUT);
+        assertThat(activeCount(userId)).isZero();
+    }
+
+    @Test
     void 같은_토큰으로_동시에_재발급하면_하나만_성공하고_나머지는_REUSED로_전부_폐기된다() throws Exception {
         String raw = refreshTokenService.issue(userId, null).value();
         int threads = 2;
@@ -379,6 +441,14 @@ class RefreshTokenServiceTest {
                     assertThat(e.getCode()).isEqualTo(code.name());
                     assertThat(e.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
                 });
+    }
+
+    private static void sleepQuietly(Duration duration) {
+        try {
+            Thread.sleep(duration.toMillis());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private RefreshTokenJpaEntity row(String raw) {

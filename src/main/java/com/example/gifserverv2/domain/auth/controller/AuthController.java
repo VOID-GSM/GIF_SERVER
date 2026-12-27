@@ -71,13 +71,13 @@ public class AuthController {
             redirectUri로 전달받은 `code`, `state`로 로그인을 완료하고 `accessToken`을 발급한다.
             처음 로그인하면 계정이 생성된다. 선생님은 `role=ADMIN`, 학생은 `role=USER`가 된다. 추가 정보 입력 단계는 없다.
             선생님은 역할이 없으면 로그인할 때 `adminRole=GENERAL_TEACHER`를 받는다(이미 정한 역할은 유지). 학생의 `clientRole`은 null이어도 된다.
-            3학년 학생과 승인되지 않은 DataGSM 계정은 로그인할 수 없다. `state`는 한 번만 사용할 수 있다.
+            승인되지 않은 DataGSM 계정은 로그인할 수 없다. 3학년 학생은 외부 사용자(`role=EXTERNAL`)로 로그인되며, 처음이면 외부 프로필을 입력해야 한다(`profileCompleted=false`). `state`는 한 번만 사용할 수 있다.
             응답 `Set-Cookie`로 refresh token(`gif_refresh_token`, HttpOnly)이 내려간다. 프론트는 `withCredentials: true`로 받아야 저장된다.
             이 브라우저에 이전 refresh token 쿠키가 있으면 로그인 성공 뒤 그 토큰은 폐기된다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "로그인 성공. `Set-Cookie`로 refresh token 쿠키 발급"),
             @ApiResponse(responseCode = "400", description = "code/state 누락, 만료·재사용된 state, DataGSM 사용자 정보 오류"),
-            @ApiResponse(responseCode = "403", description = "승인되지 않은 계정, 3학년 학생, 로그인할 수 없는 계정 유형")
+            @ApiResponse(responseCode = "403", description = "승인되지 않은 계정, 로그인할 수 없는 계정 유형")
     })
     @GetMapping("/dg/callback")
     public ResponseEntity<OAuthSignInResponse> dgCallback(
@@ -133,7 +133,7 @@ public class AuthController {
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "로그인 성공. `Set-Cookie`로 refresh token 쿠키 발급"),
             @ApiResponse(responseCode = "400", description = "필수 값 누락, 허용되지 않은 redirectUri, DataGSM 사용자 정보 오류"),
-            @ApiResponse(responseCode = "403", description = "승인되지 않은 계정, 3학년 학생, 로그인할 수 없는 계정 유형")
+            @ApiResponse(responseCode = "403", description = "승인되지 않은 계정, 로그인할 수 없는 계정 유형")
     })
     @PostMapping("/signin")
     public ResponseEntity<OAuthSignInResponse> signIn(
@@ -177,6 +177,7 @@ public class AuthController {
             호출할 때마다 refresh token을 새 값으로 바꾸고(rotation) 응답 `Set-Cookie`로 내려준다. refresh token 만료 시각은 로그인 시점 기준으로 고정이며 재발급해도 늘어나지 않는다.
             새 accessToken은 DB의 최신 사용자 정보로 만든다.
             이미 사용한(교체된) refresh token을 다시 보내면 탈취로 보고 그 사용자의 모든 기기에서 로그아웃시킨다. 여러 탭이 같은 쿠키로 동시에 호출해도 이 경우에 해당하므로, 프론트는 재발급 요청을 하나로 묶어야 한다.
+            단, 서버에 유예 시간(`jwt.refresh-reuse-grace-seconds`)이 설정돼 있으면 처음 교체된 지 그 시간이 지나지 않은 토큰은 재사용으로 보지 않고 받아 준다(유예 안이면 여러 번 내도 된다). 이때도 새 refresh token을 `Set-Cookie`로 내려주므로, 응답을 받지 못해 이전 쿠키로 다시 호출한 브라우저도 최신 쿠키로 돌아온다.
             이 API의 401은 다시 로그인해야 한다는 뜻이다. 재시도하지 말고 로그인 페이지로 보낸다. 401 본문의 `code`로 이유를 구분한다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "재발급 성공. `Set-Cookie`로 새 refresh token"),
@@ -189,9 +190,6 @@ public class AuthController {
     public ResponseEntity<CreateAccessTokenResponse> reissue(
             @Parameter(hidden = true) @CookieValue(name = RefreshTokenCookieFactory.COOKIE_NAME, required = false) String refreshToken) {
         ReissueResult result = refreshTokenService.reissue(refreshToken);
-        if (result.refreshToken() == null) {
-            return ResponseEntity.ok(result.response());
-        }
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, refreshCookie(result.refreshToken()))
                 .body(result.response());

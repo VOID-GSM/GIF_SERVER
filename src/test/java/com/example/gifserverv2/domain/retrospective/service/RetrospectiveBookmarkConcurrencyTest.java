@@ -1,5 +1,6 @@
 package com.example.gifserverv2.domain.retrospective.service;
 
+import com.example.gifserverv2.domain.user.service.PublicProfileGuard;
 import com.example.gifserverv2.domain.project.entity.Project;
 import com.example.gifserverv2.domain.project.entity.ProjectMember;
 import com.example.gifserverv2.domain.project.repository.ProjectMemberRepository;
@@ -36,7 +37,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
-@Import(RetrospectiveService.class)
+@Import({RetrospectiveService.class, PublicProfileGuard.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class RetrospectiveBookmarkConcurrencyTest {
 

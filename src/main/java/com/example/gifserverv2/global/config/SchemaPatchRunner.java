@@ -169,6 +169,7 @@ public class SchemaPatchRunner implements ApplicationRunner {
                             "correct bit not null, " +
                             "sequence integer not null, " +
                             "answered_at datetime(6), " +
+                            "cats_revealed_at datetime(6), " +
                             "created_at datetime(6) not null, " +
                             "id bigint not null auto_increment, " +
                             "round_id bigint not null, " +
@@ -465,6 +466,7 @@ public class SchemaPatchRunner implements ApplicationRunner {
             new ColumnSpec("cat_chase_round", "coin_rewarded", "TINYINT(1) NOT NULL DEFAULT 0"),
             new ColumnSpec("cat_chase_round", "finished_at", "DATETIME(6) NULL"),
             new ColumnSpec("cat_chase_judgment", "question_id", "BIGINT NULL"),
+            new ColumnSpec("cat_chase_question", "cats_revealed_at", "DATETIME(6) NULL"),
             new ColumnSpec("road_making_round", "question_count", "INT NOT NULL DEFAULT 0"),
             new ColumnSpec("road_making_round", "completed", "TINYINT(1) NOT NULL DEFAULT 0"),
             new ColumnSpec("road_making_round", "coin_rewarded", "TINYINT(1) NOT NULL DEFAULT 0"),
@@ -483,9 +485,14 @@ public class SchemaPatchRunner implements ApplicationRunner {
             new ColumnSpec("users", "github_disconnected_username", "VARCHAR(255) NULL"),
             new ColumnSpec("coin_account", "last_commit_synced_at", "DATETIME(6) NULL"),
             // 프로젝트 소개·AI 요약 일본어 번역 (#257)
+            // 입력용 <keep>·<text> 틀이 남은 번역은 지워 다음 조회 때 다시 번역한다 (#422)
             new ColumnSpec("project", "description_ja", "VARCHAR(2000) NULL"),
-            new ColumnSpec("project", "description_ja_source_hash", "VARCHAR(64) NULL"),
-            new ColumnSpec("project", "ai_summary_ja", "VARCHAR(1000) NULL"),
+            new ColumnSpec("project", "description_ja_source_hash", "VARCHAR(64) NULL",
+                    "UPDATE project SET description_ja = NULL, description_ja_source_hash = NULL " +
+                            "WHERE description_ja LIKE '<keep>%' OR description_ja LIKE '<text>%' OR description_ja LIKE '%</text>'"),
+            new ColumnSpec("project", "ai_summary_ja", "VARCHAR(1000) NULL",
+                    "UPDATE project SET ai_summary_ja = NULL " +
+                            "WHERE ai_summary_ja LIKE '<keep>%' OR ai_summary_ja LIKE '<text>%' OR ai_summary_ja LIKE '%</text>'"),
             // 프로젝트명 머리말이 붙은 옛 규칙의 AI 요약을 지워 다음 조회 때 새 규칙으로 다시 만든다 (#416)
             // 숫자는 Project.AI_SUMMARY_VERSION 과 같아야 한다
             new ColumnSpec("project", "ai_summary_version", "INT NOT NULL DEFAULT 0",

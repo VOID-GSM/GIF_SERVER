@@ -256,7 +256,7 @@ class TeacherRankVoteServiceTest {
         service.saveMyVote(majorTeacher, vote(1, a1, b1, null));
         service.saveMyVote(generalTeacher, vote(1, b1, a1, null));
 
-        List<GetVoteResultResponse> result = service.getResult(majorTeacher, 1);
+        List<GetVoteResultResponse> result = service.getResult(master, 1);
 
         assertThat(result).extracting(GetVoteResultResponse::projectId, GetVoteResultResponse::rank,
                         GetVoteResultResponse::totalScore, GetVoteResultResponse::isTied)
@@ -274,17 +274,19 @@ class TeacherRankVoteServiceTest {
                 .filter(m -> m.getProject().getId().equals(a1))
                 .toList());
 
-        List<GetVoteResultResponse> result = service.getResult(majorTeacher, 1);
+        List<GetVoteResultResponse> result = service.getResult(master, 1);
 
         assertThat(result).extracting(GetVoteResultResponse::projectId).containsExactly(b1, c1, d1);
         assertThat(service.getMyVote(majorTeacher, 1)).isEqualTo(new GetTeacherRankVoteResponse(1, a1, b1, c1));
     }
 
     @Test
-    void 결과는_VOID도_볼_수_있고_역할이_없는_관리자는_볼_수_없다() {
-        assertStatus(HttpStatus.FORBIDDEN, "투표 결과를 조회할 권한이 없습니다.",
-                () -> service.getResult(teacher(202L, null), 1));
-        assertThat(service.getResult(teacher(201L, AdminRole.VOID), 2)).extracting(GetVoteResultResponse::projectId).containsExactly(a2);
+    void 결과는_MASTER만_볼_수_있고_그_밖의_관리자는_학년이_잘못돼도_403이다() {
+        for (AuthenticatedUser user : List.of(majorTeacher, generalTeacher, teacher(201L, AdminRole.VOID), teacher(202L, null))) {
+            assertStatus(HttpStatus.FORBIDDEN, "투표 결과를 조회할 권한이 없습니다.", () -> service.getResult(user, 1));
+            assertStatus(HttpStatus.FORBIDDEN, "투표 결과를 조회할 권한이 없습니다.", () -> service.getResult(user, 3));
+        }
+        assertThat(service.getResult(master, 2)).extracting(GetVoteResultResponse::projectId).containsExactly(a2);
     }
 
     @Test
@@ -396,11 +398,11 @@ class TeacherRankVoteServiceTest {
     }
 
     @Test
-    void VOID_계정은_대상이_아니지만_투표_현황을_볼_수_있다() {
-        UserEntity voidAccount = saveTeacher("보이드", AdminRole.VOID);
+    void VOID_계정은_투표_현황_대상이_아니다() {
+        saveTeacher("보이드", AdminRole.VOID);
         UserEntity teacher = saveTeacher("가선생", AdminRole.MAJOR_TEACHER);
 
-        GetTeacherRankVoterListResponse result = service.getVoters(asUser(voidAccount), 2);
+        GetTeacherRankVoterListResponse result = service.getVoters(master, 2);
 
         assertThat(result.grade()).isEqualTo(2);
         assertThat(result.teachers()).extracting(GetTeacherRankVoterResponse::userId).containsExactly(teacher.getId());
@@ -412,11 +414,12 @@ class TeacherRankVoteServiceTest {
     }
 
     @Test
-    void 투표_현황은_역할이_없는_관리자면_403이고_학년보다_권한을_먼저_확인한다() {
-        AuthenticatedUser noRole = teacher(202L, null);
-
-        assertStatus(HttpStatus.FORBIDDEN, "투표 현황을 조회할 권한이 없습니다.", () -> service.getVoters(noRole, 1));
-        assertStatus(HttpStatus.FORBIDDEN, "투표 현황을 조회할 권한이 없습니다.", () -> service.getVoters(noRole, 3));
+    void 투표_현황은_MASTER가_아니면_403이고_학년보다_권한을_먼저_확인한다() {
+        for (AdminRole adminRole : new AdminRole[]{null, AdminRole.MAJOR_TEACHER, AdminRole.GENERAL_TEACHER, AdminRole.VOID}) {
+            AuthenticatedUser notMaster = teacher(202L, adminRole);
+            assertStatus(HttpStatus.FORBIDDEN, "투표 현황을 조회할 권한이 없습니다.", () -> service.getVoters(notMaster, 1));
+            assertStatus(HttpStatus.FORBIDDEN, "투표 현황을 조회할 권한이 없습니다.", () -> service.getVoters(notMaster, 3));
+        }
         assertStatus(HttpStatus.BAD_REQUEST, "학년은 1 또는 2여야 합니다.", () -> service.getVoters(master, 3));
         assertStatus(HttpStatus.BAD_REQUEST, "학년은 1 또는 2여야 합니다.", () -> service.getVoters(master, null));
     }

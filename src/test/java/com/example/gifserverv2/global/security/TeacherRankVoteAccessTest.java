@@ -20,6 +20,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -36,6 +37,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class TeacherRankVoteAccessTest {
 
     private static final String VOTERS = "/api/score/vote/voters";
+    private static final String RESULT = "/api/score/vote/result";
 
     @Autowired MockMvc mockMvc;
     @MockitoBean JwtTokenProvider jwtTokenProvider;
@@ -47,15 +49,22 @@ class TeacherRankVoteAccessTest {
     @MockitoBean UserRepository userRepository;
 
     @Test
-    void 투표_현황은_선생님과_VOID_계정이_호출할_수_있다() throws Exception {
-        for (AdminRole adminRole : AdminRole.values()) {
+    void 투표_현황은_MASTER가_호출할_수_있다() throws Exception {
+        mockMvc.perform(get(VOTERS).param("grade", "1").with(as(Role.ADMIN, AdminRole.MASTER)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.grade").value(1))
+                .andExpect(jsonPath("$.totalCount").value(0))
+                .andExpect(jsonPath("$.teachers").isArray());
+        verify(voteRepository, times(1)).findByGrade(1);
+    }
+
+    @Test
+    void 투표_현황은_MASTER가_아닌_관리자면_403이고_조회하지_않는다() throws Exception {
+        for (AdminRole adminRole : List.of(AdminRole.MAJOR_TEACHER, AdminRole.GENERAL_TEACHER, AdminRole.VOID)) {
             mockMvc.perform(get(VOTERS).param("grade", "1").with(as(Role.ADMIN, adminRole)))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.grade").value(1))
-                    .andExpect(jsonPath("$.totalCount").value(0))
-                    .andExpect(jsonPath("$.teachers").isArray());
+                    .andExpect(status().isForbidden());
         }
-        verify(voteRepository, times(AdminRole.values().length)).findByGrade(1);
+        verify(voteRepository, never()).findByGrade(anyInt());
     }
 
     @Test
@@ -90,7 +99,7 @@ class TeacherRankVoteAccessTest {
 
     @Test
     void 투표_현황은_학년이_없거나_숫자가_아니거나_1_2가_아니면_400이다() throws Exception {
-        RequestPostProcessor teacher = as(Role.ADMIN, AdminRole.GENERAL_TEACHER);
+        RequestPostProcessor teacher = as(Role.ADMIN, AdminRole.MASTER);
         mockMvc.perform(get(VOTERS).with(teacher)).andExpect(status().isBadRequest());
         mockMvc.perform(get(VOTERS).param("grade", "abc").with(teacher)).andExpect(status().isBadRequest());
         for (String grade : List.of("0", "3")) {
@@ -103,6 +112,25 @@ class TeacherRankVoteAccessTest {
     void 비로그인은_학년이_없어도_400이_아니라_401이다() throws Exception {
         mockMvc.perform(get(VOTERS)).andExpect(status().isUnauthorized());
         mockMvc.perform(get(VOTERS).with(as(Role.EXTERNAL, null))).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void 투표_결과는_MASTER가_호출할_수_있다() throws Exception {
+        mockMvc.perform(get(RESULT).param("grade", "1").with(as(Role.ADMIN, AdminRole.MASTER)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray());
+        verify(projectRepository, times(1)).findByGrade(1);
+    }
+
+    @Test
+    void 투표_결과는_MASTER가_아닌_관리자면_403이고_조회하지_않는다() throws Exception {
+        List<AdminRole> adminRoles = new ArrayList<>(List.of(AdminRole.MAJOR_TEACHER, AdminRole.GENERAL_TEACHER, AdminRole.VOID));
+        adminRoles.add(null);
+        for (AdminRole adminRole : adminRoles) {
+            mockMvc.perform(get(RESULT).param("grade", "1").with(as(Role.ADMIN, adminRole)))
+                    .andExpect(status().isForbidden());
+        }
+        verify(projectRepository, never()).findByGrade(anyInt());
     }
 
     private RequestPostProcessor as(Role role, AdminRole adminRole) {

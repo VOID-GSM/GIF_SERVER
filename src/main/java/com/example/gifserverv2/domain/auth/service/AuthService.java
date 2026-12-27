@@ -111,7 +111,7 @@ public class AuthService {
             boolean adminTestAccount = isAdminTestEmail(email);
 
             if (adminTestAccount && objectType == AccountObjectType.STUDENT && userInfo.getStudent() != null) {
-                // 학생 계정이지만 학번·학년 검사(3학년 차단 포함) 없이 선생님으로 처리한다
+                // 학생 계정이지만 학번·학년 검사(3학년 외부 사용자 처리 포함) 없이 선생님으로 처리한다
                 name = userInfo.getStudent().getName();
                 if (name == null || name.isBlank()) {
                     log.warn("Invalid admin test account info: email='{}'", email);
@@ -161,11 +161,12 @@ public class AuthService {
                 }
 
                 if ("3".equals(grade)) {
-                    log.warn("Grade 3 student login blocked: email='{}', name='{}'", email, name);
-                    throw new ResponseStatusException(HttpStatus.FORBIDDEN, "3학년은 로그인할 수 없습니다.");
+                    // 3학년은 재학생 기능 대신 외부 사용자 기능만 쓴다 (#433)
+                    log.info("Grade 3 student signed in as external user: email='{}'", email);
+                    assignedRole = Role.EXTERNAL;
+                } else {
+                    studentCouncil = student.getRole() == StudentRole.STUDENT_COUNCIL;
                 }
-
-                studentCouncil = student.getRole() == StudentRole.STUDENT_COUNCIL;
             } else {
                 log.warn("Unsupported DataGSM account type login blocked: email='{}', objectType={}", email, objectType);
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "로그인할 수 없는 계정 유형입니다.");
@@ -177,7 +178,9 @@ public class AuthService {
             Role signInRole = assignedRole;
             boolean signInStudentCouncil = studentCouncil;
             return transactionTemplate.execute(status -> {
-                UserEntity user = findOrCreateUser(email, signInName, signInStudentNumber, signInRole, signInGrade, signInStudentCouncil);
+                UserEntity user = signInRole == Role.EXTERNAL
+                        ? findOrCreateThirdGradeUser(email, signInName)
+                        : findOrCreateUser(email, signInName, signInStudentNumber, signInRole, signInGrade, signInStudentCouncil);
                 // 로그인 실패 시에는 이전 refresh token 을 건드리지 않도록 사용자 저장이 끝난 뒤 발급한다
                 IssuedRefreshToken refreshToken = refreshTokenService.issue(user.getId(), previousRefreshToken);
                 return new SignInResult(toSignInResponse(jwtTokenProvider.createToken(user), user), refreshToken);
@@ -377,6 +380,29 @@ public class AuthService {
         // 다음 인증번호 로그인이 같은 계정을 찾도록 정규화한 이름으로 저장한다
         account.updateProfile(UserEntity.normalizeName(name), studentNumber, grade);
         return Optional.of(account);
+    }
+
+    private UserEntity findOrCreateThirdGradeUser(String email, String name) {
+        boolean isVoidUser = isVoidEmail(email);
+        UserEntity user = userRepository.findByEmail(email)
+                .map(existing -> {
+                    // 학번·학년은 바꾸지 않는다. 2학년 때 참여한 프로젝트가 학년별 집계에서 3학년으로 옮겨 가지 않게 한다
+                    // clientRole 이 남아 있으면 USER 로 판단되므로 지운다
+                    if (existing.getClientRole() != null) {
+                        existing.updateClientAdditionalInfo(null);
+                    }
+                    if (existing.getAdminRole() != null && !isVoidUser) {
+                        existing.revokeAdminRole(Role.EXTERNAL);
+                    }
+                    existing.setRole(Role.EXTERNAL);
+                    return existing;
+                })
+                .orElseGet(() -> userRepository.save(new UserEntity(email, name, null, Role.EXTERNAL)));
+        if (isVoidUser) {
+            user.updateAdminAdditionalInfo(AdminRole.VOID, user.getName(), user.getAdminTeam(), user.isGradeHead());
+        }
+        user.updateStudentCouncil(false);
+        return user;
     }
 
     private UserEntity findOrCreateUser(String email, String name, String studentNumber, Role role, String grade,
