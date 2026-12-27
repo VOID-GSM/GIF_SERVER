@@ -7,6 +7,7 @@ import com.example.gifserverv2.domain.coin.service.CoinAccountOpener;
 import com.example.gifserverv2.domain.coin.service.CoinService;
 import com.example.gifserverv2.domain.item.dto.request.BuyItemRequest;
 import com.example.gifserverv2.domain.item.dto.request.EquipItemsRequest;
+import com.example.gifserverv2.domain.item.dto.response.GetEquippedItemsResponse;
 import com.example.gifserverv2.domain.item.dto.response.MyItemsResponse;
 import com.example.gifserverv2.domain.item.entity.Item;
 import com.example.gifserverv2.domain.item.entity.ItemCategory;
@@ -102,6 +103,36 @@ class ItemServiceTest {
         assertThat(result.items()).singleElement().satisfies(i -> assertThat(i.equipped()).isTrue());
         assertThat(result.equipped()).containsOnlyKeys(item.getCategory());
         assertThat(result.equipped().get(item.getCategory()).itemId()).isEqualTo(item.getId());
+    }
+
+    @Test
+    void 다른_사용자의_장착_아이템은_장착한_것만_카테고리별로_준다() {
+        Item worn = saveItem("hat", ItemCategory.values()[0]);
+        Item owned = saveItem("glasses", ItemCategory.values()[ItemCategory.values().length > 1 ? 1 : 0]);
+        itemService.buyItem(userId, new BuyItemRequest(worn.getId()));
+        itemService.buyItem(userId, new BuyItemRequest(owned.getId()));
+        itemService.equipItems(userId, new EquipItemsRequest(List.of(worn.getId())));
+
+        GetEquippedItemsResponse result = itemService.getEquippedItems(userId);
+
+        assertThat(result.equipped()).containsOnlyKeys(worn.getCategory());
+        assertThat(result.equipped().get(worn.getCategory()).itemId()).isEqualTo(worn.getId());
+    }
+
+    @Test
+    void 장착한_아이템이_없으면_equipped가_비어_있다() {
+        assertThat(itemService.getEquippedItems(userId).equipped()).isEmpty();
+    }
+
+    @Test
+    void 없는_사용자나_선생님의_장착_아이템은_404다() {
+        Long teacherId = userRepository.save(new UserEntity("t@gsm.hs.kr", "선생님", null, Role.ADMIN, null)).getId();
+
+        for (Long target : List.of(teacherId, 999_999L)) {
+            assertThatThrownBy(() -> itemService.getEquippedItems(target))
+                    .isInstanceOfSatisfying(ResponseStatusException.class,
+                            e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+        }
     }
 
     @Test
