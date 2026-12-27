@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "사용자 프로필", description = "다른 사용자의 공개 프로필을 조회한다. 로그인한 사용자라면 외부 사용자도 호출할 수 있다.")
+@Tag(name = "사용자 프로필", description = "다른 사용자의 공개 프로필·활동 기록·장착 Thyn 아이템을 조회한다. 활동 기록을 뺀 나머지는 로그인한 사용자라면 외부 사용자도 호출할 수 있다.")
 @RestController
 @RequestMapping("/api/users")
 @RequiredArgsConstructor
