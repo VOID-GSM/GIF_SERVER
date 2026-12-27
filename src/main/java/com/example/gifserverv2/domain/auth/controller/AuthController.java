@@ -71,13 +71,13 @@ public class AuthController {
             redirectUri로 전달받은 `code`, `state`로 로그인을 완료하고 `accessToken`을 발급한다.
             처음 로그인하면 계정이 생성된다. 선생님은 `role=ADMIN`, 학생은 `role=USER`가 된다.
             `adminRole`(선생님) 또는 `clientRole`(학생)이 null이면 추가 정보 입력(`/api/additional-info/**`)이 필요하다.
-            3학년 학생과 승인되지 않은 DataGSM 계정은 로그인할 수 없다. `state`는 한 번만 사용할 수 있다.
+            승인되지 않은 DataGSM 계정은 로그인할 수 없다. 3학년 학생은 외부 사용자(`role=EXTERNAL`)로 로그인되며, 처음이면 외부 프로필을 입력해야 한다(`profileCompleted=false`). `state`는 한 번만 사용할 수 있다.
             응답 `Set-Cookie`로 refresh token(`gif_refresh_token`, HttpOnly)이 내려간다. 프론트는 `withCredentials: true`로 받아야 저장된다.
             이 브라우저에 이전 refresh token 쿠키가 있으면 로그인 성공 뒤 그 토큰은 폐기된다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "로그인 성공. `Set-Cookie`로 refresh token 쿠키 발급"),
             @ApiResponse(responseCode = "400", description = "code/state 누락, 만료·재사용된 state, DataGSM 사용자 정보 오류"),
-            @ApiResponse(responseCode = "403", description = "승인되지 않은 계정, 3학년 학생, 로그인할 수 없는 계정 유형")
+            @ApiResponse(responseCode = "403", description = "승인되지 않은 계정, 로그인할 수 없는 계정 유형")
     })
     @GetMapping("/dg/callback")
     public ResponseEntity<OAuthSignInResponse> dgCallback(
@@ -133,7 +133,7 @@ public class AuthController {
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "로그인 성공. `Set-Cookie`로 refresh token 쿠키 발급"),
             @ApiResponse(responseCode = "400", description = "필수 값 누락, 허용되지 않은 redirectUri, DataGSM 사용자 정보 오류"),
-            @ApiResponse(responseCode = "403", description = "승인되지 않은 계정, 3학년 학생, 로그인할 수 없는 계정 유형")
+            @ApiResponse(responseCode = "403", description = "승인되지 않은 계정, 로그인할 수 없는 계정 유형")
     })
     @PostMapping("/signin")
     public ResponseEntity<OAuthSignInResponse> signIn(
