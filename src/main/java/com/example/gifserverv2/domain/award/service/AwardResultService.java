@@ -48,7 +48,8 @@ public class AwardResultService {
 
     @Transactional(readOnly = true)
     public GetAwardResultResponse getResult(AuthenticatedUser user, AwardType type, Integer grade) {
-        if (user.adminRole() == null) {
+        // 실시간 득표와 심사 점수는 아이디어 페스티벌 담당만 본다 (#426, #439)
+        if (user.adminRole() != AdminRole.MASTER) {
             throw AwardException.resultForbidden();
         }
         int validGrade = AwardGrades.validate(grade);
