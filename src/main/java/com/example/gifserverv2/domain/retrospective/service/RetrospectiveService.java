@@ -112,7 +112,10 @@ public class RetrospectiveService {
         Page<Retrospective> retrospectives = retrospectiveRepository.search(
                 userId, RetrospectiveVisibility.PUBLIC, category, normalizedKeyword, bookmarkedOnly, mineOnly, sorted
         );
+        return toListPage(userId, retrospectives);
+    }
 
+    private Page<ListRetrospectiveResponse> toListPage(Long userId, Page<Retrospective> retrospectives) {
         List<Retrospective> content = retrospectives.getContent();
         List<Long> authorIds = authorIds(content);
         Map<Long, AuthorAffiliation> affiliationMap = getAuthorAffiliationMap(authorIds);
