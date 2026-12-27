@@ -303,6 +303,27 @@ class SchemaPatchRunnerTest {
     }
 
     @Test
+    void 입력_틀이_남은_일본어_번역만_지우고_나머지는_둔다() {
+        jdbc.execute("CREATE TABLE project (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, "
+                + "description_ja VARCHAR(2000) NULL, description_ja_source_hash VARCHAR(64) NULL, ai_summary_ja VARCHAR(1000) NULL)");
+        jdbc.update("INSERT INTO project (id, description_ja, description_ja_source_hash, ai_summary_ja) VALUES (?, ?, ?, ?)",
+                1L, "<keep>\nGIF\n</keep>\n\n<text>\nGIFです。\n</text>", "h1", "<text>\n要約です。\n</text>");
+        jdbc.update("INSERT INTO project (id, description_ja, description_ja_source_hash, ai_summary_ja) VALUES (?, ?, ?, ?)",
+                2L, "GIFです。<keep>は</keep>", "h2", "要約です。");
+        jdbc.update("INSERT INTO project (id, description_ja, description_ja_source_hash, ai_summary_ja) VALUES (?, ?, ?, ?)",
+                3L, "本文です。\n</text>", "h3", "<keep>\nGIF\n</keep>\n要約です。");
+
+        runner.run(null);
+
+        assertThat(jdbc.queryForList("SELECT id FROM project WHERE description_ja IS NULL AND description_ja_source_hash IS NULL ORDER BY id", Long.class))
+                .containsExactly(1L, 3L);
+        assertThat(jdbc.queryForList("SELECT id FROM project WHERE ai_summary_ja IS NULL ORDER BY id", Long.class))
+                .containsExactly(1L, 3L);
+        assertThat(jdbc.queryForObject("SELECT description_ja FROM project WHERE id = 2", String.class)).isEqualTo("GIFです。<keep>は</keep>");
+        assertThat(jdbc.queryForObject("SELECT ai_summary_ja FROM project WHERE id = 2", String.class)).isEqualTo("要約です。");
+    }
+
+    @Test
     void external_profile은_한_번만_등록돼_있다() throws Exception {
         java.lang.reflect.Field field = SchemaPatchRunner.class.getDeclaredField("REQUIRED_TABLES");
         field.setAccessible(true);
