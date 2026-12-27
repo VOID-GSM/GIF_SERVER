@@ -442,6 +442,9 @@ public class AuthService {
                     }
                     return userRepository.save(newUser);
                 });
+        if (role == Role.ADMIN && !isVoidUser) {
+            user.assignDefaultTeacherRoleIfMissing();
+        }
         user.updateStudentCouncil(syncedStudentCouncil);
         return user;
     }

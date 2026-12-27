@@ -250,6 +250,13 @@ public class UserEntity {
         }
     }
 
+    /** 학생 정보 없이 선생님(ADMIN)으로만 저장된 계정에 기본 선생님 역할을 준다. */
+    public void assignDefaultTeacherRoleIfMissing() {
+        if (this.role == Role.ADMIN && this.adminRole == null && this.clientRole == null) {
+            this.adminRole = AdminRole.DEFAULT_TEACHER;
+        }
+    }
+
     public void revokeAdminRole(Role role) {
         this.adminRole = null;
         this.adminTeam = null;
