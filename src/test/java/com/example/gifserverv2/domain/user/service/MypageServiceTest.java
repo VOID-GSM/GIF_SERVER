@@ -12,6 +12,7 @@ import com.example.gifserverv2.domain.user.dto.response.UserProfileResponse;
 import com.example.gifserverv2.domain.user.entity.AccountType;
 import com.example.gifserverv2.domain.user.entity.ClientRole;
 import com.example.gifserverv2.domain.user.entity.Role;
+import com.example.gifserverv2.global.security.AuthenticatedUser;
 import com.example.gifserverv2.domain.user.entity.UserEntity;
 import com.example.gifserverv2.domain.user.repository.UserLinkRepository;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
@@ -57,6 +58,11 @@ import static org.mockito.Mockito.verify;
 @Import(MypageService.class)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class MypageServiceTest {
+
+    private static final AuthenticatedUser STUDENT_VIEWER =
+            new AuthenticatedUser(900L, "viewer@gsm.hs.kr", "조회자", "2101", Role.USER, null, null, false, null);
+    private static final AuthenticatedUser EXTERNAL_VIEWER =
+            new AuthenticatedUser(901L, "visitor2@gmail.com", "방문자", null, Role.EXTERNAL, null, null, false, null);
 
     @Autowired MypageService service;
     @Autowired UserRepository userRepository;
@@ -127,7 +133,7 @@ class MypageServiceTest {
         service.updateMypage(userId, new UpdateMypageRequest("백엔드", List.of("Spring")));
         service.addLink(userId, new UserLinkRequest("블로그", "https://blog.example.com"));
 
-        UserProfileResponse profile = service.getProfile(userId);
+        UserProfileResponse profile = service.getProfile(userId, STUDENT_VIEWER);
 
         assertThat(profile.name()).isEqualTo("김학생");
         assertThat(profile.accountType()).isEqualTo(AccountType.STUDENT);
@@ -159,7 +165,7 @@ class MypageServiceTest {
         Long externalId = userRepository.save(external).getId();
         service.addLink(externalId, new UserLinkRequest(null, "https://portfolio.example.com"));
 
-        UserProfileResponse profile = service.getProfile(externalId);
+        UserProfileResponse profile = service.getProfile(externalId, STUDENT_VIEWER);
 
         assertThat(profile.accountType()).isEqualTo(AccountType.EXTERNAL);
         assertThat(profile.name()).isEqualTo("방문객");
@@ -172,11 +178,25 @@ class MypageServiceTest {
     }
 
     @Test
+    void 외부_사용자가_학생_프로필을_보면_학번과_반은_숨기고_이름_학년_팀은_보인다() {
+        Project project = projectRepository.save(Project.builder().name("GIF").teamName("더모먼트").build());
+        memberRepository.save(ProjectMember.builder().project(project).userId(userId).role(ClientRole.LEADER).part("백엔드").build());
+
+        UserProfileResponse profile = service.getProfile(userId, EXTERNAL_VIEWER);
+
+        assertThat(profile.studentNumber()).isNull();
+        assertThat(profile.classNo()).isNull();
+        assertThat(profile.name()).isEqualTo("김학생");
+        assertThat(profile.grade()).isEqualTo(1);
+        assertThat(profile.teams()).extracting(MypageResponse.TeamInfo::teamName).containsExactly("더모먼트");
+    }
+
+    @Test
     void 선생님_계정이나_없는_사용자의_프로필은_404() {
         Long teacherId = userRepository.save(new UserEntity("teacher@gsm.hs.kr", "김선생", null, Role.ADMIN, null)).getId();
 
-        assertStatus(HttpStatus.NOT_FOUND, () -> service.getProfile(teacherId));
-        assertStatus(HttpStatus.NOT_FOUND, () -> service.getProfile(teacherId + 1000));
+        assertStatus(HttpStatus.NOT_FOUND, () -> service.getProfile(teacherId, STUDENT_VIEWER));
+        assertStatus(HttpStatus.NOT_FOUND, () -> service.getProfile(teacherId + 1000, STUDENT_VIEWER));
     }
 
     @Test

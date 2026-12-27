@@ -56,8 +56,21 @@ class SecurityConfigTest {
     }
 
     @Test
+    void 비로그인_프로젝트_검색은_허용된다() throws Exception {
+        // GET /api/project/* (인증 필요) 규칙에 걸리지 않고 목록과 같이 permitAll 이어야 한다 (#413)
+        mockMvc.perform(get("/api/project/search").param("keyword", "gif")).andExpect(status().isOk());
+    }
+
+    @Test
     void 비로그인_프로젝트_상세_조회는_허용된다() throws Exception {
         mockMvc.perform(get("/api/project/1")).andExpect(status().isOk());
+    }
+
+    @Test
+    void 비로그인_프로젝트_AI_요약_조회는_허용된다() throws Exception {
+        // GET /api/project/* 규칙은 한 단계만 맞아 요약 경로는 anyRequest 에 걸렸었다 (#416)
+        mockMvc.perform(get("/api/project/1/summary")).andExpect(status().isOk());
+        mockMvc.perform(get("/api/project/abc/summary")).andExpect(status().isUnauthorized());
     }
 
     @Test

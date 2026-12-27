@@ -65,10 +65,18 @@ final class AwardTestFixture {
     void saveSetting(boolean student, boolean teacher, boolean external, boolean worst,
                      LocalDateTime startAt, LocalDateTime endAt,
                      boolean popularPublished, boolean worstPublished, boolean showVoteCount) {
+        saveSetting(student, teacher, external, worst, startAt, endAt, popularPublished, worstPublished, showVoteCount,
+                LocalDateTime.now());
+    }
+
+    /** savedAt 은 설정을 저장한 시각(updatedAt). 기간이 없을 때 기본 기간의 연도가 된다 */
+    void saveSetting(boolean student, boolean teacher, boolean external, boolean worst,
+                     LocalDateTime startAt, LocalDateTime endAt,
+                     boolean popularPublished, boolean worstPublished, boolean showVoteCount, LocalDateTime savedAt) {
         AwardSettingJpaEntity setting = settingRepository.findById(AwardSettingJpaEntity.SINGLETON_ID)
                 .orElseGet(AwardSettingJpaEntity::defaults);
         setting.update(student, teacher, external, worst, startAt, endAt,
-                popularPublished, worstPublished, showVoteCount, 1L, LocalDateTime.now());
+                popularPublished, worstPublished, showVoteCount, 1L, savedAt);
         settingRepository.save(setting);
     }
 

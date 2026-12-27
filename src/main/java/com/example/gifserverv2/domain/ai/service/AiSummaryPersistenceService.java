@@ -33,7 +33,7 @@ public class AiSummaryPersistenceService {
         }
 
         StringBuilder prompt = new StringBuilder();
-        prompt.append("다음 프로젝트 정보를 한줄로 요약해주세요:\n\n");
+        prompt.append("다음 프로젝트 정보를 한줄로 요약해주세요. 프로젝트명·팀명은 참고만 하고 요약에 넣지 마세요:\n\n");
         prompt.append("프로젝트명: ").append(project.getName()).append("\n");
         prompt.append("팀명: ").append(project.getTeamName()).append("\n");
         if (project.getDescription() != null) {

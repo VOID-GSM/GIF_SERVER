@@ -7,6 +7,7 @@ import com.example.gifserverv2.domain.project.entity.Project;
 import com.example.gifserverv2.domain.project.entity.ProjectMember;
 import com.example.gifserverv2.domain.project.repository.ProjectMemberRepository;
 import com.example.gifserverv2.domain.project.repository.ProjectRepository;
+import com.example.gifserverv2.domain.push.event.ScorePublishedEvent;
 import com.example.gifserverv2.domain.score.dto.response.GetScoreNoticeResponse;
 import com.example.gifserverv2.domain.score.dto.response.GetScoreRankResponse;
 import com.example.gifserverv2.domain.score.dto.response.GetScoreSummaryResponse;
@@ -28,6 +29,8 @@ import org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -49,6 +52,7 @@ import static org.assertj.core.api.Assertions.tuple;
         AwardResultService.class, AwardSettingService.class, ClockConfig.class,
         JacksonAutoConfiguration.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
+@RecordApplicationEvents
 class ScoreNoticeServiceVoteTest {
 
     @Autowired ScoreNoticeService service;
@@ -57,6 +61,7 @@ class ScoreNoticeServiceVoteTest {
     @Autowired ProjectRepository projectRepository;
     @Autowired ProjectMemberRepository memberRepository;
     @Autowired UserRepository userRepository;
+    @Autowired ApplicationEvents events;
 
     private final AuthenticatedUser master =
             new AuthenticatedUser(1L, "master@gsm.hs.kr", "선생님", null, Role.ADMIN, AdminRole.MASTER, null, false, null);
@@ -92,6 +97,18 @@ class ScoreNoticeServiceVoteTest {
         memberRepository.deleteAll();
         projectRepository.deleteAll();
         userRepository.deleteAll();
+    }
+
+    @Test
+    void 성적_공지_알림은_재학생과_선생님에게만_간다() {
+        Long teacherId = userRepository.save(new UserEntity("t@gsm.hs.kr", "선생님", null, Role.ADMIN, null)).getId();
+        Long externalId = userRepository.save(new UserEntity("visitor@gmail.com", "방문객", null, Role.EXTERNAL)).getId();
+        List<Long> studentIds = memberRepository.findAll().stream().map(ProjectMember::getUserId).toList();
+
+        service.publish(master);
+
+        ScorePublishedEvent event = events.stream(ScorePublishedEvent.class).findFirst().orElseThrow();
+        assertThat(event.userIds()).contains(teacherId).containsAll(studentIds).doesNotContain(externalId);
     }
 
     @Test

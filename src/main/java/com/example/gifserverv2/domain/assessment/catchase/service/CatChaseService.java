@@ -15,11 +15,13 @@ import com.example.gifserverv2.domain.assessment.catchase.exception.CatChaseExce
 import com.example.gifserverv2.domain.assessment.catchase.repository.CatChaseJudgmentRepository;
 import com.example.gifserverv2.domain.assessment.catchase.repository.CatChaseQuestionRepository;
 import com.example.gifserverv2.domain.assessment.catchase.repository.CatChaseRoundRepository;
+import com.example.gifserverv2.domain.assessment.common.AssessmentReward;
 import com.example.gifserverv2.domain.assessment.common.dto.StartAssessmentRoundRequest;
 import com.example.gifserverv2.domain.assessment.ranking.dto.AssessmentRankingResponse;
 import com.example.gifserverv2.domain.assessment.ranking.service.AssessmentRankingCalculator;
 import com.example.gifserverv2.domain.assessment.ranking.service.AssessmentRecord;
 import com.example.gifserverv2.domain.coin.service.CoinService;
+import com.example.gifserverv2.domain.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -52,10 +54,13 @@ public class CatChaseService {
     private final CatChaseQuestionRepository questionRepository;
     private final CatChaseJudgmentRepository judgmentRepository;
     private final CoinService coinService;
+    private final UserRepository userRepository;
     private final AssessmentRankingCalculator rankingCalculator;
 
     @Transactional
     public StartCatChaseRoundResponse startRound(Long userId, StartAssessmentRoundRequest request) {
+        // 같은 사용자가 동시에 시작해도 진행 중 라운드가 하나만 생기게 사용자 행을 잠근다 (#397)
+        userRepository.findByIdForUpdate(userId);
         Optional<CatChaseRound> active =
                 roundRepository.findFirstByUserIdAndFinishedAtIsNullAndQuestionCountGreaterThanOrderByCreatedAtDesc(userId, 0);
         if (active.isPresent()) {
@@ -187,8 +192,19 @@ public class CatChaseService {
         if (round.isCoinRewarded()) {
             return;
         }
-        coinService.earn(round.getUserId(), round.calculateCoin());
+        int coin = round.calculateCoin();
+        // 하루 상한을 넘긴 라운드는 지급하지 않고 지급 표시도 하지 않아 earnedCoin 이 0 으로 남는다 (#399)
+        if (coin > 0 && reachedDailyRewardLimit(round.getUserId(), now)) {
+            return;
+        }
+        coinService.earn(round.getUserId(), coin);
         round.markCoinRewarded();
+    }
+
+    private boolean reachedDailyRewardLimit(Long userId, LocalDateTime now) {
+        LocalDateTime startOfDay = now.toLocalDate().atStartOfDay();
+        return roundRepository.countRewardedRounds(userId, startOfDay, startOfDay.plusDays(1))
+                >= AssessmentReward.DAILY_REWARDED_ROUND_LIMIT;
     }
 
     /** 상태를 바꾸는 요청용: 동시 제출을 막기 위해 비관적 락을 건다 */

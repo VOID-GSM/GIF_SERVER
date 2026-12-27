@@ -13,6 +13,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -21,6 +25,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 @ExtendWith(MockitoExtension.class)
@@ -34,10 +39,11 @@ class AiSummaryServiceTest {
     @Mock OpenAiService openAiService;
     @Mock AiTranslationService translationService;
     AiSummaryService service;
+    MutableClock clock = new MutableClock(Instant.parse("2026-12-27T00:00:00Z"));
 
     @BeforeEach
     void setUp() {
-        service = new AiSummaryService(persistenceService, openAiService, translationService);
+        service = new AiSummaryService(persistenceService, openAiService, translationService, clock);
         given(persistenceService.loadProjectContext(PROJECT_ID)).willReturn(SummaryContext.cached(SUMMARY));
     }
 
@@ -131,5 +137,62 @@ class AiSummaryServiceTest {
                 .isEqualTo(HttpStatus.BAD_GATEWAY);
 
         verify(persistenceService, never()).saveProjectSummary(any(), any());
+    }
+
+    @Test
+    void 실패_직후에는_AI를_다시_부르지_않고_쿨다운이_지나면_다시_부른다() {
+        given(persistenceService.loadProjectContext(PROJECT_ID)).willReturn(new SummaryContext(null, "prompt"));
+        given(openAiService.isConfigured()).willReturn(true);
+        given(openAiService.summarize("prompt")).willThrow(new ResourceAccessException("timeout")).willReturn(SUMMARY);
+
+        assertThatThrownBy(() -> service.summarizeProject(PROJECT_ID, Language.KO)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> service.summarizeProject(PROJECT_ID, Language.KO))
+                .isInstanceOf(ResponseStatusException.class)
+                .extracting(e -> ((ResponseStatusException) e).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_GATEWAY);
+        verify(openAiService, times(1)).summarize("prompt");
+
+        clock.advance(Duration.ofSeconds(31));
+
+        assertThat(service.summarizeProject(PROJECT_ID, Language.KO)).isEqualTo(SUMMARY);
+        verify(openAiService, times(2)).summarize("prompt");
+    }
+
+    @Test
+    void 잠금을_기다리는_사이_다른_요청이_저장했으면_AI를_부르지_않는다() {
+        given(persistenceService.loadProjectContext(PROJECT_ID))
+                .willReturn(new SummaryContext(null, "prompt"), SummaryContext.cached(SUMMARY));
+        given(openAiService.isConfigured()).willReturn(true);
+
+        assertThat(service.summarizeProject(PROJECT_ID, Language.KO)).isEqualTo(SUMMARY);
+
+        verify(openAiService, never()).summarize(anyString());
+    }
+
+    static class MutableClock extends Clock {
+        private Instant now;
+
+        MutableClock(Instant now) {
+            this.now = now;
+        }
+
+        void advance(Duration duration) {
+            now = now.plus(duration);
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneId.of("Asia/Seoul");
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
     }
 }

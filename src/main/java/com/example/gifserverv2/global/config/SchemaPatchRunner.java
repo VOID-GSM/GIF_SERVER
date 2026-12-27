@@ -418,6 +418,8 @@ public class SchemaPatchRunner implements ApplicationRunner {
             // 역량검사 랭킹 (#372). 기존 테이블은 REQUIRED_COLUMNS 로 컬럼이 생긴 뒤에 만든다
             new TableIndexSpec("cat_chase_round", new IndexSpec("idx_cat_chase_round_ranking", "completed, question_count")),
             new TableIndexSpec("road_making_round", new IndexSpec("idx_road_making_round_ranking", "completed, question_count")),
+            // 진행 중 라운드 잠금 조회가 다른 사용자 행까지 잠그지 않게 한다 (#397)
+            new TableIndexSpec("road_making_round", new IndexSpec("idx_road_making_round_user_status", "user_id, status")),
     };
 
     /**
@@ -484,6 +486,11 @@ public class SchemaPatchRunner implements ApplicationRunner {
             new ColumnSpec("project", "description_ja", "VARCHAR(2000) NULL"),
             new ColumnSpec("project", "description_ja_source_hash", "VARCHAR(64) NULL"),
             new ColumnSpec("project", "ai_summary_ja", "VARCHAR(1000) NULL"),
+            // 프로젝트명 머리말이 붙은 옛 규칙의 AI 요약을 지워 다음 조회 때 새 규칙으로 다시 만든다 (#416)
+            // 숫자는 Project.AI_SUMMARY_VERSION 과 같아야 한다
+            new ColumnSpec("project", "ai_summary_version", "INT NOT NULL DEFAULT 0",
+                    "UPDATE project SET ai_summary = NULL, ai_summarized_at = NULL, ai_summary_ja = NULL " +
+                            "WHERE ai_summary_version < 1 AND ai_summary IS NOT NULL"),
             // 담당 교사 배정 요청자. 응답 알림을 받을 선생님 (#289)
             new ColumnSpec("project_teacher_assignment", "requested_by", "BIGINT NULL"),
             // 학생회 여부. DataGSM 학생 로그인 때마다 갱신한다

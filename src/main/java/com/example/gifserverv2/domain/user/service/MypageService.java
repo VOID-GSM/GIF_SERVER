@@ -15,6 +15,7 @@ import com.example.gifserverv2.domain.user.entity.UserLink;
 import com.example.gifserverv2.domain.user.repository.UserLinkRepository;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
 import com.example.gifserverv2.global.file.FileStorageService;
+import com.example.gifserverv2.global.security.AuthenticatedUser;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -62,16 +63,21 @@ public class MypageService {
         return buildMypage(requireUser(userId));
     }
 
-    /** 다른 사용자의 공개 프로필. 학생·외부 사용자만 조회할 수 있고, 선생님 계정은 없는 사용자와 같이 404 */
+    /**
+     * 다른 사용자의 공개 프로필. 학생·외부 사용자만 조회할 수 있고, 선생님 계정은 없는 사용자와 같이 404.
+     * 외부 사용자가 조회하면 재학생의 학번·반을 숨긴다 (#396)
+     */
     @Transactional(readOnly = true)
-    public UserProfileResponse getProfile(Long userId) {
+    public UserProfileResponse getProfile(Long userId, AuthenticatedUser viewer) {
         UserEntity user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "사용자를 찾을 수 없습니다."));
         AccountType accountType = AccountType.of(user);
         if (accountType == AccountType.TEACHER) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "사용자를 찾을 수 없습니다.");
         }
-        return UserProfileResponse.from(buildMypage(user), accountType);
+        UserProfileResponse profile = UserProfileResponse.from(buildMypage(user), accountType);
+        boolean externalViewer = viewer == null || viewer.role() == Role.EXTERNAL;
+        return externalViewer ? profile.withoutSchoolIdentity() : profile;
     }
 
     @Transactional

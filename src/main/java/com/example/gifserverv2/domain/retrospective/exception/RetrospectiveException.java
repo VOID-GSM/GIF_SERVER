@@ -25,6 +25,14 @@ public class RetrospectiveException extends ResponseStatusException {
         return new RetrospectiveException(HttpStatus.NOT_FOUND, "임시 저장한 기록을 찾을 수 없습니다.");
     }
 
+    public static RetrospectiveException blankTitle() {
+        return new RetrospectiveException(HttpStatus.BAD_REQUEST, "게시된 기록의 제목은 비워 둘 수 없습니다.");
+    }
+
+    public static RetrospectiveException blankContent() {
+        return new RetrospectiveException(HttpStatus.BAD_REQUEST, "게시된 기록의 내용은 비워 둘 수 없습니다.");
+    }
+
     public static RetrospectiveException cannotBookmarkOwn() {
         return new RetrospectiveException(HttpStatus.BAD_REQUEST, "본인이 작성한 활동 기록은 저장할 수 없습니다.");
     }

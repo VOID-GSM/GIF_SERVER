@@ -53,6 +53,10 @@ public class ProjectException extends ResponseStatusException {
         return new ProjectException(HttpStatus.NOT_FOUND, "링크를 찾을 수 없습니다.");
     }
 
+    public static ProjectException blankSearchKeyword() {
+        return new ProjectException(HttpStatus.BAD_REQUEST, "검색어를 입력해 주세요.");
+    }
+
     public static ProjectException invalidUrl() {
         return new ProjectException(HttpStatus.BAD_REQUEST, "올바른 URL 형식이 아닙니다. (http:// 또는 https://로 시작해야 합니다)");
     }

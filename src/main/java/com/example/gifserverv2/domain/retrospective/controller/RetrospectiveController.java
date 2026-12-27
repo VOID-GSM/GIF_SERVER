@@ -48,7 +48,7 @@ public class RetrospectiveController {
             @AuthenticationPrincipal AuthenticatedUser user,
             @Parameter(description = "카테고리로 거르기 (선택)", example = "TROUBLESHOOTING") @RequestParam(required = false) RetrospectiveCategory category,
             @Parameter(description = "제목·본문 검색어 (선택)", example = "Redis") @RequestParam(required = false) String keyword,
-            @Parameter(description = "정렬. LATEST(최신순, 기본) / OLDEST(오래된순) / BOOKMARK(북마크 많은 순)", example = "LATEST") @RequestParam(required = false) RetrospectiveSort sort,
+            @Parameter(description = "정렬. LATEST(최신순, 기본) / OLDEST(오래된순) / BOOKMARK(북마크 많은 순). 값이 같으면 id 순(OLDEST는 오름차순, 나머지는 내림차순)", example = "LATEST") @RequestParam(required = false) RetrospectiveSort sort,
             @Parameter(description = "내가 북마크한 기록만", example = "false") @RequestParam(defaultValue = "false") boolean bookmarkedOnly,
             @Parameter(description = "내가 쓴 기록만", example = "false") @RequestParam(defaultValue = "false") boolean mine,
             @ParameterObject Pageable pageable
@@ -84,10 +84,10 @@ public class RetrospectiveController {
         return ResponseEntity.ok(retrospectiveService.create(user.userId(), request));
     }
 
-    @Operation(summary = "활동 기록 수정 (작성자)", description = "보낸 값만 바뀌고 생략한(null) 값은 유지된다. `relatedWorks`, `tags`는 보내면 전체가 교체된다(빈 배열이면 모두 삭제).")
+    @Operation(summary = "활동 기록 수정 (작성자)", description = "보낸 값만 바뀌고 생략한(null) 값은 유지된다. `relatedWorks`, `tags`는 보내면 전체가 교체된다(빈 배열이면 모두 삭제). 게시된 기록이라 `title`·`content`를 보낼 때는 공백만으로 둘 수 없다(임시 저장 수정은 허용).")
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "수정 성공"),
-            @ApiResponse(responseCode = "400", description = "길이 초과, 태그 10개 초과"),
+            @ApiResponse(responseCode = "400", description = "길이 초과, 태그 10개 초과, 제목·내용이 공백"),
             @ApiResponse(responseCode = "403", description = "작성자가 아님"),
             @ApiResponse(responseCode = "404", description = "기록이 없거나 임시 저장 기록")
     })

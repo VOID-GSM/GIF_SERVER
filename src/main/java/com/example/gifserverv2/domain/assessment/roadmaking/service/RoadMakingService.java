@@ -1,5 +1,6 @@
 package com.example.gifserverv2.domain.assessment.roadmaking.service;
 
+import com.example.gifserverv2.domain.assessment.common.AssessmentReward;
 import com.example.gifserverv2.domain.assessment.common.dto.StartAssessmentRoundRequest;
 import com.example.gifserverv2.domain.assessment.ranking.dto.AssessmentRankingResponse;
 import com.example.gifserverv2.domain.assessment.ranking.service.AssessmentRankingCalculator;
@@ -166,12 +167,17 @@ public class RoadMakingService {
                 .toList();
     }
 
-    /** 제한 시간이 지난 진행 중 라운드가 있으면 종료 처리한다. 응답한 문항이 있으면 완료·코인 지급, 없으면 이탈 */
+    /**
+     * 제한 시간이 지난 진행 중 라운드가 있으면 종료 처리한다. 응답한 문항이 있으면 완료·코인 지급, 없으면 이탈.
+     * 조회 경로에서 부르므로 만료된 라운드가 있을 때만 PK 로 잠그고 다시 확인한다 (#397)
+     */
     @Transactional
     public void closeExpiredRound(Long userId, LocalDateTime now) {
-        roundRepository.findFirstByUserIdAndStatus(userId, RoundStatus.IN_PROGRESS)
-                .filter(round -> round.isExpired(now))
-                .ifPresent(round -> closeExpiredRound(round, now));
+        for (Long roundId : roundRepository.findExpiredRoundIds(userId, RoundStatus.IN_PROGRESS, now)) {
+            roundRepository.findByIdAndUserId(roundId, userId)
+                    .filter(round -> round.isInProgress() && round.isExpired(now))
+                    .ifPresent(round -> closeExpiredRound(round, now));
+        }
     }
 
     /** 내 라운드 상세. 본인 라운드가 아니거나 없으면 404 */
@@ -224,8 +230,19 @@ public class RoadMakingService {
         if (round.isCoinRewarded()) {
             return;
         }
-        coinService.earn(round.getUserId(), round.calculateCoin());
+        int coin = round.calculateCoin();
+        // 하루 상한을 넘긴 라운드는 지급하지 않고 지급 표시도 하지 않아 earnedCoin 이 0 으로 남는다 (#399)
+        if (coin > 0 && reachedDailyRewardLimit(round.getUserId(), now)) {
+            return;
+        }
+        coinService.earn(round.getUserId(), coin);
         round.markCoinRewarded();
+    }
+
+    private boolean reachedDailyRewardLimit(Long userId, LocalDateTime now) {
+        LocalDateTime startOfDay = now.toLocalDate().atStartOfDay();
+        return roundRepository.countRewardedRounds(userId, startOfDay, startOfDay.plusDays(1))
+                >= AssessmentReward.DAILY_REWARDED_ROUND_LIMIT;
     }
 
     private RoadMakingRound getOwnedRound(Long userId, Long roundId) {

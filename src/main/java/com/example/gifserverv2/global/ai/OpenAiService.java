@@ -15,7 +15,9 @@ public class OpenAiService {
     private static final String CHAT_COMPLETIONS_URL = "https://api.openai.com/v1/chat/completions";
     private static final String MODEL = "gpt-4o-mini";
     private static final String SUMMARY_SYSTEM_PROMPT =
-            "당신은 학교 프로젝트 관리 시스템의 AI 요약 도우미입니다. 주어진 정보를 한국어로 한문장으로 간결하게 요약해주세요.";
+            "당신은 학교 프로젝트 관리 시스템의 AI 요약 도우미입니다. 주어진 정보를 한국어로 한문장으로 간결하게 요약해주세요. "
+                    + "프로젝트명이나 팀명으로 문장을 시작하지 말고, \"프로젝트 'OOO'는\" 같은 머리말 없이 핵심 내용만 바로 쓰세요. "
+                    + "예: 택배 도착을 실시간으로 알려주는 알림 서비스";
 
     private static final int CONNECT_TIMEOUT_MS = 3_000;
     private static final int READ_TIMEOUT_MS = 10_000;

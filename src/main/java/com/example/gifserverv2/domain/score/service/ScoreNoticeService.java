@@ -66,10 +66,10 @@ public class ScoreNoticeService {
             ScoreNotice notice = new ScoreNotice(true, Instant.now(), snapshot, caller.userId());
             ScoreNotice savedNotice = scoreNoticeRepository.save(notice);
 
-            List<Long> allUserIds = userRepository.findAllUserIds();
+            List<Long> recipientIds = userRepository.findAllSchoolUserIds();
 
             eventPublisher.publishEvent(new ScorePublishedEvent(
-                    allUserIds,
+                    recipientIds,
                     PushMessageTemplate.SCORE_PUBLISHED.getTitle(),
                     PushMessageTemplate.SCORE_PUBLISHED.formatBody(),
                     PushMessageTemplate.SCORE_PUBLISHED.formatTargetUrl(),

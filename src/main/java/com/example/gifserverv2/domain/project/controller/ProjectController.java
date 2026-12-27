@@ -131,6 +131,28 @@ public class ProjectController {
         return ResponseEntity.ok(projectQueryService.getProjectsByGrade(grade, userId));
     }
 
+    @Operation(summary = "프로젝트명·팀명 검색", description = """
+            프로젝트명 또는 팀명에 검색어가 들어 있는 프로젝트를 찾는다. 대소문자를 구분하지 않는 부분 일치이고, `%`·`_`도 글자 그대로 찾는다.
+            응답 형식과 권한은 학년별 프로젝트 목록(`GET /api/project/filter`)과 같다. 로그인 없이 호출할 수 있고(토큰은 선택), 비로그인이면 `isLiked`는 항상 false다.
+            `grade`를 주면 학년별 목록과 같은 규칙으로 거르고, 생략하면 전체 학년에서 찾는다.
+            학년 순(학년이 없는 프로젝트는 맨 뒤)으로, 같은 학년은 기존 목록 순서로 정렬한다.
+            `keyword`는 앞뒤 공백을 지우고 쓰며, 비어 있으면 400이다.""")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "검색 성공. 결과가 없으면 빈 배열"),
+            @ApiResponse(responseCode = "400", description = "검색어가 없거나 공백뿐")
+    })
+    @GetMapping("/search")
+    public ResponseEntity<List<ListProjectResponse>> searchProjects(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @Parameter(description = "프로젝트명 또는 팀명 일부", example = "gif") @RequestParam(required = false) String keyword,
+            @Parameter(description = "학년 (1 또는 2). 생략 시 전체", example = "1") @RequestParam(required = false) Integer grade
+    ) {
+        // keyword 는 빠뜨린 경우도 공백뿐인 경우와 같은 400 메시지가 되게 required = false 로 받고 서비스에서 검사한다.
+        // 비로그인이면 user 가 null 이다.
+        Long userId = user == null ? null : user.userId();
+        return ResponseEntity.ok(projectQueryService.searchProjects(keyword, grade, userId));
+    }
+
     @Operation(summary = "프로젝트 수정 (팀원)", description = """
             `multipart/form-data`로 보낸다. 팀원이면 누구나 이름·설명·로고를 수정할 수 있다.
             팀명은 팀장도 수정할 수 없으며 `teamName`을 보내도 무시된다.
@@ -195,7 +217,10 @@ public class ProjectController {
         return ResponseEntity.noContent().build();
     }
 
-    @Operation(summary = "팀원 후보 검색", description = "이름 또는 학번의 일부로 사용자를 검색한다. `hasTeam`이 true인 사용자는 이미 다른 팀에 속해 있어 팀원으로 추가할 수 없다.")
+    @Operation(summary = "팀원 후보 검색", description = """
+            이름 또는 학번의 일부로 팀원으로 추가할 수 있는 재학생을 검색한다. 외부 사용자와 선생님은 결과에 나오지 않는다.
+            검색어는 앞뒤 공백을 지우고 쓰며, 비어 있으면 빈 배열을 돌려준다. 학번순으로 최대 20명까지 돌려준다.
+            `hasTeam`이 true인 학생은 이미 다른 팀에 속해 있어 팀원으로 추가할 수 없다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "검색 성공. 결과가 없으면 빈 배열")
     })
@@ -208,8 +233,10 @@ public class ProjectController {
 
     @Operation(summary = "프로젝트 AI 요약", description = """
             프로젝트명·팀명·설명을 AI가 한 문장으로 요약해 문자열로 반환한다. 만든 요약은 저장해 두고 다음부터 그대로 준다.
+            요약은 "프로젝트 'OOO'는" 같은 프로젝트명·팀명 머리말 없이 설명 내용으로 바로 시작한다(예: `택배 도착을 실시간으로 알려주는 알림 서비스`).
             설명을 수정하면 저장된 요약이 초기화되어 다음 호출 때 새로 만든다.
-            `lang=ja`면 한국어 요약을 일본어로 번역해 준다. 번역에 실패하면 한국어 요약을 준다.""")
+            `lang=ja`면 한국어 요약을 일본어로 번역해 준다. 번역에 실패하면 한국어 요약을 준다.
+            로그인 없이 호출할 수 있다(토큰은 선택). 외부 사용자도 호출할 수 있다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "요약 성공"),
             @ApiResponse(responseCode = "404", description = "존재하지 않는 프로젝트"),
