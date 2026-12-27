@@ -22,6 +22,7 @@ import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveBook
 import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveRepository;
 import com.example.gifserverv2.domain.user.entity.UserEntity;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
+import com.example.gifserverv2.domain.user.service.PublicProfileGuard;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -49,6 +50,7 @@ public class RetrospectiveService {
     private final ProjectMemberRepository projectMemberRepository;
     private final ProjectRepository projectRepository;
     private final UserRepository userRepository;
+    private final PublicProfileGuard publicProfileGuard;
 
     @Transactional
     public Long create(Long userId, CreateRetrospectiveRequest request) {
@@ -113,6 +115,19 @@ public class RetrospectiveService {
                 userId, RetrospectiveVisibility.PUBLIC, category, normalizedKeyword, bookmarkedOnly, mineOnly, sorted
         );
         return toListPage(userId, retrospectives);
+    }
+
+    /**
+     * 다른 사용자 프로필의 활동 기록. 공개 기록만 최신순으로 주고, 본인이 조회하면 mine=true 목록처럼 비공개도 준다.
+     */
+    @Transactional(readOnly = true)
+    public Page<ListRetrospectiveResponse> getUserList(Long viewerId, Long authorId, Pageable pageable) {
+        publicProfileGuard.requireVisibleUser(authorId);
+        Pageable sorted = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), resolveSort(null));
+        Page<Retrospective> retrospectives = authorId.equals(viewerId)
+                ? retrospectiveRepository.findAllByUserIdAndIsDraftFalse(authorId, sorted)
+                : retrospectiveRepository.findAllByUserIdAndIsDraftFalseAndVisibility(authorId, RetrospectiveVisibility.PUBLIC, sorted);
+        return toListPage(viewerId, retrospectives);
     }
 
     private Page<ListRetrospectiveResponse> toListPage(Long userId, Page<Retrospective> retrospectives) {

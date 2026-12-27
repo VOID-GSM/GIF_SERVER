@@ -24,6 +24,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageRequest;
+import com.example.gifserverv2.domain.user.service.PublicProfileGuard;
 import org.springframework.http.HttpStatus;
 
 import java.util.List;
@@ -36,7 +37,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
-@Import(RetrospectiveService.class)
+@Import({RetrospectiveService.class, PublicProfileGuard.class})
 class RetrospectiveServiceTest {
 
     @Autowired RetrospectiveService service;
