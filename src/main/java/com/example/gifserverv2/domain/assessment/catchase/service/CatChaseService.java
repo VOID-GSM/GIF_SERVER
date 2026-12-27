@@ -5,6 +5,7 @@ import com.example.gifserverv2.domain.assessment.catchase.dto.response.CatChaseQ
 import com.example.gifserverv2.domain.assessment.catchase.dto.response.CatChaseRoundDetailResponse;
 import com.example.gifserverv2.domain.assessment.catchase.dto.response.CatChaseRoundResultResponse;
 import com.example.gifserverv2.domain.assessment.catchase.dto.response.CatChaseRoundSummaryResponse;
+import com.example.gifserverv2.domain.assessment.catchase.dto.response.GetCatChaseCatsResponse;
 import com.example.gifserverv2.domain.assessment.catchase.dto.response.StartCatChaseRoundResponse;
 import com.example.gifserverv2.domain.assessment.catchase.dto.response.SubmitCatChaseJudgmentsResponse;
 import com.example.gifserverv2.domain.assessment.catchase.entity.CatChaseJudgment;
@@ -46,6 +47,8 @@ public class CatChaseService {
     private static final int MAX_MOUSE_COUNT = 13;
     // catPositions[0] = 빨간 고양이, catPositions[1] = 파란 고양이
     private static final int CAT_COUNT = 2;
+    // 쥐 표시(3초)와 빈 보드(0.8초)가 끝나기 전에는 고양이 위치를 주지 않는다. 화면 타이머 오차만큼 짧게 잡는다 (#415)
+    private static final Duration MOUSE_DISPLAY = Duration.ofSeconds(3);
     // 고양이 1마리당 10초. 네트워크 지연을 고려해 여유 시간을 더한다
     private static final Duration TIME_LIMIT = Duration.ofSeconds(10L * CAT_COUNT);
     private static final Duration GRACE = Duration.ofSeconds(2);
@@ -84,6 +87,28 @@ public class CatChaseService {
             throw CatChaseException.alreadyFinished();
         }
         return CatChaseQuestionResponse.from(findCurrentQuestion(round));
+    }
+
+    @Transactional
+    public GetCatChaseCatsResponse revealCats(Long userId, Long roundId, Long questionId) {
+        CatChaseRound round = getOwnedRound(userId, roundId);
+        if (!round.isInProgress()) {
+            throw CatChaseException.alreadyFinished();
+        }
+        CatChaseQuestion question = questionRepository.findByIdAndRoundId(questionId, roundId)
+                .orElseThrow(CatChaseException::questionNotFound);
+        if (question.isAnswered()) {
+            throw CatChaseException.alreadySubmitted();
+        }
+        // 이미 받은 문항은 같은 위치를 돌려주고 제한 시간을 처음부터 다시 재지 않는다
+        if (!question.isCatsRevealed()) {
+            LocalDateTime now = LocalDateTime.now();
+            if (!question.canRevealCats(now, MOUSE_DISPLAY)) {
+                throw CatChaseException.catsNotReady();
+            }
+            question.revealCats(now);
+        }
+        return GetCatChaseCatsResponse.from(question);
     }
 
     @Transactional
