@@ -20,6 +20,8 @@ import java.util.stream.Collectors;
 @Service
 public class DiscordBotService {
 
+    private static final String DEFAULT_LINK_LABEL = "공지 보러 가기";
+
     private static final Set<Permission> REQUIRED_PERMISSIONS = EnumSet.of(Permission.VIEW_CHANNEL, Permission.MESSAGE_SEND);
 
     @Autowired(required = false)
@@ -32,6 +34,10 @@ public class DiscordBotService {
     private String titlePrefix;
 
     public void sendNotice(String title, String content, String linkUrl, List<String> mentionRoleIds) {
+        sendNotice(title, content, linkUrl, DEFAULT_LINK_LABEL, mentionRoleIds);
+    }
+
+    public void sendNotice(String title, String content, String linkUrl, String linkLabel, List<String> mentionRoleIds) {
         if (jda == null) {
             log.warn("Discord bot is not initialized; not sending message.");
             return;
@@ -78,7 +84,7 @@ public class DiscordBotService {
                         log.warn("Roles are not mentionable, so members will not be notified. Check the roles' mentionable setting or the bot's MESSAGE_MENTION_EVERYONE permission. channelId={}, roleIds={}", channelId, unmentionableRoleIds);
                     }
                 }
-                channel.sendMessage(buildMessage(title, content, linkUrl, guildRoleIds))
+                channel.sendMessage(buildMessage(title, content, linkUrl, linkLabel, guildRoleIds))
                         .setAllowedMentions(EnumSet.noneOf(Message.MentionType.class))
                         .mentionRoles(guildRoleIds)
                         .queue(
@@ -91,7 +97,7 @@ public class DiscordBotService {
         }
     }
 
-    private String buildMessage(String title, String content, String linkUrl, List<String> roleIds) {
+    private String buildMessage(String title, String content, String linkUrl, String linkLabel, List<String> roleIds) {
         StringBuilder message = new StringBuilder();
         if (!roleIds.isEmpty()) {
             message.append(roleIds.stream()
@@ -105,7 +111,7 @@ public class DiscordBotService {
         }
         message.append(title.replace('\n', ' ')).append('\n').append(content);
 
-        String link = linkUrl == null ? "" : "\n\n[공지 보러 가기](<" + linkUrl + ">)";
+        String link = linkUrl == null ? "" : "\n\n[" + linkLabel + "](<" + linkUrl + ">)";
         int limit = Message.MAX_CONTENT_LENGTH - link.length();
         if (message.length() <= limit) {
             return message + link;
