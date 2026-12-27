@@ -50,6 +50,10 @@ public class CatChaseQuestion {
 
     private LocalDateTime answeredAt;
 
+    // 쥐 위치를 보여 준 뒤 고양이 위치를 따로 받은 시각. 받기 전이면 null (#415)
+    @Column(name = "cats_revealed_at")
+    private LocalDateTime catsRevealedAt;
+
     private CatChaseQuestion(Long roundId, int sequence, List<Integer> mousePositions, List<Integer> catPositions) {
         this.roundId = roundId;
         this.sequence = sequence;
@@ -68,6 +72,18 @@ public class CatChaseQuestion {
 
     public boolean hasMouseAt(int position) {
         return mousePositions.contains(position);
+    }
+
+    public boolean isCatsRevealed() {
+        return catsRevealedAt != null;
+    }
+
+    public boolean canRevealCats(LocalDateTime now, Duration mouseDisplay) {
+        return !now.isBefore(createdAt.plus(mouseDisplay));
+    }
+
+    public void revealCats(LocalDateTime now) {
+        this.catsRevealedAt = now;
     }
 
     public boolean isTimedOut(LocalDateTime now, Duration limit) {
