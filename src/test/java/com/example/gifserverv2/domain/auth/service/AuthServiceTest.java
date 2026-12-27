@@ -137,8 +137,7 @@ class AuthServiceTest {
         when(userRepository.findByEmail("visitor@gmail.com")).thenReturn(Optional.empty());
         when(externalProfileService.isProfileCompleted(any())).thenReturn(false);
 
-        OAuthSignInResponse response = googleSignIn(
-                Map.of("email", "visitor@gmail.com", "name", "방문객"));
+        OAuthSignInResponse response = googleSignIn(googleInfo("visitor@gmail.com", "방문객"));
 
         assertThat(response.role()).isEqualTo(Role.EXTERNAL.name());
         assertThat(response.profileCompleted()).isFalse();
@@ -1001,6 +1000,7 @@ class AuthServiceTest {
         Map<String, Object> info = new HashMap<>();
         info.put("email", email);
         info.put("name", name);
+        info.put("email_verified", true);
         return info;
     }
 
