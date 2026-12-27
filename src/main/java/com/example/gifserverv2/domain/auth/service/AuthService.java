@@ -379,6 +379,29 @@ public class AuthService {
         return Optional.of(account);
     }
 
+    private UserEntity findOrCreateThirdGradeUser(String email, String name) {
+        boolean isVoidUser = isVoidEmail(email);
+        UserEntity user = userRepository.findByEmail(email)
+                .map(existing -> {
+                    // 학번·학년은 바꾸지 않는다. 2학년 때 참여한 프로젝트가 학년별 집계에서 3학년으로 옮겨 가지 않게 한다
+                    // clientRole 이 남아 있으면 USER 로 판단되므로 지운다
+                    if (existing.getClientRole() != null) {
+                        existing.updateClientAdditionalInfo(null);
+                    }
+                    if (existing.getAdminRole() != null && !isVoidUser) {
+                        existing.revokeAdminRole(Role.EXTERNAL);
+                    }
+                    existing.setRole(Role.EXTERNAL);
+                    return existing;
+                })
+                .orElseGet(() -> userRepository.save(new UserEntity(email, name, null, Role.EXTERNAL)));
+        if (isVoidUser) {
+            user.updateAdminAdditionalInfo(AdminRole.VOID, user.getName(), user.getAdminTeam(), user.isGradeHead());
+        }
+        user.updateStudentCouncil(false);
+        return user;
+    }
+
     private UserEntity findOrCreateUser(String email, String name, String studentNumber, Role role, String grade,
                                         boolean studentCouncil) {
         boolean isVoidUser = isVoidEmail(email);
