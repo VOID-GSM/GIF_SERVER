@@ -30,6 +30,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDateTime;
@@ -161,6 +162,22 @@ class CatChaseServiceTest {
             question = service.submitJudgments(userId, start.roundId(), question.questionId(), answer(question, cats, true))
                     .nextQuestion();
         }
+    }
+
+    @Test
+    void 문항에는_고양이_위치가_없고_쥐_표시_시간이_지나야_고양이_위치를_받는다() {
+        var start = service.startRound(userId, new StartAssessmentRoundRequest(3));
+        CatChaseQuestionResponse question = start.question();
+
+        assertThatThrownBy(() -> service.revealCats(userId, start.roundId(), question.questionId()))
+                .isInstanceOf(CatChaseException.class)
+                .satisfies(e -> assertThat(((CatChaseException) e).getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+
+        backdate("created_at", question.questionId(), 4);
+        List<Integer> cats = service.revealCats(userId, start.roundId(), question.questionId()).catPositions();
+
+        assertThat(cats).hasSize(2);
+        assertThat(service.revealCats(userId, start.roundId(), question.questionId()).catPositions()).isEqualTo(cats);
     }
 
     @Test
