@@ -208,7 +208,7 @@ public class AuthService {
 
         String displayName = (name != null && !name.isBlank()) ? name : email.split("@")[0];
 
-        UserEntity user = isVoidEmail(email) && isEmailVerified(userInfo)
+        UserEntity user = isVoidEmail(email)
                 ? findOrCreateVoidAdmin(email, displayName)
                 : findOrCreateExternalUser(email, displayName);
         return issueSignIn(user, previousRefreshToken);
