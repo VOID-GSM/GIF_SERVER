@@ -49,6 +49,8 @@ public class CatChaseService {
     private static final int CAT_COUNT = 2;
     // 쥐 표시(3초)와 빈 보드(0.8초)가 끝나기 전에는 고양이 위치를 주지 않는다. 화면 타이머 오차만큼 짧게 잡는다 (#415)
     private static final Duration MOUSE_DISPLAY = Duration.ofSeconds(3);
+    // 고양이 표시(2초)가 끝나기 전에 제출하면 사람이 판단한 것으로 보지 않는다 (#415)
+    private static final Duration MIN_JUDGMENT_DELAY = Duration.ofMillis(1500);
     // 고양이 위치를 받은 시각부터 잰다. 고양이 표시 2초 + 고양이 1마리당 10초, 네트워크 지연을 고려해 여유 시간을 더한다
     private static final Duration TIME_LIMIT = Duration.ofSeconds(2 + 10L * CAT_COUNT);
     private static final Duration GRACE = Duration.ofSeconds(2);
@@ -143,8 +145,9 @@ public class CatChaseService {
         }
 
         LocalDateTime now = LocalDateTime.now();
-        // 클라이언트가 보낸 판단과 관계없이, 제한 시간을 넘긴 제출은 모두 TIMEOUT 으로 기록한다
-        boolean timedOut = question.isTimedOut(now, TIME_LIMIT.plus(GRACE));
+        // 클라이언트가 보낸 판단과 관계없이, 제한 시간을 넘겼거나 고양이를 보여 주는 시간보다 빨리 낸 제출은 모두 TIMEOUT 으로 기록한다
+        boolean timedOut = question.isTimedOut(now, TIME_LIMIT.plus(GRACE))
+                || question.isAnsweredTooEarly(now, MIN_JUDGMENT_DELAY);
         List<CatChaseJudgment> judgments = items.stream()
                 .map(item -> {
                     Judgment judgment = timedOut ? Judgment.TIMEOUT : item.judgment();
