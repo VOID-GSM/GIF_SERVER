@@ -181,6 +181,20 @@ class CatChaseServiceTest {
     }
 
     @Test
+    void 고양이_위치를_다시_받아도_제한_시간은_처음_받은_시각부터_잰다() {
+        var start = service.startRound(userId, new StartAssessmentRoundRequest(3));
+        CatChaseQuestionResponse question = start.question();
+        List<Integer> cats = reveal(userId, start.roundId(), question);
+        backdate("cats_revealed_at", question.questionId(), 25);
+
+        service.revealCats(userId, start.roundId(), question.questionId());
+        SubmitCatChaseJudgmentsResponse response =
+                service.submitJudgments(userId, start.roundId(), question.questionId(), answer(question, cats, true));
+
+        assertThat(response.correct()).isFalse();
+    }
+
+    @Test
     void TIMEOUT_판단은_쥐_유무와_관계없이_오답이고_문항도_오답이다() {
         var start = service.startRound(userId, new StartAssessmentRoundRequest(3));
         CatChaseQuestionResponse question = start.question();
