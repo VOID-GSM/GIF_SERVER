@@ -60,7 +60,7 @@ class AwardResultServiceTest {
     @Autowired UserRepository userRepository;
     @Autowired ScoreNoticeRepository noticeRepository;
 
-    private final AuthenticatedUser admin = teacher(1L, AdminRole.GENERAL_TEACHER);
+    private final AuthenticatedUser admin = teacher(1L, AdminRole.MASTER);
     private final AtomicLong voterSeq = new AtomicLong(10_000);
 
     private AwardTestFixture fixture;
