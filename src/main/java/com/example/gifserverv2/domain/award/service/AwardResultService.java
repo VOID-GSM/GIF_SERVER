@@ -16,6 +16,7 @@ import com.example.gifserverv2.domain.score.service.RankedEntry;
 import com.example.gifserverv2.domain.score.service.TeacherRankVoteService;
 import com.example.gifserverv2.domain.score.service.VoteRanking;
 import com.example.gifserverv2.domain.score.service.VoteTally;
+import com.example.gifserverv2.domain.user.entity.AdminRole;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -52,9 +53,11 @@ public class AwardResultService {
         }
         int validGrade = AwardGrades.validate(grade);
         AwardRanking ranking = rank(type, validGrade);
+        boolean showJudging = user.adminRole() == AdminRole.MASTER;
+        List<RankedEntry<Project>> visibleEntries = showJudging ? ranking.entries() : rankByVotesOnly(ranking);
 
-        List<GetAwardResultEntryResponse> entries = ranking.entries().stream()
-                .map(entry -> toResultEntry(ranking, entry))
+        List<GetAwardResultEntryResponse> entries = visibleEntries.stream()
+                .map(entry -> toResultEntry(ranking, entry, showJudging))
                 .toList();
         List<Long> winners = ranking.entries().stream()
                 .map(entry -> entry.item().getId())
@@ -144,10 +147,19 @@ public class AwardResultService {
         return new AwardRanking(type, grade, totalVotes, entries, voteCounts, winners, decidedByJudging);
     }
 
-    private static GetAwardResultEntryResponse toResultEntry(AwardRanking ranking, RankedEntry<Project> entry) {
+    // 심사 순위가 순서·공동 여부로 새지 않도록 MASTER 가 아니면 득표수로만 순위를 다시 매긴다 (#426)
+    private static List<RankedEntry<Project>> rankByVotesOnly(AwardRanking ranking) {
+        List<Project> projects = ranking.entries().stream().map(RankedEntry::item).toList();
+        Comparator<Project> byVotes = Comparator.comparingInt((Project p) -> ranking.voteCountOf(p.getId())).reversed();
+        return VoteRanking.rankBy(projects, p -> VoteTally.empty(), byVotes, TIE_DISPLAY_ORDER);
+    }
+
+    // 심사 점수는 선생님 순위 투표 실시간 득표라 MASTER 에게만 보여 준다 (#426)
+    private static GetAwardResultEntryResponse toResultEntry(AwardRanking ranking, RankedEntry<Project> entry,
+                                                             boolean showJudging) {
         Project project = entry.item();
         int voteCount = ranking.voteCountOf(project.getId());
-        boolean judged = ranking.type().tieBreakByJudging();
+        boolean judged = showJudging && ranking.type().tieBreakByJudging();
         VoteTally tally = entry.tally();
         return new GetAwardResultEntryResponse(
                 entry.rank(),

@@ -81,12 +81,13 @@ public class TeacherRankVoteController {
             - 순위: 총점 → 1등 표 수 → 2등 표 수 순으로 비교한다. 셋이 모두 같으면 같은 rank에 `isTied=true`이고 최종 결정은 전문교육부가 한다. 다음 순위는 건너뛴다(1, 1, 3).
             - 같은 순위끼리는 프로젝트 ID 오름차순으로 나열한다.
             - 학년에서 빠진 팀에 들어간 표는 세지 않는다. 프로젝트가 없으면 빈 배열.
-            투표 기간 중에도 실시간으로 조회할 수 있다. 관리자 중 역할(adminRole)이 있는 계정만 호출할 수 있다. VOID 계정도 조회할 수 있고, 역할이 아직 없는 관리자는 403.""")
+            투표 기간 중에도 실시간으로 조회할 수 있다. 아이디어 페스티벌 담당(`adminRole=MASTER`) 선생님만 호출할 수 있다. 다른 선생님·VOID·역할이 없는 관리자는 403.
+            검사 순서는 권한 → 학년이라 MASTER가 아닌 관리자는 학년이 잘못돼도 403이다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공. 프로젝트가 없으면 빈 배열"),
             @ApiResponse(responseCode = "400", description = "grade 누락, 숫자가 아님, 1·2가 아님"),
             @ApiResponse(responseCode = "401", description = "로그인하지 않음"),
-            @ApiResponse(responseCode = "403", description = "관리자가 아님(학생·외부 사용자), 역할(adminRole)이 없는 관리자")
+            @ApiResponse(responseCode = "403", description = "관리자가 아님(학생·외부 사용자), MASTER가 아닌 관리자(다른 선생님·VOID·역할 없음)")
     })
     @GetMapping("/result")
     @PreAuthorize("hasRole('ADMIN')")
