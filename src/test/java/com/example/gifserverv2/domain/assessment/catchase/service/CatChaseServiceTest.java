@@ -105,7 +105,8 @@ class CatChaseServiceTest {
     @Test
     void 중간에_종료하면_코인이_지급되지_않는다() {
         var start = service.startRound(userId, new StartAssessmentRoundRequest(5));
-        service.submitJudgments(userId, start.roundId(), start.question().questionId(), answer(start.question(), true));
+        service.submitJudgments(userId, start.roundId(), start.question().questionId(),
+                solve(userId, start.roundId(), start.question(), true));
 
         CatChaseRoundResultResponse result = service.finishRound(userId, start.roundId());
 
@@ -119,7 +120,8 @@ class CatChaseServiceTest {
     @Test
     void 같은_문항_수로_다시_시작하면_진행_중인_라운드를_이어간다() {
         var first = service.startRound(userId, new StartAssessmentRoundRequest(3));
-        service.submitJudgments(userId, first.roundId(), first.question().questionId(), answer(first.question(), true));
+        service.submitJudgments(userId, first.roundId(), first.question().questionId(),
+                solve(userId, first.roundId(), first.question(), true));
 
         var again = service.startRound(userId, new StartAssessmentRoundRequest(3));
 
@@ -132,7 +134,8 @@ class CatChaseServiceTest {
     @Test
     void 다른_문항_수로_시작하면_진행_중인_라운드는_이탈로_끝나고_새_라운드가_시작된다() {
         var first = service.startRound(userId, new StartAssessmentRoundRequest(5));
-        service.submitJudgments(userId, first.roundId(), first.question().questionId(), answer(first.question(), true));
+        service.submitJudgments(userId, first.roundId(), first.question().questionId(),
+                solve(userId, first.roundId(), first.question(), true));
 
         var second = service.startRound(userId, new StartAssessmentRoundRequest(3));
 
@@ -151,10 +154,11 @@ class CatChaseServiceTest {
         var start = service.startRound(userId, new StartAssessmentRoundRequest(10));
         CatChaseQuestionResponse question = start.question();
         while (question != null) {
-            assertThat(question.catPositions()).hasSize(2).doesNotHaveDuplicates()
+            List<Integer> cats = reveal(userId, start.roundId(), question);
+            assertThat(cats).hasSize(2).doesNotHaveDuplicates()
                     .allSatisfy(position -> assertThat(position).isBetween(0, CatChaseRound.GRID_SIZE - 1));
             assertThat(question.mousePositions()).hasSizeBetween(1, 13);
-            question = service.submitJudgments(userId, start.roundId(), question.questionId(), answer(question, true))
+            question = service.submitJudgments(userId, start.roundId(), question.questionId(), answer(question, cats, true))
                     .nextQuestion();
         }
     }
@@ -163,10 +167,11 @@ class CatChaseServiceTest {
     void TIMEOUT_판단은_쥐_유무와_관계없이_오답이고_문항도_오답이다() {
         var start = service.startRound(userId, new StartAssessmentRoundRequest(3));
         CatChaseQuestionResponse question = start.question();
-        int red = question.catPositions().get(0);
-        int blue = question.catPositions().get(1);
+        List<Integer> cats = reveal(userId, start.roundId(), question);
+        int red = cats.get(0);
+        int blue = cats.get(1);
         // 파란 고양이는 맞히고 빨간 고양이만 시간 초과
-        JudgmentItem blueItem = answer(question, true).judgments().stream()
+        JudgmentItem blueItem = answer(question, cats, true).judgments().stream()
                 .filter(item -> item.position() == blue).findFirst().orElseThrow();
         var request = new SubmitCatChaseJudgmentsRequest(List.of(new JudgmentItem(red, Judgment.TIMEOUT, null), blueItem));
 
@@ -187,17 +192,12 @@ class CatChaseServiceTest {
     void 제한_시간을_넘겨_제출하면_보낸_판단과_관계없이_TIMEOUT으로_기록한다() {
         var start = service.startRound(userId, new StartAssessmentRoundRequest(3));
         CatChaseQuestionResponse question = start.question();
-        // 고양이 2마리 x 10초 + 여유 2초를 넘긴 상태로 만든다
-        em.flush();
-        em.getEntityManager()
-                .createNativeQuery("update cat_chase_question set created_at = ? where id = ?")
-                .setParameter(1, LocalDateTime.now().minusSeconds(23))
-                .setParameter(2, question.questionId())
-                .executeUpdate();
-        em.clear();
+        List<Integer> cats = reveal(userId, start.roundId(), question);
+        // 고양이 위치를 받은 뒤 고양이 표시 2초 + 고양이 2마리 x 10초 + 여유 2초를 넘긴 상태로 만든다
+        backdate("cats_revealed_at", question.questionId(), 25);
 
         SubmitCatChaseJudgmentsResponse response =
-                service.submitJudgments(userId, start.roundId(), question.questionId(), answer(question, true));
+                service.submitJudgments(userId, start.roundId(), question.questionId(), answer(question, cats, true));
 
         assertThat(response.correct()).isFalse();
         assertThat(service.getRound(userId, start.roundId()).questions().get(0).responses())
@@ -211,7 +211,7 @@ class CatChaseServiceTest {
     void TIMEOUT이면_확신도를_보내도_저장하지_않는다() {
         var start = service.startRound(userId, new StartAssessmentRoundRequest(3));
         CatChaseQuestionResponse question = start.question();
-        var request = new SubmitCatChaseJudgmentsRequest(question.catPositions().stream()
+        var request = new SubmitCatChaseJudgmentsRequest(reveal(userId, start.roundId(), question).stream()
                 .map(position -> new JudgmentItem(position, Judgment.TIMEOUT, ConfidenceLevel.CONFIDENT))
                 .toList());
 
@@ -235,7 +235,8 @@ class CatChaseServiceTest {
     void 판단이_2개가_아니면_거절한다() {
         var start = service.startRound(userId, new StartAssessmentRoundRequest(3));
         CatChaseQuestionResponse question = start.question();
-        var onlyRed = new SubmitCatChaseJudgmentsRequest(List.of(answer(question, true).judgments().get(0)));
+        var onlyRed = new SubmitCatChaseJudgmentsRequest(
+                List.of(solve(userId, start.roundId(), question, true).judgments().get(0)));
 
         assertThatThrownBy(() -> service.submitJudgments(userId, start.roundId(), question.questionId(), onlyRed))
                 .isInstanceOf(CatChaseException.class)
@@ -246,10 +247,11 @@ class CatChaseServiceTest {
     void 같은_문항에_두_번_제출할_수_없다() {
         var start = service.startRound(userId, new StartAssessmentRoundRequest(3));
         CatChaseQuestionResponse question = start.question();
-        service.submitJudgments(userId, start.roundId(), question.questionId(), answer(question, true));
+        SubmitCatChaseJudgmentsRequest request = solve(userId, start.roundId(), question, true);
+        service.submitJudgments(userId, start.roundId(), question.questionId(), request);
 
         assertThatThrownBy(() ->
-                service.submitJudgments(userId, start.roundId(), question.questionId(), answer(question, true)))
+                service.submitJudgments(userId, start.roundId(), question.questionId(), request))
                 .isInstanceOf(CatChaseException.class);
     }
 
@@ -330,7 +332,7 @@ class CatChaseServiceTest {
         SubmitCatChaseJudgmentsResponse response = null;
         for (int i = 0; i < questionCount; i++) {
             response = service.submitJudgments(user, start.roundId(), question.questionId(),
-                    answer(question, i < correctCount));
+                    solve(user, start.roundId(), question, i < correctCount));
             assertThat(response.correct()).isEqualTo(i < correctCount);
             question = response.nextQuestion();
         }
@@ -338,12 +340,34 @@ class CatChaseServiceTest {
         return response.result();
     }
 
-    private SubmitCatChaseJudgmentsRequest answer(CatChaseQuestionResponse question, boolean correct) {
-        List<JudgmentItem> items = question.catPositions().stream()
+    /** 쥐 표시 시간이 지난 것으로 만들어 고양이 위치를 받고, 고양이 표시 시간도 지난 것으로 만든다 */
+    private List<Integer> reveal(Long user, Long roundId, CatChaseQuestionResponse question) {
+        backdate("created_at", question.questionId(), 4);
+        List<Integer> cats = service.revealCats(user, roundId, question.questionId()).catPositions();
+        backdate("cats_revealed_at", question.questionId(), 2);
+        return cats;
+    }
+
+    private SubmitCatChaseJudgmentsRequest solve(Long user, Long roundId, CatChaseQuestionResponse question, boolean correct) {
+        return answer(question, reveal(user, roundId, question), correct);
+    }
+
+    private void backdate(String column, Long questionId, long seconds) {
+        em.flush();
+        em.getEntityManager()
+                .createNativeQuery("update cat_chase_question set " + column + " = ? where id = ?")
+                .setParameter(1, LocalDateTime.now().minusSeconds(seconds))
+                .setParameter(2, questionId)
+                .executeUpdate();
+        em.clear();
+    }
+
+    private SubmitCatChaseJudgmentsRequest answer(CatChaseQuestionResponse question, List<Integer> cats, boolean correct) {
+        List<JudgmentItem> items = cats.stream()
                 .map(position -> {
                     boolean hadMouse = question.mousePositions().contains(position);
                     // 오답을 만들 때는 첫 번째 판단만 뒤집는다
-                    boolean flip = !correct && position.equals(question.catPositions().get(0));
+                    boolean flip = !correct && position.equals(cats.get(0));
                     boolean found = flip != hadMouse;
                     return new JudgmentItem(position, found ? Judgment.FOUND : Judgment.MISSED, ConfidenceLevel.CONFIDENT);
                 })
