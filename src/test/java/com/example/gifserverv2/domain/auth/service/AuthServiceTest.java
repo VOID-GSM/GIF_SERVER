@@ -763,6 +763,22 @@ class AuthServiceTest {
     }
 
     @Test
+    void Google에서_인증되지_않은_이메일은_기존_외부_사용자_계정으로_로그인할_수_없다() {
+        UserEntity existing = new UserEntity("s24001@gsm.hs.kr", "김삼학년", "3101", Role.EXTERNAL);
+        when(userRepository.findByEmail("s24001@gsm.hs.kr")).thenReturn(Optional.of(existing));
+
+        assertUnverifiedGoogleSignInForbidden("s24001@gsm.hs.kr", false);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"false"})
+    void Google에서_인증되지_않은_이메일로는_외부_사용자_계정을_만들_수_없다(String emailVerified) {
+        assertUnverifiedGoogleSignInForbidden("s24001@gsm.hs.kr", emailVerified);
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
     void VOID_목록에_없는_이메일은_인증되어도_EXTERNAL이다() {
         givenVoidEmail();
         when(userRepository.findByEmail("visitor@gmail.com")).thenReturn(Optional.empty());
