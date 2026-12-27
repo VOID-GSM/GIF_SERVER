@@ -124,6 +124,9 @@ public class CatChaseService {
         if (question.isAnswered()) {
             throw CatChaseException.alreadySubmitted();
         }
+        if (!question.isCatsRevealed()) {
+            throw CatChaseException.catsNotRevealed();
+        }
 
         List<SubmitCatChaseJudgmentsRequest.JudgmentItem> items = request.judgments();
         List<Integer> catPositions = question.getCatPositions();
