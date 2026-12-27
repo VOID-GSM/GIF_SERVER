@@ -256,7 +256,7 @@ class TeacherRankVoteServiceTest {
         service.saveMyVote(majorTeacher, vote(1, a1, b1, null));
         service.saveMyVote(generalTeacher, vote(1, b1, a1, null));
 
-        List<GetVoteResultResponse> result = service.getResult(majorTeacher, 1);
+        List<GetVoteResultResponse> result = service.getResult(master, 1);
 
         assertThat(result).extracting(GetVoteResultResponse::projectId, GetVoteResultResponse::rank,
                         GetVoteResultResponse::totalScore, GetVoteResultResponse::isTied)
@@ -274,7 +274,7 @@ class TeacherRankVoteServiceTest {
                 .filter(m -> m.getProject().getId().equals(a1))
                 .toList());
 
-        List<GetVoteResultResponse> result = service.getResult(majorTeacher, 1);
+        List<GetVoteResultResponse> result = service.getResult(master, 1);
 
         assertThat(result).extracting(GetVoteResultResponse::projectId).containsExactly(b1, c1, d1);
         assertThat(service.getMyVote(majorTeacher, 1)).isEqualTo(new GetTeacherRankVoteResponse(1, a1, b1, c1));
