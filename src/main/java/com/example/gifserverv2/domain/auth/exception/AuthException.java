@@ -101,4 +101,9 @@ public class AuthException extends ResponseStatusException implements ErrorCodeP
         return new AuthException(HttpStatus.FORBIDDEN, AuthErrorCode.TERMS_NOT_REQUIRED,
                 "재학생만 약관 동의를 기록할 수 있습니다.");
     }
+
+    public static AuthException googleEmailNotVerified() {
+        return new AuthException(HttpStatus.FORBIDDEN, AuthErrorCode.GOOGLE_EMAIL_NOT_VERIFIED,
+                "Google에서 인증되지 않은 이메일로는 로그인할 수 없습니다.");
+    }
 }
