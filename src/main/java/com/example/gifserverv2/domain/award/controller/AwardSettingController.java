@@ -26,7 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @Tag(name = "인기상·워스트상 설정·결과", description = """
         MASTER가 투표자 유형(학생·선생님·외부 사용자)별 허용, 워스트상 사용, 투표 기간, 결과 공개, 득표수 공개를 정하고 결과를 조회한다.
-        설정을 한 번도 저장하지 않았으면 모두 꺼짐·기간 없음이라 아무도 투표할 수 없고 아무것도 공개되지 않는다.
+        설정을 한 번도 저장하지 않았으면 투표자 유형·워스트상·결과 공개·득표수 공개는 모두 꺼져 있어 아무도 투표할 수 없고 아무것도 공개되지 않는다. 투표 기간은 그해 기본 기간(12월 28일 10:00 ~ 12월 29일 23:59:59)이 적용된다.
         공개된 수상팀은 `GET /api/score/notice`의 `popular`·`worst`로 나간다. 투표 규칙은 `인기상·워스트상 투표` 태그 참고.""")
 @RestController
 @RequestMapping("/api/award")
