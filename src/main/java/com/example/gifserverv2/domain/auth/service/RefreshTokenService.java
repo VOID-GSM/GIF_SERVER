@@ -125,16 +125,15 @@ public class RefreshTokenService {
 
         CreateAccessTokenResponse response = new CreateAccessTokenResponse(
                 jwtTokenProvider.createToken(user.get()), jwtTokenProvider.getAccessTokenValiditySeconds());
-        if (graceSuccessor != null) {
-            return new ReissueResult(response, null);
-        }
 
+        // 유예 재제출은 이전 응답을 받지 못한 경우일 수 있으므로 후속 토큰을 다시 rotation 해 쿠키를 최신으로 돌린다
+        RefreshTokenJpaEntity current = (graceSuccessor != null) ? graceSuccessor : token;
         String newRaw = generateRawToken();
         RefreshTokenJpaEntity next = refreshTokenRepository.save(
-                RefreshTokenJpaEntity.issue(token.getUserId(), hash(newRaw), token.getExpiresAt(), now));
-        token.rotate(now, next.getId());
+                RefreshTokenJpaEntity.issue(current.getUserId(), hash(newRaw), current.getExpiresAt(), now));
+        current.rotate(now, next.getId());
         return new ReissueResult(response,
-                new IssuedRefreshToken(newRaw, Duration.between(now, token.getExpiresAt()).getSeconds()));
+                new IssuedRefreshToken(newRaw, Duration.between(now, current.getExpiresAt()).getSeconds()));
     }
 
     /**
