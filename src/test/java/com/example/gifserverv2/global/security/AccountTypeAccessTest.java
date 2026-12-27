@@ -171,13 +171,23 @@ class AccountTypeAccessTest {
                 .andExpect(status().isOk());
         mockMvc.perform(get("/api/assessment/cat-chase/rounds").with(as(Role.EXTERNAL))).andExpect(status().isOk());
         mockMvc.perform(get("/api/assessment/cat-chase/ranking").with(as(Role.EXTERNAL))).andExpect(status().isOk());
+        mockMvc.perform(post("/api/assessment/cat-chase/rounds/1/questions/1/cats").with(as(Role.EXTERNAL)))
+                .andExpect(status().isOk());
         mockMvc.perform(get("/api/assessment/road-making/ranking").with(as(Role.EXTERNAL))).andExpect(status().isOk());
     }
 
     @Test
     void 재학생은_역량검사를_사용할_수_있다() throws Exception {
         mockMvc.perform(get("/api/assessment/cat-chase/ranking").with(as(Role.USER))).andExpect(status().isOk());
+        mockMvc.perform(post("/api/assessment/cat-chase/rounds/1/questions/1/cats").with(as(Role.USER)))
+                .andExpect(status().isOk());
         mockMvc.perform(get("/api/assessment/road-making/ranking").with(as(Role.USER))).andExpect(status().isOk());
+    }
+
+    @Test
+    void 선생님은_고양이_위치를_받을_수_없다() throws Exception {
+        mockMvc.perform(post("/api/assessment/cat-chase/rounds/1/questions/1/cats").with(as(Role.ADMIN)))
+                .andExpect(status().isForbidden());
     }
 
     @Test
