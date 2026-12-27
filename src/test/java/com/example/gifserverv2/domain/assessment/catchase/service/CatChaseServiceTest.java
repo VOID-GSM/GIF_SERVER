@@ -225,6 +225,25 @@ class CatChaseServiceTest {
     }
 
     @Test
+    void 진행_중인_라운드_상세에서는_아직_제출하지_않은_문항의_위치를_숨긴다() {
+        var start = service.startRound(userId, new StartAssessmentRoundRequest(3));
+        service.submitJudgments(userId, start.roundId(), start.question().questionId(),
+                solve(userId, start.roundId(), start.question(), true));
+
+        List<CatChaseRoundDetailResponse.QuestionResult> inProgress = service.getRound(userId, start.roundId()).questions();
+        assertThat(inProgress.get(0).mousePositions()).isNotNull();
+        assertThat(inProgress.get(0).catPositions()).hasSize(2);
+        assertThat(inProgress.get(1).mousePositions()).isNull();
+        assertThat(inProgress.get(1).catPositions()).isNull();
+
+        service.finishRound(userId, start.roundId());
+
+        List<CatChaseRoundDetailResponse.QuestionResult> finished = service.getRound(userId, start.roundId()).questions();
+        assertThat(finished.get(1).mousePositions()).isNotNull();
+        assertThat(finished.get(1).catPositions()).hasSize(2);
+    }
+
+    @Test
     void TIMEOUT_판단은_쥐_유무와_관계없이_오답이고_문항도_오답이다() {
         var start = service.startRound(userId, new StartAssessmentRoundRequest(3));
         CatChaseQuestionResponse question = start.question();
