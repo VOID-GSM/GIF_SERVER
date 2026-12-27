@@ -26,12 +26,14 @@ import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageRequest;
 import com.example.gifserverv2.domain.user.service.PublicProfileGuard;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 @DataJpaTest(properties = {
         "spring.jpa.hibernate.ddl-auto=create-drop",
@@ -62,6 +64,44 @@ class RetrospectiveServiceTest {
     private Long createPublic(String title, List<String> tags) {
         return service.create(authorId, new CreateRetrospectiveRequest(
                 RetrospectiveCategory.RETROSPECTIVE, RetrospectiveVisibility.PUBLIC, title, "내용", null, tags));
+    }
+
+    @Test
+    void 다른_사용자의_활동_기록은_그_사람의_공개_기록만_최신순으로_준다() {
+        Long older = createPublic("공개 1", List.of());
+        Long newer = createPublic("공개 2", List.of());
+        service.create(authorId, new CreateRetrospectiveRequest(
+                RetrospectiveCategory.RETROSPECTIVE, RetrospectiveVisibility.PRIVATE, "비공개", "내용", null, List.of()));
+        service.createDraft(authorId, new RetrospectivePatchRequest(null, null, "임시", "본문", null, null));
+        service.create(readerId, new CreateRetrospectiveRequest(
+                RetrospectiveCategory.RETROSPECTIVE, RetrospectiveVisibility.PUBLIC, "다른 사람 글", "내용", null, List.of()));
+
+        assertThat(service.getUserList(readerId, authorId, PageRequest.of(0, 10)).getContent())
+                .extracting(ListRetrospectiveResponse::id, ListRetrospectiveResponse::isMine)
+                .containsExactly(tuple(newer, false), tuple(older, false));
+    }
+
+    @Test
+    void 본인의_활동_기록을_조회하면_비공개도_주고_임시_저장은_주지_않는다() {
+        createPublic("공개", List.of());
+        Long privateId = service.create(authorId, new CreateRetrospectiveRequest(
+                RetrospectiveCategory.RETROSPECTIVE, RetrospectiveVisibility.PRIVATE, "비공개", "내용", null, List.of()));
+        service.createDraft(authorId, new RetrospectivePatchRequest(null, null, "임시", "본문", null, null));
+
+        assertThat(service.getUserList(authorId, authorId, PageRequest.of(0, 10)).getContent())
+                .hasSize(2)
+                .extracting(ListRetrospectiveResponse::id).contains(privateId);
+    }
+
+    @Test
+    void 없는_사용자나_선생님의_활동_기록은_404다() {
+        Long teacherId = userRepository.save(new UserEntity("t@gsm.hs.kr", "선생님", null, Role.ADMIN)).getId();
+
+        for (Long target : List.of(teacherId, 999_999L)) {
+            assertThatThrownBy(() -> service.getUserList(readerId, target, PageRequest.of(0, 10)))
+                    .isInstanceOfSatisfying(ResponseStatusException.class,
+                            e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+        }
     }
 
     @Test
