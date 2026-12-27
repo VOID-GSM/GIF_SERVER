@@ -219,9 +219,14 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Google 사용자 이메일을 가져오지 못했습니다.");
         }
 
+        if (!isEmailVerified(userInfo)) {
+            log.warn("Google login blocked for unverified email: email='{}'", email);
+            throw AuthException.googleEmailNotVerified();
+        }
+
         String displayName = (name != null && !name.isBlank()) ? name : email.split("@")[0];
 
-        UserEntity user = isVoidEmail(email) && isEmailVerified(userInfo)
+        UserEntity user = isVoidEmail(email)
                 ? findOrCreateVoidAdmin(email, displayName)
                 : findOrCreateExternalUser(email, displayName);
         return issueSignIn(user, previousRefreshToken);
@@ -253,6 +258,32 @@ public class AuthService {
                 externalProfileService.isProfileCompleted(user),
                 user.isTermsAgreed(),
                 null);
+    }
+
+    /**
+     * APP_ADMIN_EMAILS에서 빠진 학생 이메일 계정에 남은 선생님 권한을 회수한다.
+     * 목록은 재기동해야 바뀌므로 기동할 때 부르면 다음 DataGSM 로그인을 기다리지 않는다.
+     */
+    @Transactional
+    public int revokeRemovedAdminTestAccounts() {
+        List<UserEntity> removed = userRepository.findAllWithAdminAccess().stream()
+                .filter(this::isRemovedAdminTestAccount)
+                .toList();
+        for (UserEntity user : removed) {
+            log.warn("[AdminTest] Revoking teacher role of student account removed from APP_ADMIN_EMAILS: userId={}, email='{}'",
+                    user.getId(), user.getEmail());
+            user.revokeAdminRole(Role.USER);
+        }
+        return removed.size();
+    }
+
+    private boolean isRemovedAdminTestAccount(UserEntity user) {
+        String email = user.getEmail();
+        return email != null
+                && STUDENT_EMAIL.matcher(email.trim().toLowerCase(Locale.ROOT)).matches()
+                && user.getAdminRole() != AdminRole.VOID
+                && !isAdminTestEmail(email)
+                && !isVoidEmail(email);
     }
 
     @Transactional(readOnly = true)

@@ -117,7 +117,7 @@ public class AuthController {
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "로그인 성공. `Set-Cookie`로 refresh token 쿠키 발급"),
             @ApiResponse(responseCode = "400", description = "code/state 누락, 만료·재사용된 state, 이메일 정보 없음"),
-            @ApiResponse(responseCode = "403", description = "교내 계정의 Google 로그인 시도"),
+            @ApiResponse(responseCode = "403", description = "교내 계정의 Google 로그인 시도, Google에서 인증되지 않은 이메일(`GOOGLE_EMAIL_NOT_VERIFIED`)"),
             @ApiResponse(responseCode = "502", description = "Google 토큰 교환·사용자 정보 조회 실패")
     })
     @GetMapping("/google/callback")

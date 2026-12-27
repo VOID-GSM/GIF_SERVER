@@ -53,14 +53,14 @@ public class UserService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "사용자를 찾을 수 없습니다."));
         boolean changed = false;
 
-        boolean studentInfoRequested = request.studentNumber() != null && !request.studentNumber().isBlank();
-        if (user.getEffectiveRole() == Role.EXTERNAL && studentInfoRequested) {
+        // 학번은 DataGSM 로그인 때만 바뀐다. 양식 제출 기록과 미가입 명단 판정이 학번을 쓰므로 직접 바꾸지 못하게 한다
+        // 지금과 같은 학번은 조회한 값을 그대로 다시 보낸 것으로 보고 허용한다(학번이 남은 3학년 외부 사용자, #447)
+        boolean studentNumberChanged = request.studentNumber() != null && !request.studentNumber().isBlank()
+                && !request.studentNumber().equals(user.getStudentNumber());
+        if (user.getEffectiveRole() == Role.EXTERNAL && studentNumberChanged) {
             throw new AccessDeniedException(AccessDeniedCode.EXTERNAL_USER_FORBIDDEN.getMessage());
         }
-
-        // 학번은 DataGSM 로그인 때만 바뀐다. 양식 제출 기록과 미가입 명단 판정이 학번을 쓰므로 직접 바꾸지 못하게 한다
-        if (request.studentNumber() != null && !request.studentNumber().isBlank()
-                && !request.studentNumber().equals(user.getStudentNumber())) {
+        if (studentNumberChanged) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "학번은 DataGSM 정보로만 바뀝니다.");
         }
 

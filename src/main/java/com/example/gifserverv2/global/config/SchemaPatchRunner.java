@@ -151,6 +151,22 @@ public class SchemaPatchRunner implements ApplicationRunner {
                             "updated_at DATETIME(6) NULL, " +
                             "updated_by BIGINT NULL, " +
                             "PRIMARY KEY (id))"),
+            // 공개한 순간의 인기상·워스트상 수상팀 (#449)
+            new TableSpec("award_winner_snapshot",
+                    "CREATE TABLE IF NOT EXISTS award_winner_snapshot (" +
+                            "id BIGINT NOT NULL AUTO_INCREMENT, " +
+                            "award_type VARCHAR(20) NOT NULL, " +
+                            "grade INT NOT NULL, " +
+                            "project_id BIGINT NOT NULL, " +
+                            "name VARCHAR(20) NOT NULL, " +
+                            "team_name VARCHAR(20) NOT NULL, " +
+                            "logo VARCHAR(255) NULL, " +
+                            "vote_count INT NOT NULL, " +
+                            "vote_rate DOUBLE NOT NULL, " +
+                            "tied TINYINT(1) NOT NULL, " +
+                            "created_at DATETIME(6) NOT NULL, " +
+                            "PRIMARY KEY (id))",
+                    new IndexSpec("idx_award_winner_snapshot_type", "award_type")),
             // #372: SchemaPatchRunner 도입(2026-08-26) 뒤 Entity 로만 생긴 테이블. Hibernate(MySQLDialect)가 만드는 DDL 과 같고, enum 은 VARCHAR 로 둔다
             new TableSpec("cat_chase_judgment",
                     "CREATE TABLE IF NOT EXISTS cat_chase_judgment (" +

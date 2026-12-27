@@ -116,4 +116,9 @@ public class AuthException extends ResponseStatusException implements ErrorCodeP
         return new AuthException(HttpStatus.BAD_GATEWAY, AuthErrorCode.DATAGSM_BAD_GATEWAY,
                 "DataGSM 오류로 로그인하지 못했습니다. 잠시 후 다시 시도해주세요.");
     }
+
+    public static AuthException googleEmailNotVerified() {
+        return new AuthException(HttpStatus.FORBIDDEN, AuthErrorCode.GOOGLE_EMAIL_NOT_VERIFIED,
+                "Google에서 인증되지 않은 이메일로는 로그인할 수 없습니다.");
+    }
 }

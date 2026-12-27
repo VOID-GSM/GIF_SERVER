@@ -17,6 +17,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Optional;
@@ -31,6 +32,7 @@ import static org.mockito.Mockito.when;
 class StudentNumberUpdateTest {
 
     private static final long USER_ID = 1L;
+    private static final long GRADUATE_ID = 2L;
 
     @Mock UserRepository userRepository;
     @Mock GithubOAuthClient githubOAuthClient;
@@ -40,6 +42,7 @@ class StudentNumberUpdateTest {
 
     private UserService userService;
     private UserEntity student;
+    private UserEntity graduate;
 
     @BeforeEach
     void setUp() {
@@ -47,6 +50,8 @@ class StudentNumberUpdateTest {
                 externalProfileService);
         student = new UserEntity("s2101@gsm.hs.kr", "김학생", "2101", Role.USER, "2");
         when(userRepository.findByIdForUpdate(USER_ID)).thenReturn(Optional.of(student));
+        graduate = new UserEntity("s2301@gsm.hs.kr", "김삼학년", "3101", Role.EXTERNAL, "3");
+        when(userRepository.findByIdForUpdate(GRADUATE_ID)).thenReturn(Optional.of(graduate));
         when(jwtTokenProvider.createToken(any())).thenReturn("jwt");
     }
 
@@ -67,6 +72,30 @@ class StudentNumberUpdateTest {
 
         assertThat(student.getName()).isEqualTo("또바뀐이름");
         assertThat(student.getStudentNumber()).isEqualTo("2101");
+    }
+
+    @Test
+    void 학번이_남은_외부_사용자가_같은_학번과_새_이름을_보내면_이름만_바뀐다() {
+        userService.updateCurrentUser(graduateCaller(), new UpdateCurrentUserRequest("새이름", "3101", null));
+
+        assertThat(graduate.getName()).isEqualTo("새이름");
+        assertThat(graduate.getStudentNumber()).isEqualTo("3101");
+        assertThat(graduate.getEffectiveRole()).isEqualTo(Role.EXTERNAL);
+    }
+
+    @Test
+    void 학번이_남은_외부_사용자가_다른_학번을_보내면_403이고_바뀌지_않는다() {
+        assertThatThrownBy(() -> userService.updateCurrentUser(graduateCaller(),
+                new UpdateCurrentUserRequest("새이름", "3199", null)))
+                .isInstanceOf(AccessDeniedException.class);
+
+        assertThat(graduate.getName()).isEqualTo("김삼학년");
+        assertThat(graduate.getStudentNumber()).isEqualTo("3101");
+    }
+
+    private static AuthenticatedUser graduateCaller() {
+        return new AuthenticatedUser(GRADUATE_ID, "s2301@gsm.hs.kr", "김삼학년", "3101", Role.EXTERNAL, null, null, false,
+                null);
     }
 
     private static AuthenticatedUser caller() {

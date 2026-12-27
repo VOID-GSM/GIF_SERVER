@@ -3,6 +3,7 @@ package com.example.gifserverv2.domain.award.service;
 import com.example.gifserverv2.domain.award.dto.request.PatchAwardSettingRequest;
 import com.example.gifserverv2.domain.award.dto.response.GetAwardSettingResponse;
 import com.example.gifserverv2.domain.award.entity.AwardSettingJpaEntity;
+import com.example.gifserverv2.domain.award.entity.AwardType;
 import com.example.gifserverv2.domain.award.exception.AwardException;
 import com.example.gifserverv2.domain.award.repository.AwardSettingJpaRepository;
 import com.example.gifserverv2.domain.user.entity.AdminRole;
@@ -23,6 +24,7 @@ import java.util.Optional;
 public class AwardSettingService {
 
     private final AwardSettingJpaRepository settingRepository;
+    private final AwardResultService resultService;
     private final Clock clock;
 
     @Transactional(readOnly = true)
@@ -56,6 +58,8 @@ public class AwardSettingService {
             LocalDateTime startAt = request.startAt() != null ? request.startAt() : setting.getEffectiveStartAt(now);
             LocalDateTime endAt = request.endAt() != null ? request.endAt() : setting.getEffectiveEndAt(now);
             validateMerged(setting, request, startAt, endAt, now);
+            boolean popularWasPublished = setting.isPopularPublished();
+            boolean worstWasPublished = setting.isWorstPublished();
             setting.update(
                     request.studentEnabled(), request.teacherEnabled(), request.externalEnabled(), request.worstEnabled(),
                     startAt, endAt,
@@ -67,9 +71,20 @@ public class AwardSettingService {
             } else {
                 setting = settingRepository.saveAndFlush(setting);
             }
+            syncWinnerSnapshot(AwardType.POPULAR, popularWasPublished, setting.isPopularPublished(), now);
+            syncWinnerSnapshot(AwardType.WORST, worstWasPublished, setting.isWorstPublished(), now);
             return GetAwardSettingResponse.from(setting, now);
         } catch (DataIntegrityViolationException | PessimisticLockingFailureException e) {
             throw AwardException.settingsConflict(e);
+        }
+    }
+
+    // 공개한 수상팀이 공개 뒤 순위 투표·팀 구성 변경으로 바뀌지 않도록 공개하는 순간의 값을 저장한다 (#449)
+    private void syncWinnerSnapshot(AwardType type, boolean wasPublished, boolean published, LocalDateTime now) {
+        if (!wasPublished && published) {
+            resultService.snapshotWinners(type, now);
+        } else if (wasPublished && !published) {
+            resultService.clearWinnerSnapshot(type);
         }
     }
 
