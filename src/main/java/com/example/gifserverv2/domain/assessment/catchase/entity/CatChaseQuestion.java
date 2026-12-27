@@ -90,6 +90,10 @@ public class CatChaseQuestion {
         return now.isAfter(catsRevealedAt.plus(limit));
     }
 
+    public boolean isAnsweredTooEarly(LocalDateTime now, Duration minDelay) {
+        return now.isBefore(catsRevealedAt.plus(minDelay));
+    }
+
     public void answer(boolean correct, LocalDateTime now) {
         this.answered = true;
         this.correct = correct;
