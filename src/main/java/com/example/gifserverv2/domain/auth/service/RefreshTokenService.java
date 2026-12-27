@@ -172,7 +172,8 @@ public class RefreshTokenService {
         }
     }
 
-    // 유예는 graceSeconds > 0 일 때만 본다. 0 이면 같은 시각에 들어온 재제출도 재사용으로 처리한다
+    // 유예는 graceSeconds > 0 일 때만 본다. 0 이면 같은 시각에 들어온 재제출도 재사용으로 처리한다.
+    // 유예 재제출이 다시 rotation 하므로 체인을 따라가 활성인 마지막 토큰을 찾는다. 유예 기준은 처음 낸 토큰의 교체 시각이다
     private Optional<RefreshTokenJpaEntity> findGraceSuccessor(RefreshTokenJpaEntity token, LocalDateTime now) {
         if (reuseGraceSeconds <= 0 || token.getReplacedById() == null) {
             return Optional.empty();
@@ -180,8 +181,20 @@ public class RefreshTokenService {
         if (now.isAfter(token.getRevokedAt().plusSeconds(reuseGraceSeconds))) {
             return Optional.empty();
         }
-        return refreshTokenRepository.findById(token.getReplacedById())
-                .filter(successor -> successor.isActive(now));
+        RefreshTokenJpaEntity current = token;
+        for (int i = 0; i < MAX_SUCCESSOR_CHAIN
+                && current.getRevokeReason() == RefreshTokenRevokeReason.ROTATED
+                && current.getReplacedById() != null; i++) {
+            Optional<RefreshTokenJpaEntity> successor = refreshTokenRepository.findByIdForUpdate(current.getReplacedById());
+            if (successor.isEmpty()) {
+                return Optional.empty();
+            }
+            if (successor.get().isActive(now)) {
+                return successor;
+            }
+            current = successor.get();
+        }
+        return Optional.empty();
     }
 
     private void revokePreviousOfSameUser(Long userId, String previousRawToken, LocalDateTime now) {
