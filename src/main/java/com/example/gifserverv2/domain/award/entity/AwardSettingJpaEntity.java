@@ -14,7 +14,7 @@ import java.time.LocalDateTime;
 /**
  * 인기상·워스트상 투표 설정(#352). 행은 하나(id = 1)뿐이고 첫 PATCH 때 만든다.
  * 행이 없으면 defaults() 로 모두 꺼진 상태를 쓴다(아무도 투표 못 하고 아무것도 공개 안 됨).
- * 투표 기간이 저장되지 않았으면 기본 기간(12월 28일 00:00 ~ 12월 29일 23:59:59)을 쓴다. 설정을 저장하면 그때 값으로 고정된다 (#382).
+ * 투표 기간이 저장되지 않았으면 기본 기간(12월 28일 10:00 ~ 12월 29일 23:59:59)을 쓴다. 설정을 저장하면 그때 값으로 고정된다 (#382).
  * 기본 기간의 연도는 행이 없으면 지금 연도, 기간 없이 저장된 행(#382 배포 전)이면 마지막으로 저장한 연도다 (#395).
  */
 @Entity
@@ -107,7 +107,7 @@ public class AwardSettingJpaEntity {
     }
 
     public static LocalDateTime defaultStartAt(int year) {
-        return LocalDateTime.of(year, 12, 28, 0, 0, 0);
+        return LocalDateTime.of(year, 12, 28, 10, 0, 0);
     }
 
     public static LocalDateTime defaultEndAt(int year) {
