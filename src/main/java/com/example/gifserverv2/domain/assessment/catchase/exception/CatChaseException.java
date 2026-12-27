@@ -25,6 +25,10 @@ public class CatChaseException extends ResponseStatusException {
         return new CatChaseException(HttpStatus.CONFLICT, "이미 판단 결과를 제출한 문항입니다.");
     }
 
+    public static CatChaseException catsNotReady() {
+        return new CatChaseException(HttpStatus.CONFLICT, "쥐를 보여 주는 시간이 아직 끝나지 않았습니다.");
+    }
+
     public static CatChaseException invalidPosition() {
         return new CatChaseException(HttpStatus.BAD_REQUEST, "고양이가 없는 위치에 대한 판단입니다.");
     }
