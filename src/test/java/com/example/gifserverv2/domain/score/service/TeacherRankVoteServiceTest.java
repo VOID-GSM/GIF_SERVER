@@ -6,6 +6,8 @@ import com.example.gifserverv2.domain.project.repository.ProjectMemberRepository
 import com.example.gifserverv2.domain.project.repository.ProjectRepository;
 import com.example.gifserverv2.domain.score.dto.request.CreateTeacherRankVoteRequest;
 import com.example.gifserverv2.domain.score.dto.response.GetTeacherRankVoteResponse;
+import com.example.gifserverv2.domain.score.dto.response.GetTeacherRankVoterListResponse;
+import com.example.gifserverv2.domain.score.dto.response.GetTeacherRankVoterResponse;
 import com.example.gifserverv2.domain.score.dto.response.GetVoteResultResponse;
 import com.example.gifserverv2.domain.score.entity.EvaluationPeriod;
 import com.example.gifserverv2.domain.score.entity.ScoreCategory;
@@ -297,6 +299,140 @@ class TeacherRankVoteServiceTest {
         assertThat(service.tallyByProject(2)).containsOnlyKeys(a2);
     }
 
+    @Test
+    void 투표_현황은_투표한_선생님_먼저_이름_ID_순이고_투표하지_않은_선생님도_포함한다() {
+        UserEntity ga = saveTeacher("가선생", AdminRole.GENERAL_TEACHER);
+        UserEntity na1 = saveTeacher("나선생", AdminRole.MAJOR_TEACHER);
+        UserEntity na2 = saveTeacher("나선생", AdminRole.MASTER);
+        UserEntity da = saveTeacher("다선생", AdminRole.MAJOR_TEACHER);
+        service.saveMyVote(asUser(da), vote(1, a1, null, null));
+        service.saveMyVote(asUser(na2), vote(1, b1, c1, null));
+        service.saveMyVote(asUser(na1), vote(1, c1, null, d1));
+
+        GetTeacherRankVoterListResponse result = service.getVoters(master, 1);
+
+        assertThat(result.grade()).isEqualTo(1);
+        assertThat(result.votedCount()).isEqualTo(3);
+        assertThat(result.totalCount()).isEqualTo(4);
+        assertThat(result.teachers()).extracting(GetTeacherRankVoterResponse::userId, GetTeacherRankVoterResponse::name,
+                        GetTeacherRankVoterResponse::voted)
+                .containsExactly(
+                        tuple(na1.getId(), "나선생", true),
+                        tuple(na2.getId(), "나선생", true),
+                        tuple(da.getId(), "다선생", true),
+                        tuple(ga.getId(), "가선생", false));
+        LocalDateTime savedAt = voteRepository.findByEvaluatorIdAndGradeOrderByVoteRankAsc(da.getId(), 1).get(0).getCreatedAt();
+        assertThat(result.teachers().get(2).votedAt()).isEqualTo(savedAt);
+        assertThat(result.teachers().get(3).votedAt()).isNull();
+    }
+
+    @Test
+    void 다른_학년에만_표가_있으면_이_학년에서는_투표하지_않은_것이다() {
+        UserEntity teacher = saveTeacher("가선생", AdminRole.MAJOR_TEACHER);
+        service.saveMyVote(asUser(teacher), vote(2, a2, null, null));
+
+        GetTeacherRankVoterListResponse grade1 = service.getVoters(master, 1);
+        GetTeacherRankVoterListResponse grade2 = service.getVoters(master, 2);
+
+        assertThat(grade1.teachers()).extracting(GetTeacherRankVoterResponse::voted, GetTeacherRankVoterResponse::votedAt)
+                .containsExactly(tuple(false, null));
+        assertThat(grade1.votedCount()).isZero();
+        assertThat(grade2.teachers()).extracting(GetTeacherRankVoterResponse::voted).containsExactly(true);
+        assertThat(grade2.votedCount()).isEqualTo(1);
+    }
+
+    @Test
+    void 세_칸을_모두_지우면_투표하지_않은_것으로_돌아간다() {
+        UserEntity teacher = saveTeacher("가선생", AdminRole.MAJOR_TEACHER);
+        service.saveMyVote(asUser(teacher), vote(1, a1, b1, c1));
+
+        service.saveMyVote(asUser(teacher), vote(1, null, null, null));
+
+        GetTeacherRankVoterListResponse result = service.getVoters(master, 1);
+        assertThat(result.teachers()).extracting(GetTeacherRankVoterResponse::userId, GetTeacherRankVoterResponse::voted,
+                        GetTeacherRankVoterResponse::votedAt)
+                .containsExactly(tuple(teacher.getId(), false, null));
+        assertThat(result.votedCount()).isZero();
+        assertThat(result.totalCount()).isEqualTo(1);
+    }
+
+    @Test
+    void 표를_남긴_뒤_역할을_잃은_계정도_투표한_것으로_포함한다() {
+        UserEntity teacher = saveTeacher("가선생", AdminRole.MAJOR_TEACHER);
+        service.saveMyVote(asUser(teacher), vote(1, a1, null, null));
+        teacher.revokeAdminRole(Role.USER);
+        userRepository.save(teacher);
+
+        GetTeacherRankVoterListResponse result = service.getVoters(master, 1);
+
+        assertThat(result.teachers()).extracting(GetTeacherRankVoterResponse::userId, GetTeacherRankVoterResponse::name,
+                        GetTeacherRankVoterResponse::voted)
+                .containsExactly(tuple(teacher.getId(), "가선생", true));
+        assertThat(result.totalCount()).isEqualTo(1);
+    }
+
+    @Test
+    void 사용자_행이_없는_표는_이름_없이_투표한_그룹_맨_뒤에_두고_마지막_저장_시각을_쓴다() {
+        UserEntity teacher = saveTeacher("하선생", AdminRole.MAJOR_TEACHER);
+        service.saveMyVote(asUser(teacher), vote(1, a1, null, null));
+        UserEntity notVoted = saveTeacher("가선생", AdminRole.GENERAL_TEACHER);
+        Long missingId = 999_999L;
+        LocalDateTime earlier = LocalDateTime.of(2026, 12, 1, 9, 0);
+        LocalDateTime later = LocalDateTime.of(2026, 12, 2, 9, 0);
+        voteRepository.save(TeacherRankVoteJpaEntity.of(missingId, 1, 1, b1, earlier));
+        voteRepository.save(TeacherRankVoteJpaEntity.of(missingId, 1, 2, c1, later));
+
+        GetTeacherRankVoterListResponse result = service.getVoters(master, 1);
+
+        assertThat(result.teachers()).extracting(GetTeacherRankVoterResponse::userId, GetTeacherRankVoterResponse::name,
+                        GetTeacherRankVoterResponse::voted)
+                .containsExactly(
+                        tuple(teacher.getId(), "하선생", true),
+                        tuple(missingId, null, true),
+                        tuple(notVoted.getId(), "가선생", false));
+        assertThat(result.teachers().get(1).votedAt()).isEqualTo(later);
+        assertThat(result.votedCount()).isEqualTo(2);
+        assertThat(result.totalCount()).isEqualTo(3);
+    }
+
+    @Test
+    void VOID_계정은_대상이_아니지만_투표_현황을_볼_수_있다() {
+        UserEntity voidAccount = saveTeacher("보이드", AdminRole.VOID);
+        UserEntity teacher = saveTeacher("가선생", AdminRole.MAJOR_TEACHER);
+
+        GetTeacherRankVoterListResponse result = service.getVoters(asUser(voidAccount), 2);
+
+        assertThat(result.grade()).isEqualTo(2);
+        assertThat(result.teachers()).extracting(GetTeacherRankVoterResponse::userId).containsExactly(teacher.getId());
+    }
+
+    @Test
+    void 투표_현황_대상이_없으면_빈_목록이다() {
+        assertThat(service.getVoters(master, 1)).isEqualTo(new GetTeacherRankVoterListResponse(1, 0, 0, List.of()));
+    }
+
+    @Test
+    void 투표_현황은_역할이_없는_관리자면_403이고_학년보다_권한을_먼저_확인한다() {
+        AuthenticatedUser noRole = teacher(202L, null);
+
+        assertStatus(HttpStatus.FORBIDDEN, "투표 현황을 조회할 권한이 없습니다.", () -> service.getVoters(noRole, 1));
+        assertStatus(HttpStatus.FORBIDDEN, "투표 현황을 조회할 권한이 없습니다.", () -> service.getVoters(noRole, 3));
+        assertStatus(HttpStatus.BAD_REQUEST, "학년은 1 또는 2여야 합니다.", () -> service.getVoters(master, 3));
+        assertStatus(HttpStatus.BAD_REQUEST, "학년은 1 또는 2여야 합니다.", () -> service.getVoters(master, null));
+    }
+
+    @Test
+    void 학년에서_빠진_팀에만_표가_있어도_투표한_것이다() {
+        UserEntity teacher = saveTeacher("가선생", AdminRole.MAJOR_TEACHER);
+        service.saveMyVote(asUser(teacher), vote(1, a1, null, null));
+        memberRepository.deleteAll(memberRepository.findAll().stream()
+                .filter(m -> m.getProject().getId().equals(a1))
+                .toList());
+
+        assertThat(service.getVoters(master, 1).teachers())
+                .extracting(GetTeacherRankVoterResponse::voted).containsExactly(true);
+    }
+
     private Long saveProjectWithMember(String teamName, int grade) {
         Project project = projectRepository.save(Project.builder().name(teamName).teamName(teamName).build());
         int seq = studentSeq.incrementAndGet();
@@ -304,6 +440,16 @@ class TeacherRankVoteServiceTest {
         Long userId = userRepository.save(new UserEntity("s" + studentNumber + "@gsm.hs.kr", "학생" + seq, studentNumber, Role.USER)).getId();
         memberRepository.save(ProjectMember.builder().project(project).userId(userId).role(ClientRole.LEADER).part("백엔드").build());
         return project.getId();
+    }
+
+    private UserEntity saveTeacher(String name, AdminRole adminRole) {
+        UserEntity user = new UserEntity("t" + studentSeq.incrementAndGet() + "@gsm.hs.kr", name, null, Role.ADMIN);
+        user.updateAdminAdditionalInfo(adminRole, name, null, false);
+        return userRepository.save(user);
+    }
+
+    private static AuthenticatedUser asUser(UserEntity user) {
+        return new AuthenticatedUser(user.getId(), user.getEmail(), user.getName(), null, Role.ADMIN, user.getAdminRole(), null, false, null);
     }
 
     private void openVotePeriod() {

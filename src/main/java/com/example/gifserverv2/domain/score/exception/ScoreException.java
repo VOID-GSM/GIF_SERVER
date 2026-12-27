@@ -52,4 +52,8 @@ public class ScoreException extends ResponseStatusException {
     public static ScoreException voteResultForbidden() {
         return new ScoreException(HttpStatus.FORBIDDEN, "투표 결과를 조회할 권한이 없습니다.");
     }
+
+    public static ScoreException voterListForbidden() {
+        return new ScoreException(HttpStatus.FORBIDDEN, "투표 현황을 조회할 권한이 없습니다.");
+    }
 }
