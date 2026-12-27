@@ -5,6 +5,7 @@ import com.example.gifserverv2.domain.assessment.catchase.dto.response.CatChaseQ
 import com.example.gifserverv2.domain.assessment.catchase.dto.response.CatChaseRoundDetailResponse;
 import com.example.gifserverv2.domain.assessment.catchase.dto.response.CatChaseRoundResultResponse;
 import com.example.gifserverv2.domain.assessment.catchase.dto.response.CatChaseRoundSummaryResponse;
+import com.example.gifserverv2.domain.assessment.catchase.dto.response.GetCatChaseCatsResponse;
 import com.example.gifserverv2.domain.assessment.catchase.dto.response.StartCatChaseRoundResponse;
 import com.example.gifserverv2.domain.assessment.catchase.dto.response.SubmitCatChaseJudgmentsResponse;
 import com.example.gifserverv2.domain.assessment.catchase.service.CatChaseService;
@@ -67,6 +68,24 @@ public class CatChaseController {
             @Parameter(description = "라운드 ID", example = "11") @PathVariable Long roundId
     ) {
         return ResponseEntity.ok(catChaseService.getCurrentQuestion(user.userId(), roundId));
+    }
+
+    @Operation(summary = "고양이 위치 받기", description = """
+            쥐를 보여 준 뒤 이 문항의 고양이 위치(2개)를 받는다. 문항을 받은 뒤 3초(쥐 표시 시간)가 지나기 전에 요청하면 409다.
+            처음 받은 시각부터 판단 제한 시간을 잰다. 같은 문항을 다시 요청하면 같은 위치를 돌려주며 제한 시간은 처음 받은 시각 기준 그대로다.""")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "조회 성공"),
+            @ApiResponse(responseCode = "403", description = "재학생·외부 사용자가 아님(선생님 계정)"),
+            @ApiResponse(responseCode = "404", description = "라운드 또는 문항 없음"),
+            @ApiResponse(responseCode = "409", description = "이미 종료된 라운드, 이미 제출한 문항, 쥐 표시 시간(3초)이 지나지 않음")
+    })
+    @PostMapping("/rounds/{roundId}/questions/{questionId}/cats")
+    public ResponseEntity<GetCatChaseCatsResponse> revealCats(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @Parameter(description = "라운드 ID", example = "11") @PathVariable Long roundId,
+            @Parameter(description = "문항 ID", example = "51") @PathVariable Long questionId
+    ) {
+        return ResponseEntity.ok(catChaseService.revealCats(user.userId(), roundId, questionId));
     }
 
     @Operation(summary = "판단 제출", description = """
