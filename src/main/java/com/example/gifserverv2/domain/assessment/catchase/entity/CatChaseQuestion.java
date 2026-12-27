@@ -87,7 +87,7 @@ public class CatChaseQuestion {
     }
 
     public boolean isTimedOut(LocalDateTime now, Duration limit) {
-        return now.isAfter(createdAt.plus(limit));
+        return now.isAfter(catsRevealedAt.plus(limit));
     }
 
     public void answer(boolean correct, LocalDateTime now) {
