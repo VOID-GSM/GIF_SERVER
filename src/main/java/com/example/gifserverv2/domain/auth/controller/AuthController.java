@@ -191,9 +191,6 @@ public class AuthController {
     public ResponseEntity<CreateAccessTokenResponse> reissue(
             @Parameter(hidden = true) @CookieValue(name = RefreshTokenCookieFactory.COOKIE_NAME, required = false) String refreshToken) {
         ReissueResult result = refreshTokenService.reissue(refreshToken);
-        if (result.refreshToken() == null) {
-            return ResponseEntity.ok(result.response());
-        }
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, refreshCookie(result.refreshToken()))
                 .body(result.response());
