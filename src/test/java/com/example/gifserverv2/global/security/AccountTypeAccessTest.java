@@ -137,6 +137,15 @@ class AccountTypeAccessTest {
     }
 
     @Test
+    void 다른_사용자의_활동_기록은_재학생과_선생님만_조회하고_외부_사용자는_403이다() throws Exception {
+        for (Role role : List.of(Role.USER, Role.ADMIN)) {
+            mockMvc.perform(get("/api/users/2/retrospectives").with(as(role))).andExpect(status().isOk());
+        }
+        mockMvc.perform(get("/api/users/2/retrospectives").with(as(Role.EXTERNAL))).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/users/2/retrospectives")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void 외부_사용자는_GitHub_연동을_사용할_수_없다() throws Exception {
         mockMvc.perform(post("/api/users/me/github/sync").with(as(Role.EXTERNAL)))
                 .andExpect(status().isForbidden())
