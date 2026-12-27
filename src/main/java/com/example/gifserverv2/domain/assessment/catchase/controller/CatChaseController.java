@@ -124,7 +124,7 @@ public class CatChaseController {
         return ResponseEntity.ok(catChaseService.finishRound(user.userId(), roundId));
     }
 
-    @Operation(summary = "라운드 상세 결과", description = "문항별 정답(쥐·고양이 위치)과 내 판단을 반환한다.")
+    @Operation(summary = "라운드 상세 결과", description = "문항별 정답(쥐·고양이 위치)과 내 판단을 반환한다. 진행 중인 라운드에서 아직 제출하지 않은 문항은 쥐·고양이 위치가 null이다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
             @ApiResponse(responseCode = "403", description = "재학생·외부 사용자가 아님(선생님 계정)"),
