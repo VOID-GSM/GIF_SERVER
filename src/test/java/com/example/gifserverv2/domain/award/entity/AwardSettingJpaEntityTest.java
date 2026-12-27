@@ -27,7 +27,7 @@ class AwardSettingJpaEntityTest {
     void 기본값은_모두_꺼져_있고_기간은_올해_기본_기간이다() {
         AwardSettingJpaEntity setting = AwardSettingJpaEntity.defaults();
 
-        assertThat(setting.getEffectiveStartAt(START)).isEqualTo(LocalDateTime.of(2026, 12, 28, 0, 0, 0));
+        assertThat(setting.getEffectiveStartAt(START)).isEqualTo(LocalDateTime.of(2026, 12, 28, 10, 0, 0));
         assertThat(setting.getEffectiveEndAt(START)).isEqualTo(LocalDateTime.of(2026, 12, 29, 23, 59, 59));
         for (AccountType type : AccountType.values()) {
             assertThat(setting.isVoterEnabled(type)).isFalse();
@@ -41,10 +41,11 @@ class AwardSettingJpaEntityTest {
     }
 
     @Test
-    void 기간을_넣지_않으면_올해_12월_28일부터_29일_끝까지_열린다() {
+    void 기간을_넣지_않으면_올해_12월_28일_10시부터_29일_끝까지_열린다() {
         AwardSettingJpaEntity setting = AwardSettingJpaEntity.defaults();
 
-        assertThat(setting.isVotingOpen(LocalDateTime.of(2026, 12, 28, 0, 0, 0))).isTrue();
+        assertThat(setting.isVotingOpen(LocalDateTime.of(2026, 12, 28, 10, 0, 0))).isTrue();
+        assertThat(setting.isVotingOpen(LocalDateTime.of(2026, 12, 28, 9, 59, 59))).isFalse();
         assertThat(setting.isVotingOpen(LocalDateTime.of(2026, 12, 29, 23, 59, 59))).isTrue();
         assertThat(setting.isVotingOpen(LocalDateTime.of(2026, 12, 27, 23, 59, 59))).isFalse();
         assertThat(setting.isVotingOpen(LocalDateTime.of(2026, 12, 30, 0, 0, 0))).isFalse();
@@ -61,7 +62,7 @@ class AwardSettingJpaEntityTest {
         assertThat(onlyStart.isVotingOpen(now)).isTrue();
         assertThat(onlyStart.getEffectiveEndAt(now)).isEqualTo(LocalDateTime.of(2026, 12, 29, 23, 59, 59));
         assertThat(onlyEnd.isVotingOpen(now)).isFalse();
-        assertThat(onlyEnd.getEffectiveStartAt(now)).isEqualTo(LocalDateTime.of(2026, 12, 28, 0, 0, 0));
+        assertThat(onlyEnd.getEffectiveStartAt(now)).isEqualTo(LocalDateTime.of(2026, 12, 28, 10, 0, 0));
         assertThat(onlyEnd.isVotingOpen(LocalDateTime.of(2026, 12, 30, 12, 0))).isTrue();
     }
 
@@ -71,7 +72,7 @@ class AwardSettingJpaEntityTest {
         setting.update(true, null, null, null, null, null, null, null, null, 1L, LocalDateTime.of(2026, 12, 22, 10, 0));
         LocalDateTime nextYear = LocalDateTime.of(2027, 1, 4, 12, 0);
 
-        assertThat(setting.getEffectiveStartAt(nextYear)).isEqualTo(LocalDateTime.of(2026, 12, 28, 0, 0, 0));
+        assertThat(setting.getEffectiveStartAt(nextYear)).isEqualTo(LocalDateTime.of(2026, 12, 28, 10, 0, 0));
         assertThat(setting.getEffectiveEndAt(nextYear)).isEqualTo(LocalDateTime.of(2026, 12, 29, 23, 59, 59));
         assertThat(setting.isVotingOpen(nextYear)).isFalse();
         assertThat(setting.isVotingOpen(LocalDateTime.of(2026, 12, 28, 12, 0))).isTrue();
@@ -82,7 +83,7 @@ class AwardSettingJpaEntityTest {
         AwardSettingJpaEntity setting = AwardSettingJpaEntity.defaults();
 
         assertThat(setting.getEffectiveStartAt(LocalDateTime.of(2027, 1, 4, 12, 0)))
-                .isEqualTo(LocalDateTime.of(2027, 12, 28, 0, 0, 0));
+                .isEqualTo(LocalDateTime.of(2027, 12, 28, 10, 0, 0));
     }
 
     @Test

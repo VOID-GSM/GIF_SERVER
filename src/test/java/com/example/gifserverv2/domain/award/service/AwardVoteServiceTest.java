@@ -227,7 +227,7 @@ class AwardVoteServiceTest {
 
         assertThat(response.votes().get(AwardType.POPULAR)).containsExactly(Map.entry(1, b1.projectId()));
         assertThat(response.isOpen()).isTrue();
-        assertThat(response.startAt()).isEqualTo(LocalDateTime.of(2026, 12, 28, 0, 0));
+        assertThat(response.startAt()).isEqualTo(LocalDateTime.of(2026, 12, 28, 10, 0));
         assertThat(response.endAt()).isEqualTo(LocalDateTime.of(2026, 12, 29, 23, 59, 59));
     }
 
