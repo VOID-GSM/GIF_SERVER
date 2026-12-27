@@ -1,6 +1,7 @@
 package com.example.gifserverv2.domain.award.service;
 
 import com.example.gifserverv2.global.config.ClockConfig;
+import com.example.gifserverv2.domain.award.dto.request.PatchAwardSettingRequest;
 import com.example.gifserverv2.domain.award.dto.response.GetAwardResultEntryResponse;
 import com.example.gifserverv2.domain.award.dto.response.GetAwardResultResponse;
 import com.example.gifserverv2.domain.award.dto.response.GetAwardWinnerResponse;
@@ -8,6 +9,7 @@ import com.example.gifserverv2.domain.award.dto.response.GetAwardWinnersResponse
 import com.example.gifserverv2.domain.award.entity.AwardType;
 import com.example.gifserverv2.domain.award.entity.AwardVoteJpaEntity;
 import com.example.gifserverv2.domain.award.repository.AwardSettingJpaRepository;
+import com.example.gifserverv2.domain.award.repository.AwardWinnerSnapshotJpaRepository;
 import com.example.gifserverv2.domain.award.repository.AwardVoteJpaRepository;
 import com.example.gifserverv2.domain.award.service.AwardTestFixture.Team;
 import com.example.gifserverv2.domain.project.repository.ProjectMemberRepository;
@@ -56,6 +58,8 @@ class AwardResultServiceTest {
     @Autowired AwardResultService service;
     @Autowired AwardVoteJpaRepository voteRepository;
     @Autowired AwardSettingJpaRepository settingRepository;
+    @Autowired AwardWinnerSnapshotJpaRepository snapshotRepository;
+    @Autowired AwardSettingService settingService;
     @Autowired TeacherRankVoteJpaRepository teacherVoteRepository;
     @Autowired ProjectRepository projectRepository;
     @Autowired ProjectMemberRepository memberRepository;
@@ -87,6 +91,7 @@ class AwardResultServiceTest {
         voteRepository.deleteAll();
         teacherVoteRepository.deleteAll();
         settingRepository.deleteAll();
+        snapshotRepository.deleteAll();
         noticeRepository.deleteAll();
         memberRepository.deleteAll();
         projectRepository.deleteAll();
@@ -284,6 +289,64 @@ class AwardResultServiceTest {
                 .extracting(GetAwardWinnerResponse::projectId, GetAwardWinnerResponse::voteCount,
                         GetAwardWinnerResponse::voteRate)
                 .containsExactly(tuple(c.projectId(), null, null));
+    }
+
+    @Test
+    void 공개한_뒤_순위_투표를_바꿔도_공개된_수상팀이_그대로다() {
+        votes(AwardType.POPULAR, 1, a.projectId(), 2, AccountType.STUDENT);
+        votes(AwardType.POPULAR, 1, b.projectId(), 2, AccountType.STUDENT);
+        teacherVote(1L, 1, 1, a.projectId());
+        publish(true);
+
+        teacherVoteRepository.deleteAll();
+        teacherVote(1L, 1, 1, b.projectId());
+
+        assertThat(service.getResult(admin, AwardType.POPULAR, 1).winnerProjectIds()).containsExactly(b.projectId());
+        assertThat(service.getPublishedWinners(AwardType.POPULAR))
+                .extracting(GetAwardWinnerResponse::grade, GetAwardWinnerResponse::projectId,
+                        GetAwardWinnerResponse::name, GetAwardWinnerResponse::voteCount, GetAwardWinnerResponse::isTied)
+                .containsExactly(tuple(1, a.projectId(), "A팀프로젝트", null, false));
+    }
+
+    @Test
+    void 공개한_뒤_득표수_공개를_켜면_공개할_때의_득표수를_보여준다() {
+        votes(AwardType.POPULAR, 1, a.projectId(), 3, AccountType.STUDENT);
+        votes(AwardType.POPULAR, 1, b.projectId(), 1, AccountType.STUDENT);
+        publish(true);
+        votes(AwardType.POPULAR, 1, b.projectId(), 5, AccountType.STUDENT);
+
+        settingService.patchSettings(admin, new PatchAwardSettingRequest(null, null, null, null,
+                null, null, null, null, true));
+
+        assertThat(service.getPublishedWinners(AwardType.POPULAR))
+                .extracting(GetAwardWinnerResponse::projectId, GetAwardWinnerResponse::voteCount,
+                        GetAwardWinnerResponse::voteRate)
+                .containsExactly(tuple(a.projectId(), 3, 75.0));
+    }
+
+    @Test
+    void 공개를_끄면_저장한_수상팀을_지우고_다시_공개하면_그때_값으로_저장한다() {
+        votes(AwardType.POPULAR, 1, a.projectId(), 2, AccountType.STUDENT);
+        votes(AwardType.POPULAR, 1, b.projectId(), 2, AccountType.STUDENT);
+        teacherVote(1L, 1, 1, a.projectId());
+        publish(true);
+
+        publish(false);
+        assertThat(snapshotRepository.count()).isZero();
+        assertThat(service.getPublishedWinners(AwardType.POPULAR)).isNull();
+
+        teacherVoteRepository.deleteAll();
+        teacherVote(1L, 1, 1, b.projectId());
+        publish(true);
+
+        assertThat(service.getPublishedWinners(AwardType.POPULAR))
+                .extracting(GetAwardWinnerResponse::projectId)
+                .containsExactly(b.projectId());
+    }
+
+    private void publish(boolean popularPublished) {
+        settingService.patchSettings(admin, new PatchAwardSettingRequest(null, null, null, null,
+                null, null, popularPublished, null, null));
     }
 
     private void votes(AwardType type, int grade, Long projectId, int count, AccountType accountType) {

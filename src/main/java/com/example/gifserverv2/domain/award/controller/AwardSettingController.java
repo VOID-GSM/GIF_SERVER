@@ -58,6 +58,7 @@ public class AwardSettingController {
             - 병합한 값(넣지 않은 쪽은 기본 기간) 기준으로 `startAt`이 `endAt`보다 이전이어야 한다.
             - `popularPublished`·`worstPublished`는 투표 종료(`endAt` 이후) 뒤에만 true일 수 있다. 공개 상태에서 `endAt`을 미래로 옮기려면 먼저 비공개로 바꿔야 한다.
             - `showVoteCount`를 끄면 공개 결과의 `voteCount`·`voteRate`가 null로 나간다.
+            - 공개로 바꾸는 순간의 수상팀(득표수 포함)을 저장한다. 공개 뒤 선생님 순위 투표·팀 구성·프로젝트가 바뀌어도 공개된 수상팀은 그대로다. 비공개로 바꾸면 저장한 수상팀을 지우고, 다시 공개하면 그때 값으로 새로 저장한다.
             검사 순서: 본문 형식 → 권한(MASTER) → 기간 앞뒤 → 공개 시점. 검증에 실패하면 아무것도 바뀌지 않는다. 응답은 저장 직후 값이다.
             MASTER 선생님만 호출할 수 있다.""")
     @ApiResponses({

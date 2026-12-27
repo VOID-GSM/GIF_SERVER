@@ -1,5 +1,6 @@
 package com.example.gifserverv2.domain.award.dto.response;
 
+import com.example.gifserverv2.domain.award.entity.AwardWinnerSnapshotJpaEntity;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -22,4 +23,17 @@ public record GetAwardWinnerResponse(
         @Schema(description = "같은 학년 공동 수상인지", example = "false")
         @JsonProperty("isTied")
         boolean isTied
-) {}
+) {
+
+    public static GetAwardWinnerResponse from(AwardWinnerSnapshotJpaEntity winner, boolean showVoteCount) {
+        return new GetAwardWinnerResponse(
+                winner.getGrade(),
+                winner.getProjectId(),
+                winner.getName(),
+                winner.getTeamName(),
+                winner.getLogo(),
+                showVoteCount ? winner.getVoteCount() : null,
+                showVoteCount ? winner.getVoteRate() : null,
+                winner.isTied());
+    }
+}

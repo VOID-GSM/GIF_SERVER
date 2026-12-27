@@ -1,5 +1,9 @@
 package com.example.gifserverv2.domain.award.service;
 
+import com.example.gifserverv2.domain.score.service.EvaluationPeriodService;
+import com.example.gifserverv2.domain.score.service.ScoreSupport;
+import com.example.gifserverv2.domain.score.service.TeacherRankVoteService;
+
 import com.example.gifserverv2.domain.award.dto.request.CreateAwardVoteRequest;
 import com.example.gifserverv2.domain.award.dto.response.GetAwardCandidateResponse;
 import com.example.gifserverv2.domain.award.dto.response.GetAwardVoteResponse;
@@ -47,7 +51,8 @@ import static org.assertj.core.api.Assertions.tuple;
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
-@Import({AwardVoteService.class, AwardSettingService.class, ExternalProfileGuard.class, MutableClock.Config.class})
+@Import({AwardVoteService.class, AwardSettingService.class, AwardResultService.class, TeacherRankVoteService.class,
+        EvaluationPeriodService.class, ScoreSupport.class, ExternalProfileGuard.class, MutableClock.Config.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class AwardVoteServiceTest {
 

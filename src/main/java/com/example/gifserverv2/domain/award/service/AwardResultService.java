@@ -7,8 +7,11 @@ import com.example.gifserverv2.domain.award.dto.response.GetAwardWinnersResponse
 import com.example.gifserverv2.domain.award.entity.AwardSettingJpaEntity;
 import com.example.gifserverv2.domain.award.entity.AwardType;
 import com.example.gifserverv2.domain.award.entity.AwardVoteJpaEntity;
+import com.example.gifserverv2.domain.award.entity.AwardWinnerSnapshotJpaEntity;
 import com.example.gifserverv2.domain.award.exception.AwardException;
+import com.example.gifserverv2.domain.award.repository.AwardSettingJpaRepository;
 import com.example.gifserverv2.domain.award.repository.AwardVoteJpaRepository;
+import com.example.gifserverv2.domain.award.repository.AwardWinnerSnapshotJpaRepository;
 import com.example.gifserverv2.domain.project.entity.Project;
 import com.example.gifserverv2.domain.project.repository.ProjectRepository;
 import com.example.gifserverv2.domain.score.repository.ScoreNoticeRepository;
@@ -24,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -41,7 +45,8 @@ public class AwardResultService {
     private static final Comparator<Project> TIE_DISPLAY_ORDER = Comparator.comparing(Project::getId);
 
     private final AwardVoteJpaRepository voteRepository;
-    private final AwardSettingService settingService;
+    private final AwardSettingJpaRepository settingRepository;
+    private final AwardWinnerSnapshotJpaRepository snapshotRepository;
     private final ProjectRepository projectRepository;
     private final TeacherRankVoteService teacherRankVoteService;
     private final ScoreNoticeRepository scoreNoticeRepository;
@@ -68,14 +73,43 @@ public class AwardResultService {
 
     /**
      * 공개하지 않은 상은 null. 공개했으면 학년 1 → 2, 학년 안에서 projectId 순으로 수상팀만 담는다.
+     * 공개할 때 저장한 수상팀을 보여 주고, 저장한 것이 없으면(#449 배포 전에 공개했거나 수상팀이 없으면) 지금 값으로 계산한다.
      */
     @Transactional(readOnly = true)
     public List<GetAwardWinnerResponse> getPublishedWinners(AwardType type) {
-        AwardSettingJpaEntity setting = settingService.loadOrDefault();
+        AwardSettingJpaEntity setting = settingRepository.findById(AwardSettingJpaEntity.SINGLETON_ID)
+                .orElseGet(AwardSettingJpaEntity::defaults);
         if (!setting.isPublished(type)) {
             return null;
         }
         boolean showVoteCount = setting.isShowVoteCount();
+        List<AwardWinnerSnapshotJpaEntity> snapshot = snapshotRepository.findByTypeOrderByGradeAscProjectIdAsc(type);
+        if (!snapshot.isEmpty()) {
+            return snapshot.stream()
+                    .map(winner -> GetAwardWinnerResponse.from(winner, showVoteCount))
+                    .toList();
+        }
+        return computeWinners(type, showVoteCount);
+    }
+
+    /** 공개하는 순간의 수상팀을 저장한다. 설정 저장 트랜잭션에 합류한다. */
+    @Transactional
+    public void snapshotWinners(AwardType type, LocalDateTime now) {
+        snapshotRepository.deleteByType(type);
+        List<AwardWinnerSnapshotJpaEntity> snapshot = computeWinners(type, true).stream()
+                .map(winner -> AwardWinnerSnapshotJpaEntity.of(type, winner.grade(), winner.projectId(), winner.name(),
+                        winner.teamName(), winner.logo(), winner.voteCount(), winner.voteRate(), winner.isTied(), now))
+                .toList();
+        snapshotRepository.saveAll(snapshot);
+    }
+
+    /** 공개를 끄면 저장한 수상팀을 지운다. 다시 공개하면 그때 값으로 새로 저장한다. */
+    @Transactional
+    public void clearWinnerSnapshot(AwardType type) {
+        snapshotRepository.deleteByType(type);
+    }
+
+    private List<GetAwardWinnerResponse> computeWinners(AwardType type, boolean showVoteCount) {
         List<GetAwardWinnerResponse> winners = new ArrayList<>();
         for (int grade : AwardGrades.ALL) {
             AwardRanking ranking = rank(type, grade);

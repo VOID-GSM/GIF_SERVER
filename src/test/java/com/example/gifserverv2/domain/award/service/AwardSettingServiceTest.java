@@ -4,6 +4,10 @@ import com.example.gifserverv2.domain.award.dto.request.PatchAwardSettingRequest
 import com.example.gifserverv2.domain.award.dto.response.GetAwardSettingResponse;
 import com.example.gifserverv2.domain.award.entity.AwardSettingJpaEntity;
 import com.example.gifserverv2.domain.award.repository.AwardSettingJpaRepository;
+import com.example.gifserverv2.domain.award.repository.AwardWinnerSnapshotJpaRepository;
+import com.example.gifserverv2.domain.score.service.EvaluationPeriodService;
+import com.example.gifserverv2.domain.score.service.ScoreSupport;
+import com.example.gifserverv2.domain.score.service.TeacherRankVoteService;
 import com.example.gifserverv2.domain.user.entity.AdminRole;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
 import org.junit.jupiter.api.AfterEach;
@@ -29,12 +33,14 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
-@Import({AwardSettingService.class, MutableClock.Config.class})
+@Import({AwardSettingService.class, AwardResultService.class, TeacherRankVoteService.class, EvaluationPeriodService.class,
+        ScoreSupport.class, MutableClock.Config.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class AwardSettingServiceTest {
 
     @Autowired AwardSettingService service;
     @Autowired AwardSettingJpaRepository settingRepository;
+    @Autowired AwardWinnerSnapshotJpaRepository snapshotRepository;
     @Autowired MutableClock clock;
 
     private final AuthenticatedUser master = teacher(1L, AdminRole.MASTER);
@@ -43,6 +49,7 @@ class AwardSettingServiceTest {
     void tearDown() {
         clock.reset();
         settingRepository.deleteAll();
+        snapshotRepository.deleteAll();
     }
 
     @Test
