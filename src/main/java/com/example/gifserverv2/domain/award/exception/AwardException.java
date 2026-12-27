@@ -66,6 +66,11 @@ public class AwardException extends ResponseStatusException implements ErrorCode
                 "자기 팀에는 투표할 수 없습니다.");
     }
 
+    public static AwardException sameTeamVote() {
+        return new AwardException(HttpStatus.BAD_REQUEST, AwardErrorCode.SAME_TEAM_VOTE,
+                "인기상과 워스트상은 같은 팀에 투표할 수 없습니다.");
+    }
+
     public static AwardException voteConflict(Throwable cause) {
         return new AwardException(HttpStatus.CONFLICT, AwardErrorCode.VOTE_CONFLICT,
                 "동시에 투표 저장 요청이 들어왔습니다. 다시 시도해 주세요.", cause);

@@ -10,6 +10,7 @@ import com.example.gifserverv2.domain.award.dto.response.GetAwardVoteResponse;
 import com.example.gifserverv2.domain.award.entity.AwardSettingJpaEntity;
 import com.example.gifserverv2.domain.award.entity.AwardType;
 import com.example.gifserverv2.domain.award.entity.AwardVoteJpaEntity;
+import com.example.gifserverv2.domain.award.exception.AwardException;
 import com.example.gifserverv2.domain.award.repository.AwardSettingJpaRepository;
 import com.example.gifserverv2.domain.award.repository.AwardVoteJpaRepository;
 import com.example.gifserverv2.domain.award.service.AwardTestFixture.Team;
@@ -34,8 +35,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static com.example.gifserverv2.domain.award.service.AwardTestFixture.assertAwardError;
 import static com.example.gifserverv2.domain.award.service.AwardTestFixture.external;
@@ -94,12 +101,13 @@ class AwardVoteServiceTest {
     @Test
     void 같은_상_학년에_다시_투표하면_행을_덮어쓰고_상_학년마다_한_표씩_최대_네_표다() {
         fixture.openVoting(true, false, false, true);
+        Team c1 = fixture.team("C팀", 1);
         AuthenticatedUser voter = student(a1.memberUserId());
 
         service.saveMyVote(voter, vote(AwardType.POPULAR, 2, a2.projectId()));
         service.saveMyVote(voter, vote(AwardType.POPULAR, 2, b2.projectId()));
         service.saveMyVote(voter, vote(AwardType.POPULAR, 1, b1.projectId()));
-        service.saveMyVote(voter, vote(AwardType.WORST, 1, b1.projectId()));
+        service.saveMyVote(voter, vote(AwardType.WORST, 1, c1.projectId()));
         GetAwardVoteResponse response = service.saveMyVote(voter, vote(AwardType.WORST, 2, a2.projectId()));
 
         assertThat(voteRepository.findByUserId(voter.userId()))
@@ -108,11 +116,11 @@ class AwardVoteServiceTest {
                 .containsExactlyInAnyOrder(
                         tuple(AwardType.POPULAR, 2, b2.projectId(), AccountType.STUDENT),
                         tuple(AwardType.POPULAR, 1, b1.projectId(), AccountType.STUDENT),
-                        tuple(AwardType.WORST, 1, b1.projectId(), AccountType.STUDENT),
+                        tuple(AwardType.WORST, 1, c1.projectId(), AccountType.STUDENT),
                         tuple(AwardType.WORST, 2, a2.projectId(), AccountType.STUDENT));
         assertThat(response.votes()).containsExactly(
                 Map.entry(AwardType.POPULAR, Map.of(1, b1.projectId(), 2, b2.projectId())),
-                Map.entry(AwardType.WORST, Map.of(1, b1.projectId(), 2, a2.projectId())));
+                Map.entry(AwardType.WORST, Map.of(1, c1.projectId(), 2, a2.projectId())));
     }
 
     @Test
@@ -135,6 +143,78 @@ class AwardVoteServiceTest {
 
         assertThat(voteRepository.findByUserId(voter.userId())).singleElement()
                 .extracting(AwardVoteJpaEntity::getProjectId).isEqualTo(b1.projectId());
+    }
+
+    @Test
+    void 인기상과_워스트상에_같은_팀을_고르면_400이고_기존_표는_그대로다() {
+        fixture.openVoting(true, false, false, true);
+        AuthenticatedUser voter = student(a1.memberUserId());
+        service.saveMyVote(voter, vote(AwardType.POPULAR, 2, a2.projectId()));
+
+        assertAwardError(() -> service.saveMyVote(voter, vote(AwardType.WORST, 2, a2.projectId())),
+                HttpStatus.BAD_REQUEST, "SAME_TEAM_VOTE");
+        service.saveMyVote(voter, vote(AwardType.WORST, 2, b2.projectId()));
+        assertAwardError(() -> service.saveMyVote(voter, vote(AwardType.POPULAR, 2, b2.projectId())),
+                HttpStatus.BAD_REQUEST, "SAME_TEAM_VOTE");
+        service.saveMyVote(voter, vote(AwardType.POPULAR, 2, a2.projectId()));
+
+        assertThat(voteRepository.findByUserId(voter.userId()))
+                .extracting(AwardVoteJpaEntity::getType, AwardVoteJpaEntity::getProjectId)
+                .containsExactlyInAnyOrder(
+                        tuple(AwardType.POPULAR, a2.projectId()),
+                        tuple(AwardType.WORST, b2.projectId()));
+    }
+
+    @Test
+    void 다른_사용자가_다른_상에_고른_팀에는_투표할_수_있다() {
+        fixture.openVoting(true, false, false, true);
+        service.saveMyVote(student(a1.memberUserId()), vote(AwardType.POPULAR, 2, a2.projectId()));
+
+        service.saveMyVote(student(b1.memberUserId()), vote(AwardType.WORST, 2, a2.projectId()));
+
+        assertThat(voteRepository.count()).isEqualTo(2);
+    }
+
+    @Test
+    void 워스트상이_꺼지면_전에_워스트상에_고른_팀을_인기상에_고를_수_있다() {
+        fixture.openVoting(true, false, false, true);
+        AuthenticatedUser voter = student(a1.memberUserId());
+        service.saveMyVote(voter, vote(AwardType.WORST, 2, a2.projectId()));
+
+        fixture.openVoting(true, false, false, false);
+        service.saveMyVote(voter, vote(AwardType.POPULAR, 2, a2.projectId()));
+
+        assertThat(voteRepository.count()).isEqualTo(2);
+    }
+
+    @Test
+    void 두_상에_같은_팀을_동시에_투표해도_한쪽만_저장된다() throws Exception {
+        fixture.openVoting(true, false, false, true);
+        AuthenticatedUser voter = student(a1.memberUserId());
+        CyclicBarrier barrier = new CyclicBarrier(2);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            for (int round = 0; round < 10; round++) {
+                List<Future<Boolean>> results = Arrays.stream(AwardType.values())
+                        .map(type -> pool.submit(() -> {
+                            barrier.await(10, TimeUnit.SECONDS);
+                            try {
+                                service.saveMyVote(voter, vote(type, 2, a2.projectId()));
+                                return true;
+                            } catch (AwardException e) {
+                                assertThat(e.getCode()).isEqualTo("SAME_TEAM_VOTE");
+                                return false;
+                            }
+                        }))
+                        .toList();
+                assertThat(List.of(results.get(0).get(20, TimeUnit.SECONDS), results.get(1).get(20, TimeUnit.SECONDS)))
+                        .containsExactlyInAnyOrder(true, false);
+                assertThat(voteRepository.count()).isEqualTo(1);
+                voteRepository.deleteAll();
+            }
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     @Test
