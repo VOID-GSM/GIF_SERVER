@@ -27,7 +27,8 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @Tag(name = "역량검사 - 고양이 술래잡기", description = """
-        36칸 격자에 쥐(1~13마리)와 고양이(빨강·파랑 2마리) 위치가 주어지면, 고양이 칸마다 쥐가 있었는지(FOUND/MISSED)와 확신도를 판단해 제출한다.
+        36칸 격자에 쥐(1~13마리) 위치를 먼저 보여 주고, 쥐를 가린 뒤 고양이(빨강·파랑 2마리) 위치를 따로 받아 고양이 칸마다 쥐가 있었는지(FOUND/MISSED)와 확신도를 판단해 제출한다.
+        한 문항의 순서: 문항(쥐 위치) 수신 → 쥐 표시 → `POST .../cats`로 고양이 위치 수신 → 판단 제출.
         응답 시간을 넘긴 고양이는 TIMEOUT 으로 보내며 오답으로 처리된다.
         문항에 응답하면 다음 문항이 바로 발급된다. 재학생(`role=USER`)과 외부 사용자(`role=EXTERNAL`)가 호출할 수 있고, 선생님(`role=ADMIN`)은 403이다. 끝까지 진행하고 1문항 이상 맞히면 20코인 + 맞힌 문항당 10코인을 받는다. 중간에 종료하거나 모두 틀리면 0코인이다. 코인은 검사별로 하루(라운드를 마친 날짜, 서버 시각 KST) 3라운드까지만 지급하고, 그 뒤에 마친 라운드는 0코인(`earnedCoin=0`)으로 기록한다.""")
 @RestController
@@ -41,7 +42,7 @@ public class CatChaseController {
     @Operation(summary = "라운드 시작", description = """
             진행 중인 라운드가 같은 문항 수(`questionCount`)면 새로 만들지 않고 그 라운드와 현재 문항을 반환한다.
             문항 수가 다르면 진행 중이던 라운드는 이탈로 종료하고(코인 없음, `/finish`와 같음) 새 라운드를 만들어 첫 문항을 함께 반환한다.
-            칸 번호는 0~35이다.""")
+            칸 번호는 0~35이다. 문항에는 쥐 위치만 들어 있고, 고양이 위치는 `POST /rounds/{roundId}/questions/{questionId}/cats`로 받는다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "시작 성공"),
             @ApiResponse(responseCode = "400", description = "문항 수가 3~10이 아님"),
@@ -55,7 +56,7 @@ public class CatChaseController {
         return ResponseEntity.ok(catChaseService.startRound(user.userId(), request));
     }
 
-    @Operation(summary = "현재 문항 조회", description = "새로고침 등으로 현재 풀어야 할 문항을 다시 받을 때 쓴다.")
+    @Operation(summary = "현재 문항 조회", description = "새로고침 등으로 현재 풀어야 할 문항(쥐 위치)을 다시 받을 때 쓴다. 고양이 위치는 들어 있지 않다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
             @ApiResponse(responseCode = "403", description = "재학생·외부 사용자가 아님(선생님 계정)"),
