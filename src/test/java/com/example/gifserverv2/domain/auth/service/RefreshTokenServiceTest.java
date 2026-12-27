@@ -288,6 +288,20 @@ class RefreshTokenServiceTest {
     }
 
     @Test
+    void 유예_안에_이전_토큰을_두_번_다시_내도_체인의_활성_토큰을_rotation해_새_쿠키를_준다() {
+        String first = graceRefreshTokenService.issue(userId, null).value();
+        graceRefreshTokenService.reissue(first);
+        graceRefreshTokenService.reissue(first);
+        clock.advance(Duration.ofSeconds(GRACE_SECONDS));
+
+        ReissueResult third = graceRefreshTokenService.reissue(first);
+
+        assertThat(third.refreshToken()).isNotNull();
+        assertThat(row(third.refreshToken().value()).getRevokedAt()).isNull();
+        assertThat(activeCount(userId)).isEqualTo(1);
+    }
+
+    @Test
     void 유예를_켜도_유예_시간이_지나면_REUSED() {
         String first = graceRefreshTokenService.issue(userId, null).value();
         graceRefreshTokenService.reissue(first);
