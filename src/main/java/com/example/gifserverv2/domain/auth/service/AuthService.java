@@ -236,6 +236,32 @@ public class AuthService {
                 null);
     }
 
+    /**
+     * APP_ADMIN_EMAILS에서 빠진 학생 이메일 계정에 남은 선생님 권한을 회수한다.
+     * 목록은 재기동해야 바뀌므로 기동할 때 부르면 다음 DataGSM 로그인을 기다리지 않는다.
+     */
+    @Transactional
+    public int revokeRemovedAdminTestAccounts() {
+        List<UserEntity> removed = userRepository.findAllWithAdminAccess().stream()
+                .filter(this::isRemovedAdminTestAccount)
+                .toList();
+        for (UserEntity user : removed) {
+            log.warn("[AdminTest] Revoking teacher role of student account removed from APP_ADMIN_EMAILS: userId={}, email='{}'",
+                    user.getId(), user.getEmail());
+            user.revokeAdminRole(Role.USER);
+        }
+        return removed.size();
+    }
+
+    private boolean isRemovedAdminTestAccount(UserEntity user) {
+        String email = user.getEmail();
+        return email != null
+                && STUDENT_EMAIL.matcher(email.trim().toLowerCase(Locale.ROOT)).matches()
+                && user.getAdminRole() != AdminRole.VOID
+                && !isAdminTestEmail(email)
+                && !isVoidEmail(email);
+    }
+
     @Transactional(readOnly = true)
     public UserEntity requireUser(Long userId) {
         return userRepository.findById(userId)
