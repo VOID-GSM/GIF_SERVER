@@ -259,17 +259,46 @@ class RefreshTokenServiceTest {
     }
 
     @Test
-    void 유예를_켜면_유예_시간_안의_재제출은_accessToken만_주고_쿠키는_바꾸지_않는다() {
+    void 유예_안에_이전_토큰을_다시_내면_후속_토큰을_rotation해_새_쿠키를_주고_그_쿠키로_다음_재발급이_된다() {
         String first = graceRefreshTokenService.issue(userId, null).value();
-        String rotated = graceRefreshTokenService.reissue(first).refreshToken().value();
+        LocalDateTime originalExpiry = row(first).getExpiresAt();
+        String lost = graceRefreshTokenService.reissue(first).refreshToken().value();
         clock.advance(Duration.ofSeconds(GRACE_SECONDS));
 
         ReissueResult again = graceRefreshTokenService.reissue(first);
 
-        assertThat(again.refreshToken()).isNull();
+        assertThat(again.refreshToken()).isNotNull();
+        String retried = again.refreshToken().value();
+        assertThat(retried).isNotEqualTo(first).isNotEqualTo(lost);
+        assertThat(again.refreshToken().maxAgeSeconds()).isEqualTo(1_209_600L - GRACE_SECONDS);
         assertThat(jwtTokenProvider.parseClaims(again.response().accessToken()).getSubject()).isEqualTo(userId.toString());
+        RefreshTokenJpaEntity lostRow = row(lost);
+        RefreshTokenJpaEntity retriedRow = row(retried);
+        assertThat(lostRow.getRevokeReason()).isEqualTo(RefreshTokenRevokeReason.ROTATED);
+        assertThat(lostRow.getReplacedById()).isEqualTo(retriedRow.getId());
+        assertThat(retriedRow.getExpiresAt()).isEqualTo(originalExpiry);
         assertThat(activeCount(userId)).isEqualTo(1);
-        assertThat(row(rotated).getRevokedAt()).isNull();
+
+        clock.advance(Duration.ofHours(1));
+        ReissueResult next = graceRefreshTokenService.reissue(retried);
+
+        assertThat(next.refreshToken()).isNotNull();
+        assertThat(row(retried).getRevokeReason()).isEqualTo(RefreshTokenRevokeReason.ROTATED);
+        assertThat(activeCount(userId)).isEqualTo(1);
+    }
+
+    @Test
+    void 유예_안에_이전_토큰을_두_번_다시_내도_체인의_활성_토큰을_rotation해_새_쿠키를_준다() {
+        String first = graceRefreshTokenService.issue(userId, null).value();
+        graceRefreshTokenService.reissue(first);
+        graceRefreshTokenService.reissue(first);
+        clock.advance(Duration.ofSeconds(GRACE_SECONDS));
+
+        ReissueResult third = graceRefreshTokenService.reissue(first);
+
+        assertThat(third.refreshToken()).isNotNull();
+        assertThat(row(third.refreshToken().value()).getRevokedAt()).isNull();
+        assertThat(activeCount(userId)).isEqualTo(1);
     }
 
     @Test
