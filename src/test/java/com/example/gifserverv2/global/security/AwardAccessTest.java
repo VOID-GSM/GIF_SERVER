@@ -4,6 +4,7 @@ import com.example.gifserverv2.domain.award.controller.AwardSettingController;
 import com.example.gifserverv2.domain.award.controller.AwardVoteController;
 import com.example.gifserverv2.domain.award.service.AwardResultService;
 import com.example.gifserverv2.domain.award.service.AwardSettingService;
+import com.example.gifserverv2.domain.award.service.AwardTieDecisionService;
 import com.example.gifserverv2.domain.award.service.AwardVoteService;
 import com.example.gifserverv2.domain.score.controller.ScoreNoticeController;
 import com.example.gifserverv2.domain.score.service.ScoreNoticeService;
@@ -50,6 +51,7 @@ class AwardAccessTest {
     @MockitoBean AwardVoteService awardVoteService;
     @MockitoBean AwardSettingService awardSettingService;
     @MockitoBean AwardResultService awardResultService;
+    @MockitoBean AwardTieDecisionService awardTieDecisionService;
     @MockitoBean ScoreNoticeService scoreNoticeService;
 
     @Test
@@ -87,6 +89,10 @@ class AwardAccessTest {
                     .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isOk());
             mockMvc.perform(get("/api/award/result").param("type", "POPULAR").param("grade", "1").with(admin))
                     .andExpect(status().isOk());
+            mockMvc.perform(put("/api/award/result/winner").with(admin)
+                    .contentType(MediaType.APPLICATION_JSON).content(VOTE_BODY)).andExpect(status().isOk());
+            mockMvc.perform(delete("/api/award/result/winner").param("type", "POPULAR").param("grade", "1").with(admin))
+                    .andExpect(status().isNoContent());
         }
     }
 
@@ -116,6 +122,10 @@ class AwardAccessTest {
         mockMvc.perform(patch("/api/award/settings").contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/award/result").param("type", "POPULAR").param("grade", "1"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(put("/api/award/result/winner").contentType(MediaType.APPLICATION_JSON).content(VOTE_BODY))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(delete("/api/award/result/winner").param("type", "POPULAR").param("grade", "1"))
                 .andExpect(status().isUnauthorized());
         verifyAdminOnlyServicesNotCalled();
     }
@@ -167,13 +177,17 @@ class AwardAccessTest {
         return List.of(
                 get("/api/award/settings").with(caller),
                 patch("/api/award/settings").with(caller).contentType(MediaType.APPLICATION_JSON).content("{}"),
-                get("/api/award/result").param("type", "POPULAR").param("grade", "1").with(caller));
+                get("/api/award/result").param("type", "POPULAR").param("grade", "1").with(caller),
+                put("/api/award/result/winner").with(caller).contentType(MediaType.APPLICATION_JSON).content(VOTE_BODY),
+                delete("/api/award/result/winner").param("type", "POPULAR").param("grade", "1").with(caller));
     }
 
     private void verifyAdminOnlyServicesNotCalled() {
         verify(awardSettingService, never()).getSettings(any());
         verify(awardSettingService, never()).patchSettings(any(), any());
         verify(awardResultService, never()).getResult(any(), any(), any());
+        verify(awardTieDecisionService, never()).decideWinner(any(), any());
+        verify(awardTieDecisionService, never()).cancelDecision(any(), any(), any());
     }
 
     private RequestPostProcessor as(Role role, AdminRole adminRole) {
