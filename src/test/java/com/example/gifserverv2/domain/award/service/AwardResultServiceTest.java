@@ -6,6 +6,7 @@ import com.example.gifserverv2.domain.award.dto.response.GetAwardResultEntryResp
 import com.example.gifserverv2.domain.award.dto.response.GetAwardResultResponse;
 import com.example.gifserverv2.domain.award.dto.response.GetAwardWinnerResponse;
 import com.example.gifserverv2.domain.award.dto.response.GetAwardWinnersResponse;
+import com.example.gifserverv2.domain.award.entity.AwardSettingJpaEntity;
 import com.example.gifserverv2.domain.award.entity.AwardType;
 import com.example.gifserverv2.domain.award.entity.AwardVoteJpaEntity;
 import com.example.gifserverv2.domain.award.repository.AwardSettingJpaRepository;
@@ -342,6 +343,67 @@ class AwardResultServiceTest {
         assertThat(service.getPublishedWinners(AwardType.POPULAR))
                 .extracting(GetAwardWinnerResponse::projectId)
                 .containsExactly(b.projectId());
+    }
+
+    @Test
+    void 투표_중에_공개하면_실시간_1위를_보여주고_투표가_끝나면_확정한다() {
+        LocalDateTime now = LocalDateTime.now();
+        period(now.minusHours(1), now.plusHours(1));
+        publish(true);
+        assertThat(service.getPublishedWinners(AwardType.POPULAR)).isEmpty();
+
+        votes(AwardType.POPULAR, 1, a.projectId(), 1, AccountType.STUDENT);
+        settingService.finalizePublishedWinners();
+        assertThat(publishedProjectIds()).containsExactly(a.projectId());
+
+        votes(AwardType.POPULAR, 1, b.projectId(), 2, AccountType.STUDENT);
+        assertThat(publishedProjectIds()).containsExactly(b.projectId());
+        assertThat(snapshotRepository.count()).isZero();
+
+        endVotingWithoutPatch(now.minusMinutes(1));
+        settingService.finalizePublishedWinners();
+        assertThat(snapshotRepository.count()).isEqualTo(1);
+
+        votes(AwardType.POPULAR, 1, a.projectId(), 5, AccountType.STUDENT);
+        settingService.finalizePublishedWinners();
+        assertThat(publishedProjectIds()).containsExactly(b.projectId());
+    }
+
+    @Test
+    void 확정한_뒤_종료_시각을_미래로_옮기면_다시_실시간으로_보여준다() {
+        votes(AwardType.POPULAR, 1, a.projectId(), 1, AccountType.STUDENT);
+        publish(true);
+        assertThat(snapshotRepository.count()).isEqualTo(1);
+
+        period(null, LocalDateTime.now().plusHours(1));
+        votes(AwardType.POPULAR, 1, b.projectId(), 2, AccountType.STUDENT);
+
+        assertThat(snapshotRepository.count()).isZero();
+        assertThat(publishedProjectIds()).containsExactly(b.projectId());
+    }
+
+    @Test
+    void 공개하지_않은_상은_투표가_끝나도_확정하지_않는다() {
+        votes(AwardType.POPULAR, 1, a.projectId(), 1, AccountType.STUDENT);
+
+        settingService.finalizePublishedWinners();
+
+        assertThat(snapshotRepository.count()).isZero();
+    }
+
+    private List<Long> publishedProjectIds() {
+        return service.getPublishedWinners(AwardType.POPULAR).stream().map(GetAwardWinnerResponse::projectId).toList();
+    }
+
+    private void period(LocalDateTime startAt, LocalDateTime endAt) {
+        settingService.patchSettings(admin, new PatchAwardSettingRequest(null, null, null, null,
+                startAt, endAt, null, null, null));
+    }
+
+    private void endVotingWithoutPatch(LocalDateTime endAt) {
+        AwardSettingJpaEntity setting = settingRepository.findAll().get(0);
+        setting.update(null, null, null, null, null, endAt, null, null, null, admin.userId(), LocalDateTime.now());
+        settingRepository.save(setting);
     }
 
     private void publish(boolean popularPublished) {

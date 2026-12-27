@@ -18,9 +18,9 @@ public record PatchAwardSettingRequest(
         LocalDateTime startAt,
         @Schema(description = "투표 종료 시각(서버 시각, KST, 이 시각까지 포함). null이면 유지하며 지울 수는 없다", example = "2026-12-28T18:00:00", nullable = true)
         LocalDateTime endAt,
-        @Schema(description = "인기상 결과 공개. 투표 종료 후에만 true로 둘 수 있다", example = "false", nullable = true)
+        @Schema(description = "인기상 결과 공개. 투표가 끝나기 전에 켜면 끝날 때까지 실시간 1위가 보인다", example = "false", nullable = true)
         Boolean popularPublished,
-        @Schema(description = "워스트상 결과 공개. 투표 종료 후에만 true로 둘 수 있다", example = "false", nullable = true)
+        @Schema(description = "워스트상 결과 공개. 투표가 끝나기 전에 켜면 끝날 때까지 실시간 1위가 보인다", example = "false", nullable = true)
         Boolean worstPublished,
         @Schema(description = "공개 결과에 득표수·득표율 표시", example = "false", nullable = true)
         Boolean showVoteCount

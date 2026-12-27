@@ -92,10 +92,12 @@ public class AwardResultService {
         return computeWinners(type, showVoteCount);
     }
 
-    /** 공개하는 순간의 수상팀을 저장한다. 설정 저장 트랜잭션에 합류한다. */
+    /** 저장한 수상팀이 없을 때만 지금 값을 저장한다. 설정 행을 잠근 트랜잭션에 합류한다. */
     @Transactional
-    public void snapshotWinners(AwardType type, LocalDateTime now) {
-        snapshotRepository.deleteByType(type);
+    public void snapshotWinnersIfAbsent(AwardType type, LocalDateTime now) {
+        if (snapshotRepository.existsByType(type)) {
+            return;
+        }
         List<AwardWinnerSnapshotJpaEntity> snapshot = computeWinners(type, true).stream()
                 .map(winner -> AwardWinnerSnapshotJpaEntity.of(type, winner.grade(), winner.projectId(), winner.name(),
                         winner.teamName(), winner.logo(), winner.voteCount(), winner.voteRate(), winner.isTied(), now))
@@ -103,7 +105,6 @@ public class AwardResultService {
         snapshotRepository.saveAll(snapshot);
     }
 
-    /** 공개를 끄면 저장한 수상팀을 지운다. 다시 공개하면 그때 값으로 새로 저장한다. */
     @Transactional
     public void clearWinnerSnapshot(AwardType type) {
         snapshotRepository.deleteByType(type);

@@ -81,11 +81,6 @@ public class AwardException extends ResponseStatusException implements ErrorCode
                 "투표 시작 시각은 종료 시각보다 이전이어야 합니다.");
     }
 
-    public static AwardException publishWhileVoting() {
-        return new AwardException(HttpStatus.CONFLICT, AwardErrorCode.PUBLISH_WHILE_VOTING,
-                "투표가 끝나기 전에는 결과를 공개할 수 없습니다.");
-    }
-
     public static AwardException settingsConflict(Throwable cause) {
         return new AwardException(HttpStatus.CONFLICT, AwardErrorCode.SETTINGS_CONFLICT,
                 "동시에 설정 저장 요청이 들어왔습니다. 다시 시도해 주세요.", cause);
