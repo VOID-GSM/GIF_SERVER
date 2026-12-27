@@ -93,7 +93,7 @@ public class TeacherRankVoteService {
 
     @Transactional(readOnly = true)
     public List<GetVoteResultResponse> getResult(AuthenticatedUser user, Integer grade) {
-        if (user.adminRole() == null) {
+        if (user.adminRole() != AdminRole.MASTER) {
             throw ScoreException.voteResultForbidden();
         }
         int validGrade = validateGrade(grade);
