@@ -216,6 +216,54 @@ class AuthServiceTest {
     }
 
     @Test
+    void 기동_정리는_관리자_테스트_이메일에서_빠진_학생_계정의_선생님_권한을_회수한다() {
+        ReflectionTestUtils.setField(authService, "adminEmails", List.of("s24002@gsm.hs.kr"));
+        UserEntity removed = adminTestAccount("s24001@gsm.hs.kr");
+        when(userRepository.findAllWithAdminAccess()).thenReturn(List.of(removed));
+
+        assertThat(authService.revokeRemovedAdminTestAccounts()).isEqualTo(1);
+
+        assertThat(removed.getEffectiveRole()).isEqualTo(Role.USER);
+        assertThat(removed.getAdminRole()).isNull();
+        assertThat(removed.getAdminTeam()).isNull();
+        assertThat(removed.isGradeHead()).isFalse();
+    }
+
+    @Test
+    void 기동_정리는_관리자_테스트_이메일에_남은_학생_계정을_건드리지_않는다() {
+        ReflectionTestUtils.setField(authService, "adminEmails", List.of(" S24001@GSM.hs.kr "));
+        UserEntity listed = adminTestAccount("s24001@gsm.hs.kr");
+        when(userRepository.findAllWithAdminAccess()).thenReturn(List.of(listed));
+
+        assertThat(authService.revokeRemovedAdminTestAccounts()).isZero();
+
+        assertThat(listed.getEffectiveRole()).isEqualTo(Role.ADMIN);
+        assertThat(listed.getAdminRole()).isEqualTo(AdminRole.GENERAL_TEACHER);
+    }
+
+    @Test
+    void 기동_정리는_선생님과_VOID_계정을_건드리지_않는다() {
+        ReflectionTestUtils.setField(authService, "voidEmails", List.of("s24004@gsm.hs.kr"));
+        UserEntity teacher = adminTestAccount(TEACHER_EMAIL);
+        UserEntity voidStudent = new UserEntity("s24003@gsm.hs.kr", "보이드", null, Role.ADMIN);
+        voidStudent.updateAdminAdditionalInfo(AdminRole.VOID, "보이드", null, false);
+        UserEntity voidListed = adminTestAccount("s24004@gsm.hs.kr");
+        when(userRepository.findAllWithAdminAccess()).thenReturn(List.of(teacher, voidStudent, voidListed));
+
+        assertThat(authService.revokeRemovedAdminTestAccounts()).isZero();
+
+        assertThat(teacher.getAdminRole()).isEqualTo(AdminRole.GENERAL_TEACHER);
+        assertThat(voidStudent.getAdminRole()).isEqualTo(AdminRole.VOID);
+        assertThat(voidListed.getAdminRole()).isEqualTo(AdminRole.GENERAL_TEACHER);
+    }
+
+    private static UserEntity adminTestAccount(String email) {
+        UserEntity user = new UserEntity(email, "김학생", null, Role.ADMIN);
+        user.updateAdminAdditionalInfo(AdminRole.GENERAL_TEACHER, "김학생", "1팀", true);
+        return user;
+    }
+
+    @Test
     void 학생은_USER_권한으로_가입된다() {
         givenUserInfo(studentInfo(2, 2101));
         when(userRepository.findByEmail("student@gsm.hs.kr")).thenReturn(Optional.empty());
