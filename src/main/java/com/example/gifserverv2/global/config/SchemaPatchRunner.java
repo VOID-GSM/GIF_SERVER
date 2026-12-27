@@ -169,6 +169,7 @@ public class SchemaPatchRunner implements ApplicationRunner {
                             "correct bit not null, " +
                             "sequence integer not null, " +
                             "answered_at datetime(6), " +
+                            "cats_revealed_at datetime(6), " +
                             "created_at datetime(6) not null, " +
                             "id bigint not null auto_increment, " +
                             "round_id bigint not null, " +
@@ -465,6 +466,7 @@ public class SchemaPatchRunner implements ApplicationRunner {
             new ColumnSpec("cat_chase_round", "coin_rewarded", "TINYINT(1) NOT NULL DEFAULT 0"),
             new ColumnSpec("cat_chase_round", "finished_at", "DATETIME(6) NULL"),
             new ColumnSpec("cat_chase_judgment", "question_id", "BIGINT NULL"),
+            new ColumnSpec("cat_chase_question", "cats_revealed_at", "DATETIME(6) NULL"),
             new ColumnSpec("road_making_round", "question_count", "INT NOT NULL DEFAULT 0"),
             new ColumnSpec("road_making_round", "completed", "TINYINT(1) NOT NULL DEFAULT 0"),
             new ColumnSpec("road_making_round", "coin_rewarded", "TINYINT(1) NOT NULL DEFAULT 0"),
