@@ -1,5 +1,7 @@
 package com.example.gifserverv2.domain.user.controller;
 
+import com.example.gifserverv2.domain.item.dto.response.GetEquippedItemsResponse;
+import com.example.gifserverv2.domain.item.service.ItemService;
 import com.example.gifserverv2.domain.retrospective.dto.response.ListRetrospectiveResponse;
 import com.example.gifserverv2.domain.retrospective.service.RetrospectiveService;
 import com.example.gifserverv2.domain.user.dto.response.UserProfileResponse;
@@ -28,6 +30,7 @@ public class UserProfileController {
 
     private final MypageService mypageService;
     private final RetrospectiveService retrospectiveService;
+    private final ItemService itemService;
 
     @Operation(summary = "공개 프로필 조회", description = """
             프로젝트 팀원·댓글 작성자 등 다른 사용자의 프로필을 조회한다. 마이페이지 응답에서 `email`, `customProfileImage`를 빼고 `accountType`을 더한 형태이며,
@@ -61,5 +64,18 @@ public class UserProfileController {
                                                              @Parameter(description = "조회할 사용자 ID", example = "12") @PathVariable Long userId,
                                                              @ParameterObject Pageable pageable) {
         return retrospectiveService.getUserList(user.userId(), userId, pageable);
+    }
+
+    @Operation(summary = "다른 사용자의 장착 Thyn 아이템", description = """
+            그 사용자가 장착한 아이템을 카테고리별로 반환한다. 각 아이템은 띤을 그리는 데 필요한 `itemId`·`name`·`category`·`imageUrl`만 담고, 가격·구매 시각·보유 아이템 목록·코인은 주지 않는다.
+            로그인한 사용자라면 외부 사용자도 호출할 수 있다. 조회 대상 규칙은 공개 프로필과 같아, 없는 사용자와 선생님 계정은 404.""")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "조회 성공. 장착한 아이템이 없으면 `equipped`가 빈 객체"),
+            @ApiResponse(responseCode = "401", description = "로그인하지 않음"),
+            @ApiResponse(responseCode = "404", description = "없는 사용자이거나 선생님 계정")
+    })
+    @GetMapping("/{userId:\\d+}/items/equipped")
+    public GetEquippedItemsResponse getEquippedItems(@Parameter(description = "조회할 사용자 ID", example = "12") @PathVariable Long userId) {
+        return itemService.getEquippedItems(userId);
     }
 }
