@@ -116,7 +116,7 @@ public class AwardSettingController {
             @ApiResponse(responseCode = "400", description = "본문 형식 오류, 필수값 누락, grade가 1·2가 아님, 동점 팀이 아님(`PROJECT_NOT_TIED`)"),
             @ApiResponse(responseCode = "401", description = "로그인하지 않음"),
             @ApiResponse(responseCode = "403", description = "관리자가 아님(학생·외부 사용자), MASTER가 아닌 관리자(`RESULT_FORBIDDEN`)"),
-            @ApiResponse(responseCode = "409", description = "투표가 끝나지 않음(`VOTING_NOT_ENDED`), 동점이 아님(`NOT_TIED`)")
+            @ApiResponse(responseCode = "409", description = "투표가 끝나지 않음(`VOTING_NOT_ENDED`), 동점이 아님(`NOT_TIED`), 동시에 들어온 결정 요청(`TIE_DECISION_CONFLICT`)")
     })
     @PreAuthorize("hasRole('ADMIN')")
     @PutMapping("/result/winner")
