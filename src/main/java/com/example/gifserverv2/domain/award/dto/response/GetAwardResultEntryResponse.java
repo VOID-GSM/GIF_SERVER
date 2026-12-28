@@ -17,7 +17,7 @@ public record GetAwardResultEntryResponse(
         int voteCount,
         @Schema(description = "득표율(%). 소수 첫째 자리 반올림. 표가 없으면 0.0", example = "33.3")
         double voteRate,
-        @Schema(description = "수상 여부", example = "true")
+        @Schema(description = "수상 여부. winnerProjectIds에 들어 있으면 true(확정한 수상팀이 있으면 순위와 다를 수 있다)", example = "true")
         @JsonProperty("isWinner")
         boolean isWinner,
         @Schema(description = "같은 순위 팀이 둘 이상인지", example = "false")
