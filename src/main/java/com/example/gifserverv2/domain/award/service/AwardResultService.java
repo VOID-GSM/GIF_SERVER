@@ -94,9 +94,11 @@ public class AwardResultService {
         }
         boolean showVoteCount = setting.isShowVoteCount();
         List<AwardWinnerSnapshotJpaEntity> snapshot = snapshotRepository.findByTypeOrderByGradeAscProjectIdAsc(type);
-        List<GetAwardWinnerResponse> winners = snapshot.isEmpty()
-                ? computeWinners(type, showVoteCount)
-                : snapshot.stream().map(winner -> GetAwardWinnerResponse.from(winner, showVoteCount)).toList();
+        // 확정 시각이 없어도 저장한 수상팀이 있으면 #472 배포 전에 확정한 것이다
+        boolean finalized = setting.isWinnerFinalized(type) || !snapshot.isEmpty();
+        List<GetAwardWinnerResponse> winners = finalized
+                ? snapshot.stream().map(winner -> GetAwardWinnerResponse.from(winner, showVoteCount)).toList()
+                : computeWinners(type, showVoteCount);
         return applyTieDecisions(type, winners);
     }
 
@@ -132,17 +134,20 @@ public class AwardResultService {
                 .toList();
     }
 
-    /** 저장한 수상팀이 없을 때만 지금 값을 저장한다. 설정 행을 잠근 트랜잭션에 합류한다. */
+    /** 확정하지 않았을 때만 지금 값을 저장하고 확정 시각을 남긴다. 설정 행을 잠근 트랜잭션에 합류한다. */
     @Transactional
-    public void snapshotWinnersIfAbsent(AwardType type, LocalDateTime now) {
-        if (snapshotRepository.existsByType(type)) {
+    public void snapshotWinnersIfAbsent(AwardSettingJpaEntity setting, AwardType type, LocalDateTime now) {
+        if (setting.isWinnerFinalized(type)) {
             return;
         }
-        List<AwardWinnerSnapshotJpaEntity> snapshot = computeWinners(type, true).stream()
-                .map(winner -> AwardWinnerSnapshotJpaEntity.of(type, winner.grade(), winner.projectId(), winner.name(),
-                        winner.teamName(), winner.logo(), winner.voteCount(), winner.voteRate(), winner.isTied(), now))
-                .toList();
-        snapshotRepository.saveAll(snapshot);
+        if (!snapshotRepository.existsByType(type)) {
+            List<AwardWinnerSnapshotJpaEntity> snapshot = computeWinners(type, true).stream()
+                    .map(winner -> AwardWinnerSnapshotJpaEntity.of(type, winner.grade(), winner.projectId(), winner.name(),
+                            winner.teamName(), winner.logo(), winner.voteCount(), winner.voteRate(), winner.isTied(), now))
+                    .toList();
+            snapshotRepository.saveAll(snapshot);
+        }
+        setting.markWinnerFinalized(type, now);
     }
 
     @Transactional
@@ -151,8 +156,9 @@ public class AwardResultService {
     }
 
     @Transactional
-    public void clearWinnerSnapshot(AwardType type) {
+    public void clearWinnerSnapshot(AwardSettingJpaEntity setting, AwardType type) {
         snapshotRepository.deleteByType(type);
+        setting.clearWinnerFinalized(type);
     }
 
     private List<GetAwardWinnerResponse> computeWinners(AwardType type, boolean showVoteCount) {
