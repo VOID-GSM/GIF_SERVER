@@ -204,7 +204,8 @@ public class AuthService {
         if (!e.hasStatusCode() || status == HttpStatus.TOO_MANY_REQUESTS.value()) {
             return AuthException.dataGsmUnavailable();
         }
-        if (codeExchange && status >= 400 && status < 500) {
+        // 401·403은 우리 client_id·secret 오류라 다시 로그인해도 풀리지 않으므로 인가 코드 오류로 보지 않는다
+        if (codeExchange && status == HttpStatus.BAD_REQUEST.value()) {
             return AuthException.dataGsmAuthCodeInvalid();
         }
         return AuthException.dataGsmBadGateway();
