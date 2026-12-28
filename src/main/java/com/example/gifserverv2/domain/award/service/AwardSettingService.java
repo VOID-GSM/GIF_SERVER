@@ -84,12 +84,12 @@ public class AwardSettingService {
         }
     }
 
-    /** 투표가 끝나기 전에 공개한 상의 수상팀을 투표가 끝난 뒤 확정한다. 이미 확정했으면 아무것도 하지 않는다. */
+    /** 투표가 끝나기 전이나 종료 직후에 공개한 상의 수상팀을 종료 뒤 유예가 지나면 확정한다. 이미 확정했으면 아무것도 하지 않는다. */
     @Transactional
     public void finalizePublishedWinners() {
         LocalDateTime now = LocalDateTime.now(clock);
         settingRepository.findByIdForUpdate(AwardSettingJpaEntity.SINGLETON_ID)
-                .filter(setting -> setting.isVotingEnded(now))
+                .filter(setting -> setting.isWinnerFinalizable(now))
                 .ifPresent(setting -> {
                     for (AwardType type : AwardType.values()) {
                         syncWinnerSnapshot(setting, type, now);
@@ -98,9 +98,10 @@ public class AwardSettingService {
     }
 
     // 투표가 끝난 뒤에는 순위 투표·팀 구성 변경으로 공개한 수상팀이 바뀌지 않도록 저장한다 (#449)
-    // 투표가 끝나기 전에 저장하면 중간 순위가 최종 결과로 굳으므로, 그동안은 저장하지 않고 실시간 순위를 보여 준다
+    // 투표가 끝나기 전이나 종료 직후 유예 동안 저장하면 중간 순위·늦게 커밋된 표가 빠진 순위가 최종 결과로 굳으므로,
+    // 그동안은 저장하지 않고 실시간 순위를 보여 준다
     private void syncWinnerSnapshot(AwardSettingJpaEntity setting, AwardType type, LocalDateTime now) {
-        if (setting.isPublished(type) && setting.isVotingEnded(now)) {
+        if (setting.isPublished(type) && setting.isWinnerFinalizable(now)) {
             resultService.snapshotWinnersIfAbsent(type, now);
         } else {
             resultService.clearWinnerSnapshot(type);
