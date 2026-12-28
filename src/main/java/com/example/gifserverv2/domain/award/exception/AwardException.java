@@ -106,6 +106,11 @@ public class AwardException extends ResponseStatusException implements ErrorCode
                 "동점인 팀 중에서 골라 주세요.");
     }
 
+    public static AwardException tieDecisionConflict(Throwable cause) {
+        return new AwardException(HttpStatus.CONFLICT, AwardErrorCode.TIE_DECISION_CONFLICT,
+                "동시에 수상팀을 정하는 요청이 들어왔습니다. 다시 시도해 주세요.", cause);
+    }
+
     public static AwardException resultForbidden() {
         return new AwardException(HttpStatus.FORBIDDEN, AwardErrorCode.RESULT_FORBIDDEN,
                 "투표 결과를 조회할 권한이 없습니다.");
