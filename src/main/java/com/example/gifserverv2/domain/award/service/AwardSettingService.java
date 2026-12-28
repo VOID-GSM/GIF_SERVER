@@ -84,15 +84,26 @@ public class AwardSettingService {
         }
     }
 
-    /** 투표가 끝나기 전이나 종료 직후에 공개한 상의 수상팀을 종료 뒤 유예가 지나면 확정한다. 이미 확정했으면 아무것도 하지 않는다. */
+    /**
+     * 투표가 끝나기 전이나 종료 직후에 공개한 상의 수상팀을 종료 뒤 유예가 지나면 확정한다. 이미 확정했으면 아무것도 하지 않는다.
+     * 매분 돌므로 잠그지 않고 먼저 거르고, 확정할 상이 있을 때만 설정 행을 잠근다. 공개하지 않은 상의 수상팀은 PATCH 가 지운다.
+     */
     @Transactional
     public void finalizePublishedWinners() {
         LocalDateTime now = LocalDateTime.now(clock);
+        boolean needed = settingRepository.findById(AwardSettingJpaEntity.SINGLETON_ID)
+                .filter(setting -> setting.hasWinnerToFinalize(now))
+                .isPresent();
+        if (!needed) {
+            return;
+        }
         settingRepository.findByIdForUpdate(AwardSettingJpaEntity.SINGLETON_ID)
-                .filter(setting -> setting.isWinnerFinalizable(now))
+                .filter(setting -> setting.hasWinnerToFinalize(now))
                 .ifPresent(setting -> {
                     for (AwardType type : AwardType.values()) {
-                        syncWinnerSnapshot(setting, type, now);
+                        if (setting.isPublished(type)) {
+                            resultService.snapshotWinnersIfAbsent(setting, type, now);
+                        }
                     }
                 });
     }
@@ -102,9 +113,9 @@ public class AwardSettingService {
     // 그동안은 저장하지 않고 실시간 순위를 보여 준다
     private void syncWinnerSnapshot(AwardSettingJpaEntity setting, AwardType type, LocalDateTime now) {
         if (setting.isPublished(type) && setting.isWinnerFinalizable(now)) {
-            resultService.snapshotWinnersIfAbsent(type, now);
+            resultService.snapshotWinnersIfAbsent(setting, type, now);
         } else {
-            resultService.clearWinnerSnapshot(type);
+            resultService.clearWinnerSnapshot(setting, type);
         }
     }
 
