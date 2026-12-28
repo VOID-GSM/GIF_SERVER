@@ -408,6 +408,35 @@ class AwardResultServiceTest {
     }
 
     @Test
+    void 수상팀이_0팀이어도_확정하면_그_뒤에_들어온_표로_다시_계산하지_않는다() {
+        publish(true);
+        assertThat(settingRepository.findAll().get(0).isWinnerFinalized(AwardType.POPULAR)).isTrue();
+        assertThat(snapshotRepository.count()).isZero();
+
+        votes(AwardType.POPULAR, 1, a.projectId(), 1, AccountType.STUDENT);
+        settingService.finalizePublishedWinners();
+
+        assertThat(service.getPublishedWinners(AwardType.POPULAR)).isEmpty();
+        assertThat(snapshotRepository.count()).isZero();
+    }
+
+    @Test
+    void 확정_시각_없이_저장된_수상팀은_확정한_것으로_보고_스케줄러가_확정_시각만_남긴다() {
+        votes(AwardType.POPULAR, 1, a.projectId(), 1, AccountType.STUDENT);
+        publish(true);
+        AwardSettingJpaEntity setting = settingRepository.findAll().get(0);
+        setting.clearWinnerFinalized(AwardType.POPULAR);
+        settingRepository.save(setting);
+
+        votes(AwardType.POPULAR, 1, b.projectId(), 2, AccountType.STUDENT);
+        assertThat(publishedProjectIds()).containsExactly(a.projectId());
+
+        settingService.finalizePublishedWinners();
+        assertThat(settingRepository.findAll().get(0).isWinnerFinalized(AwardType.POPULAR)).isTrue();
+        assertThat(publishedProjectIds()).containsExactly(a.projectId());
+    }
+
+    @Test
     void 공개하지_않은_상은_투표가_끝나도_확정하지_않는다() {
         votes(AwardType.POPULAR, 1, a.projectId(), 1, AccountType.STUDENT);
 
