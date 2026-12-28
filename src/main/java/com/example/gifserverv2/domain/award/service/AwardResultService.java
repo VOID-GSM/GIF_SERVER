@@ -61,8 +61,11 @@ public class AwardResultService {
             throw AwardException.resultForbidden();
         }
         int validGrade = AwardGrades.validate(grade);
-        AwardRanking ranking = rank(type, validGrade);
+        return buildResult(type, validGrade, rank(type, validGrade));
+    }
 
+    /** 이미 계산한 순위로 결과를 만든다. 권한·학년 검사는 호출한 쪽이 한다. */
+    public GetAwardResultResponse buildResult(AwardType type, int validGrade, AwardRanking ranking) {
         // 수상팀·동점 팀·winner 표시는 확정한 수상팀이 있으면 그것을, 없으면 지금 순위를 같이 기준으로 쓴다
         List<Long> baseWinners = findBaseWinnerIds(type, validGrade, ranking);
         List<Long> tiedProjectIds = baseWinners.size() > 1 ? baseWinners : List.of();
@@ -84,8 +87,7 @@ public class AwardResultService {
      */
     @Transactional(readOnly = true)
     public List<GetAwardWinnerResponse> getPublishedWinners(AwardType type) {
-        AwardSettingJpaEntity setting = settingRepository.findById(AwardSettingJpaEntity.SINGLETON_ID)
-                .orElseGet(AwardSettingJpaEntity::defaults);
+        AwardSettingJpaEntity setting = settingRepository.findOrDefault();
         if (!setting.isPublished(type)) {
             return null;
         }
@@ -100,12 +102,7 @@ public class AwardResultService {
     }
 
     /** MASTER 가 골라야 하는 동점 팀. 이미 확정한 수상팀이 있으면 그 팀들을, 없으면 지금 순위의 공동 1위를 돌려준다. */
-    @Transactional(readOnly = true)
-    public List<Long> findTiedProjectIds(AwardType type, int grade) {
-        return findTiedProjectIds(type, grade, rank(type, grade));
-    }
-
-    private List<Long> findTiedProjectIds(AwardType type, int grade, AwardRanking ranking) {
+    public List<Long> findTiedProjectIds(AwardType type, int grade, AwardRanking ranking) {
         List<Long> winners = findBaseWinnerIds(type, grade, ranking);
         return winners.size() > 1 ? winners : List.of();
     }
@@ -150,11 +147,6 @@ public class AwardResultService {
             snapshotRepository.saveAll(snapshot);
         }
         setting.markWinnerFinalized(type, now);
-    }
-
-    @Transactional
-    public void clearTieDecisions() {
-        tieDecisionRepository.deleteAllInBatch();
     }
 
     @Transactional
