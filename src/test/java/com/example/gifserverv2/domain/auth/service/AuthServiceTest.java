@@ -1,6 +1,7 @@
 package com.example.gifserverv2.domain.auth.service;
 
 import com.example.gifserverv2.domain.auth.dto.response.OAuthSignInResponse;
+import com.example.gifserverv2.domain.auth.entity.RefreshTokenRevokeReason;
 import com.example.gifserverv2.domain.auth.exception.AuthErrorCode;
 import com.example.gifserverv2.domain.auth.exception.AuthException;
 import com.example.gifserverv2.domain.user.entity.AccountType;
@@ -274,6 +275,21 @@ class AuthServiceTest {
         assertThat(removed.getAdminRole()).isNull();
         assertThat(removed.getAdminTeam()).isNull();
         assertThat(removed.isGradeHead()).isFalse();
+        verify(refreshTokenService).revokeAll(removed.getId(), RefreshTokenRevokeReason.ROLE_REVOKED);
+    }
+
+    @Test
+    void 기동_정리는_3학년으로_저장된_학생_계정을_외부_사용자로_되돌린다() {
+        ReflectionTestUtils.setField(authService, "adminEmails", List.of("s24002@gsm.hs.kr"));
+        UserEntity removed = adminTestAccount("s24001@gsm.hs.kr");
+        removed.updateProfile("김학생", "3101", "3");
+        when(userRepository.findAllWithAdminAccess()).thenReturn(List.of(removed));
+
+        assertThat(authService.revokeRemovedAdminTestAccounts()).isEqualTo(1);
+
+        assertThat(removed.getEffectiveRole()).isEqualTo(Role.EXTERNAL);
+        assertThat(removed.getAdminRole()).isNull();
+        verify(refreshTokenService).revokeAll(removed.getId(), RefreshTokenRevokeReason.ROLE_REVOKED);
     }
 
     @Test
@@ -286,6 +302,7 @@ class AuthServiceTest {
 
         assertThat(listed.getEffectiveRole()).isEqualTo(Role.ADMIN);
         assertThat(listed.getAdminRole()).isEqualTo(AdminRole.GENERAL_TEACHER);
+        verify(refreshTokenService, never()).revokeAll(any(), any());
     }
 
     @Test
