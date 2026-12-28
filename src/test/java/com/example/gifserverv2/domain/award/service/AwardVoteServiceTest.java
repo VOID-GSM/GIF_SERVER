@@ -58,7 +58,7 @@ import static org.assertj.core.api.Assertions.tuple;
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
-@Import({AwardVoteService.class, AwardSettingService.class, AwardResultService.class, TeacherRankVoteService.class,
+@Import({AwardVoteService.class, AwardSettingService.class, AwardResultService.class, AwardTieDecisionService.class, TeacherRankVoteService.class,
         EvaluationPeriodService.class, ScoreSupport.class, ExternalProfileGuard.class, MutableClock.Config.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class AwardVoteServiceTest {

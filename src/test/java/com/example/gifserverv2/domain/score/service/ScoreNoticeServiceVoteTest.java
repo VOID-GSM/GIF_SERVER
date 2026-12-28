@@ -3,6 +3,7 @@ package com.example.gifserverv2.domain.score.service;
 import com.example.gifserverv2.global.config.ClockConfig;
 import com.example.gifserverv2.domain.award.service.AwardResultService;
 import com.example.gifserverv2.domain.award.service.AwardSettingService;
+import com.example.gifserverv2.domain.award.service.AwardTieDecisionService;
 import com.example.gifserverv2.domain.project.entity.Project;
 import com.example.gifserverv2.domain.project.entity.ProjectMember;
 import com.example.gifserverv2.domain.project.repository.ProjectMemberRepository;
@@ -49,7 +50,7 @@ import static org.assertj.core.api.Assertions.tuple;
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
 @Import({ScoreNoticeService.class, TeacherRankVoteService.class, EvaluationPeriodService.class, ScoreSupport.class,
-        AwardResultService.class, AwardSettingService.class, ClockConfig.class,
+        AwardResultService.class, AwardSettingService.class, AwardTieDecisionService.class, ClockConfig.class,
         JacksonAutoConfiguration.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @RecordApplicationEvents
