@@ -119,7 +119,8 @@ class ExternalProfileServiceTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"0212345678", "0101234567890", "01512345678", "010123456", "---", "abc", "0312345678",
-            "0901234567", "090123456789", "+81 3-1234-5678", "+1 212-555-0100"})
+            "0901234567", "090123456789", "+81 3-1234-5678", "+1 212-555-0100", "+82 90-1234-5678",
+            "+81 10-1234-5678"})
     void 형식이_틀린_전화번호는_400_INVALID_PHONE이고_저장하지_않는다(String phone) {
         UserEntity user = saveExternal("ext@gmail.com");
 
