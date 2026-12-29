@@ -11,7 +11,7 @@ public record CreateExternalProfileRequest(
         @Schema(description = "이름. 앞뒤 공백은 제거해 저장한다", example = "홍길동")
         @NotBlank(message = "이름을 입력해 주세요.")
         @Size(max = 20, message = "이름은 20자 이하로 입력해 주세요.") String name,
-        @Schema(description = "휴대전화번호. 숫자만 남겨 01X로 시작하는 10~11자리인지 확인한다", example = "010-1234-5678")
+        @Schema(description = "휴대전화번호. 숫자만 남기고 +82·+81은 0으로 바꿔 한국 01X 10~11자리 또는 일본 070·080·090 11자리인지 확인한다", example = "010-1234-5678")
         @NotBlank(message = "휴대전화번호를 입력해 주세요.")
         @Size(max = 20, message = "휴대전화번호 형식이 올바르지 않습니다.") String phone,
         @Schema(description = "약관 동의. true여야 한다", example = "true")
