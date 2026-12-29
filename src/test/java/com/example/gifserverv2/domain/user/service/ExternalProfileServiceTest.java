@@ -62,7 +62,8 @@ class ExternalProfileServiceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"010-1234-5678", "010 1234 5678", "(010)12345678", " 01012345678 "})
+    @ValueSource(strings = {"010-1234-5678", "010 1234 5678", "(010)12345678", " 01012345678 ", "+82 10-1234-5678",
+            "+82 010-1234-5678", "821012345678"})
     void 전화번호는_숫자만_남겨_저장하고_암호문과_해시로_저장한다(String phone) {
         UserEntity user = saveExternal("ext@gmail.com");
 
@@ -93,7 +94,32 @@ class ExternalProfileServiceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"0212345678", "0101234567890", "+821012345678", "01512345678", "010123456", "---", "abc"})
+    @ValueSource(strings = {"090-1234-5678", "080 1234 5678", "07012345678", "+81 90-1234-5678", "+81 090-1234-5678",
+            "819012345678"})
+    void 일본_휴대전화번호도_받고_국내_형식으로_저장한다(String phone) {
+        UserEntity user = saveExternal("ext@gmail.com");
+
+        CreateExternalProfileResponse response = externalProfileService.create(principal(user), request("야마다", phone));
+
+        String expected = phone.replaceAll("\\D", "").replaceFirst("^810?", "0");
+        assertThat(response.maskedPhone()).isEqualTo(expected.substring(0, 3) + "-****-" + expected.substring(7));
+        ExternalProfileJpaEntity saved = externalProfileJpaRepository.findByUserId(user.getId()).orElseThrow();
+        assertThat(phoneNumberCipher.decrypt(saved.getPhoneEncrypted(), user.getId())).isEqualTo(expected);
+    }
+
+    @Test
+    void 국가번호를_붙인_같은_일본_번호는_409_PHONE_ALREADY_REGISTERED다() {
+        UserEntity first = saveExternal("first@gmail.com");
+        UserEntity second = saveExternal("second@gmail.com");
+        externalProfileService.create(principal(first), request("야마다", "090-1234-5678"));
+
+        assertCode(() -> externalProfileService.create(principal(second), request("다나카", "+81 90-1234-5678")),
+                HttpStatus.CONFLICT, ExternalProfileErrorCode.PHONE_ALREADY_REGISTERED);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0212345678", "0101234567890", "01512345678", "010123456", "---", "abc", "0312345678",
+            "0901234567", "090123456789", "+81 3-1234-5678", "+1 212-555-0100"})
     void 형식이_틀린_전화번호는_400_INVALID_PHONE이고_저장하지_않는다(String phone) {
         UserEntity user = saveExternal("ext@gmail.com");
 
