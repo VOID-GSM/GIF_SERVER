@@ -23,6 +23,7 @@ import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -34,7 +35,8 @@ import java.util.regex.Pattern;
 public class ExternalProfileService {
 
     static final String DEFAULT_PURGE_AT = "2027-01-08T23:59:00+09:00";
-    private static final Pattern PHONE_PATTERN = Pattern.compile("^01[016789]\\d{7,8}$");
+    private static final Pattern PHONE_PATTERN = Pattern.compile("^(01[016789]\\d{7,8}|0[789]0\\d{8})$");
+    private static final Pattern COUNTRY_CODE_PATTERN = Pattern.compile("^(82|81)0?(\\d{9,10})$");
     private static final String USER_UNIQUE_CONSTRAINT = "uk_external_profile_user";
     private static final String PHONE_UNIQUE_CONSTRAINT = "uk_external_profile_phone_hash";
 
@@ -139,9 +141,13 @@ public class ExternalProfileService {
         return name;
     }
 
-    /** 숫자만 남긴다. 국가번호(+82)는 받지 않는다 */
+    /** 숫자만 남기고 국가번호(+82 한국, +81 일본)는 0으로 바꿔 국내 형식으로 맞춘다. 한국 01X, 일본 070·080·090 휴대전화만 받는다 */
     static String normalizePhone(String raw) {
         String digits = raw == null ? "" : raw.replaceAll("\\D", "");
+        Matcher countryCode = COUNTRY_CODE_PATTERN.matcher(digits);
+        if (countryCode.matches()) {
+            digits = "0" + countryCode.group(2);
+        }
         if (!PHONE_PATTERN.matcher(digits).matches()) {
             throw ExternalProfileException.invalidPhone();
         }
