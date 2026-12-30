@@ -93,7 +93,7 @@ public class AwardException extends ResponseStatusException implements ErrorCode
 
     public static AwardException votingNotEnded() {
         return new AwardException(HttpStatus.CONFLICT, AwardErrorCode.VOTING_NOT_ENDED,
-                "투표가 끝난 뒤에 수상팀을 정할 수 있습니다.");
+                "투표가 끝나고 30초가 지난 뒤에 수상팀을 정할 수 있습니다.");
     }
 
     public static AwardException notTied() {
@@ -104,6 +104,11 @@ public class AwardException extends ResponseStatusException implements ErrorCode
     public static AwardException projectNotTied() {
         return new AwardException(HttpStatus.BAD_REQUEST, AwardErrorCode.PROJECT_NOT_TIED,
                 "동점인 팀 중에서 골라 주세요.");
+    }
+
+    public static AwardException tieDecisionConflict(Throwable cause) {
+        return new AwardException(HttpStatus.CONFLICT, AwardErrorCode.TIE_DECISION_CONFLICT,
+                "동시에 수상팀을 정하는 요청이 들어왔습니다. 다시 시도해 주세요.", cause);
     }
 
     public static AwardException resultForbidden() {

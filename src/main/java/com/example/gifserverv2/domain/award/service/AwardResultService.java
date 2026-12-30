@@ -61,19 +61,19 @@ public class AwardResultService {
             throw AwardException.resultForbidden();
         }
         int validGrade = AwardGrades.validate(grade);
-        AwardRanking ranking = rank(type, validGrade);
+        return buildResult(type, validGrade, rank(type, validGrade));
+    }
 
-        List<Long> tiedProjectIds = findTiedProjectIds(type, validGrade, ranking);
+    /** 이미 계산한 순위로 결과를 만든다. 권한·학년 검사는 호출한 쪽이 한다. */
+    public GetAwardResultResponse buildResult(AwardType type, int validGrade, AwardRanking ranking) {
+        // 수상팀·동점 팀·winner 표시는 확정한 수상팀이 있으면 그것을, 없으면 지금 순위를 같이 기준으로 쓴다
+        List<Long> baseWinners = findBaseWinnerIds(type, validGrade, ranking);
+        List<Long> tiedProjectIds = baseWinners.size() > 1 ? baseWinners : List.of();
         Long decidedProjectId = tieDecisionRepository.findByTypeAndGrade(type, validGrade)
                 .map(AwardTieDecisionJpaEntity::getProjectId)
                 .filter(tiedProjectIds::contains)
                 .orElse(null);
-        List<Long> winners = decidedProjectId != null
-                ? List.of(decidedProjectId)
-                : ranking.entries().stream()
-                        .map(entry -> entry.item().getId())
-                        .filter(ranking::isWinner)
-                        .toList();
+        List<Long> winners = decidedProjectId != null ? List.of(decidedProjectId) : baseWinners;
         List<GetAwardResultEntryResponse> entries = ranking.entries().stream()
                 .map(entry -> toResultEntry(ranking, entry, winners.contains(entry.item().getId())))
                 .toList();
@@ -87,34 +87,35 @@ public class AwardResultService {
      */
     @Transactional(readOnly = true)
     public List<GetAwardWinnerResponse> getPublishedWinners(AwardType type) {
-        AwardSettingJpaEntity setting = settingRepository.findById(AwardSettingJpaEntity.SINGLETON_ID)
-                .orElseGet(AwardSettingJpaEntity::defaults);
+        AwardSettingJpaEntity setting = settingRepository.findOrDefault();
         if (!setting.isPublished(type)) {
             return null;
         }
         boolean showVoteCount = setting.isShowVoteCount();
         List<AwardWinnerSnapshotJpaEntity> snapshot = snapshotRepository.findByTypeOrderByGradeAscProjectIdAsc(type);
-        List<GetAwardWinnerResponse> winners = snapshot.isEmpty()
-                ? computeWinners(type, showVoteCount)
-                : snapshot.stream().map(winner -> GetAwardWinnerResponse.from(winner, showVoteCount)).toList();
+        // 확정 시각이 없어도 저장한 수상팀이 있으면 #472 배포 전에 확정한 것이다
+        boolean finalized = setting.isWinnerFinalized(type) || !snapshot.isEmpty();
+        List<GetAwardWinnerResponse> winners = finalized
+                ? snapshot.stream().map(winner -> GetAwardWinnerResponse.from(winner, showVoteCount)).toList()
+                : computeWinners(type, showVoteCount);
         return applyTieDecisions(type, winners);
     }
 
     /** MASTER 가 골라야 하는 동점 팀. 이미 확정한 수상팀이 있으면 그 팀들을, 없으면 지금 순위의 공동 1위를 돌려준다. */
-    @Transactional(readOnly = true)
-    public List<Long> findTiedProjectIds(AwardType type, int grade) {
-        return findTiedProjectIds(type, grade, rank(type, grade));
+    public List<Long> findTiedProjectIds(AwardType type, int grade, AwardRanking ranking) {
+        List<Long> winners = findBaseWinnerIds(type, grade, ranking);
+        return winners.size() > 1 ? winners : List.of();
     }
 
-    private List<Long> findTiedProjectIds(AwardType type, int grade, AwardRanking ranking) {
+    // 동점 결정을 반영하기 전의 수상팀. 확정한 수상팀이 있으면 그 학년 팀들을, 없으면 지금 순위의 1위를 projectId 순으로 돌려준다
+    private List<Long> findBaseWinnerIds(AwardType type, int grade, AwardRanking ranking) {
         List<AwardWinnerSnapshotJpaEntity> snapshot = snapshotRepository.findByTypeOrderByGradeAscProjectIdAsc(type);
-        List<Long> winners = snapshot.isEmpty()
+        return snapshot.isEmpty()
                 ? ranking.winnerProjectIds().stream().sorted().toList()
                 : snapshot.stream()
                         .filter(winner -> winner.getGrade() == grade)
                         .map(AwardWinnerSnapshotJpaEntity::getProjectId)
                         .toList();
-        return winners.size() > 1 ? winners : List.of();
     }
 
     // 결정한 뒤 순위 투표 등으로 동점이 풀렸거나 정한 팀이 동점에서 빠졌으면 적용하지 않는다
@@ -132,27 +133,26 @@ public class AwardResultService {
                 .toList();
     }
 
-    /** 저장한 수상팀이 없을 때만 지금 값을 저장한다. 설정 행을 잠근 트랜잭션에 합류한다. */
+    /** 확정하지 않았을 때만 지금 값을 저장하고 확정 시각을 남긴다. 설정 행을 잠근 트랜잭션에 합류한다. */
     @Transactional
-    public void snapshotWinnersIfAbsent(AwardType type, LocalDateTime now) {
-        if (snapshotRepository.existsByType(type)) {
+    public void snapshotWinnersIfAbsent(AwardSettingJpaEntity setting, AwardType type, LocalDateTime now) {
+        if (setting.isWinnerFinalized(type)) {
             return;
         }
-        List<AwardWinnerSnapshotJpaEntity> snapshot = computeWinners(type, true).stream()
-                .map(winner -> AwardWinnerSnapshotJpaEntity.of(type, winner.grade(), winner.projectId(), winner.name(),
-                        winner.teamName(), winner.logo(), winner.voteCount(), winner.voteRate(), winner.isTied(), now))
-                .toList();
-        snapshotRepository.saveAll(snapshot);
+        if (!snapshotRepository.existsByType(type)) {
+            List<AwardWinnerSnapshotJpaEntity> snapshot = computeWinners(type, true).stream()
+                    .map(winner -> AwardWinnerSnapshotJpaEntity.of(type, winner.grade(), winner.projectId(), winner.name(),
+                            winner.teamName(), winner.logo(), winner.voteCount(), winner.voteRate(), winner.isTied(), now))
+                    .toList();
+            snapshotRepository.saveAll(snapshot);
+        }
+        setting.markWinnerFinalized(type, now);
     }
 
     @Transactional
-    public void clearTieDecisions() {
-        tieDecisionRepository.deleteAllInBatch();
-    }
-
-    @Transactional
-    public void clearWinnerSnapshot(AwardType type) {
+    public void clearWinnerSnapshot(AwardSettingJpaEntity setting, AwardType type) {
         snapshotRepository.deleteByType(type);
+        setting.clearWinnerFinalized(type);
     }
 
     private List<GetAwardWinnerResponse> computeWinners(AwardType type, boolean showVoteCount) {

@@ -148,6 +148,8 @@ public class SchemaPatchRunner implements ApplicationRunner {
                             "popular_published TINYINT(1) NOT NULL DEFAULT 0, " +
                             "worst_published TINYINT(1) NOT NULL DEFAULT 0, " +
                             "show_vote_count TINYINT(1) NOT NULL DEFAULT 0, " +
+                            "popular_finalized_at DATETIME(6) NULL, " +
+                            "worst_finalized_at DATETIME(6) NULL, " +
                             "updated_at DATETIME(6) NULL, " +
                             "updated_by BIGINT NULL, " +
                             "PRIMARY KEY (id))"),
@@ -533,6 +535,9 @@ public class SchemaPatchRunner implements ApplicationRunner {
             new ColumnSpec("users", "teacher_code_linked", "TINYINT(1) NOT NULL DEFAULT 0"),
             // 재학생 약관 동의 시각. null 이면 첫 로그인 때 약관 화면을 보여준다
             new ColumnSpec("users", "terms_agreed_at", "DATETIME(6) NULL"),
+            // 수상팀 확정 시각 (#472)
+            new ColumnSpec("award_setting", "popular_finalized_at", "DATETIME(6) NULL"),
+            new ColumnSpec("award_setting", "worst_finalized_at", "DATETIME(6) NULL"),
     };
 
     /**

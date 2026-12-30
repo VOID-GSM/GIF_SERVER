@@ -63,7 +63,7 @@ public class AwardSettingController {
             - 병합한 값(넣지 않은 쪽은 기본 기간) 기준으로 `startAt`이 `endAt`보다 이전이어야 한다.
             - `popularPublished`·`worstPublished`는 투표 시작 전·투표 중에도 true로 바꿀 수 있고, 공개 상태에서도 `endAt`을 미래로 옮길 수 있다.
             - `showVoteCount`를 끄면 공개 결과의 `voteCount`·`voteRate`가 null로 나간다.
-            - 투표가 끝나기 전에 공개하면 끝날 때까지 실시간 1위(득표가 없으면 빈 배열)가 보이고, 투표가 끝나면 1분쯤 안에 그때의 수상팀(득표수 포함)을 저장해 확정한다. 투표가 끝난 뒤 공개하면 바로 확정한다.
+            - 투표가 끝나기 전에 공개하면 끝날 때까지 실시간 1위(득표가 없으면 빈 배열)가 보이고, 투표가 끝나고 30초가 지나면 1분쯤 안에 그때의 수상팀(득표수 포함)을 저장해 확정한다. 종료 뒤 30초가 지나 공개하면 바로 확정하고, 그 전에 공개하면 30초 동안은 실시간 1위가 보인다(종료 직전 투표가 저장될 시간).
             - 확정한 뒤에는 선생님 순위 투표·팀 구성·프로젝트가 바뀌어도 공개된 수상팀은 그대로다. 비공개로 바꾸거나 `endAt`을 미래로 옮기면 확정한 수상팀을 지운다.
             검사 순서: 본문 형식 → 권한(MASTER) → 기간 앞뒤. 검증에 실패하면 아무것도 바뀌지 않는다. 응답은 저장 직후 값이다.
             MASTER 선생님만 호출할 수 있다.""")
@@ -106,7 +106,7 @@ public class AwardSettingController {
     }
 
     @Operation(summary = "동점일 때 수상팀 결정 (MASTER)", description = """
-            투표가 끝난 뒤 동점인 상·학년의 수상팀을 한 팀으로 정한다. 이미 정한 팀이 있으면 바꾼다. 정할 수 있는 팀은 결과(`GET /api/award/result`)의 `tiedProjectIds`다.
+            투표가 끝나고 30초 유예(종료 직전 투표가 저장될 시간)가 지난 뒤 동점인 상·학년의 수상팀을 한 팀으로 정한다. 이미 정한 팀이 있으면 바꾼다. 정할 수 있는 팀은 결과(`GET /api/award/result`)의 `tiedProjectIds`다.
             - 인기상은 선생님 심사 결과로 먼저 가르고, 그래도 동점일 때만 정할 수 있다. 워스트상은 득표가 같으면 정할 수 있다.
             - 결과를 공개하기 전에도, 공개한 뒤에도 정할 수 있다. 공개한 뒤에 정하면 공개된 수상팀에 바로 반영된다.
             - 정하지 않으면 동점 팀이 모두 수상팀으로 나간다. 투표를 다시 열면(`endAt`을 미래로 변경) 정한 내용을 지운다.
@@ -116,7 +116,7 @@ public class AwardSettingController {
             @ApiResponse(responseCode = "400", description = "본문 형식 오류, 필수값 누락, grade가 1·2가 아님, 동점 팀이 아님(`PROJECT_NOT_TIED`)"),
             @ApiResponse(responseCode = "401", description = "로그인하지 않음"),
             @ApiResponse(responseCode = "403", description = "관리자가 아님(학생·외부 사용자), MASTER가 아닌 관리자(`RESULT_FORBIDDEN`)"),
-            @ApiResponse(responseCode = "409", description = "투표가 끝나지 않음(`VOTING_NOT_ENDED`), 동점이 아님(`NOT_TIED`)")
+            @ApiResponse(responseCode = "409", description = "투표가 끝나지 않았거나 종료 뒤 30초가 지나지 않음(`VOTING_NOT_ENDED`), 동점이 아님(`NOT_TIED`), 동시에 들어온 결정 요청(`TIE_DECISION_CONFLICT`)")
     })
     @PreAuthorize("hasRole('ADMIN')")
     @PutMapping("/result/winner")

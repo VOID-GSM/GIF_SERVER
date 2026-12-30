@@ -9,6 +9,8 @@ import com.example.gifserverv2.domain.award.repository.AwardSettingJpaRepository
 import com.example.gifserverv2.domain.user.entity.AdminRole;
 import com.example.gifserverv2.domain.user.entity.Role;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
@@ -25,7 +27,9 @@ public class AwardSettingService {
 
     private final AwardSettingJpaRepository settingRepository;
     private final AwardResultService resultService;
+    private final AwardTieDecisionService tieDecisionService;
     private final Clock clock;
+    private final EntityManager entityManager;
 
     @Transactional(readOnly = true)
     public GetAwardSettingResponse getSettings(AuthenticatedUser user) {
@@ -38,8 +42,7 @@ public class AwardSettingService {
      */
     @Transactional(readOnly = true)
     public AwardSettingJpaEntity loadOrDefault() {
-        return settingRepository.findById(AwardSettingJpaEntity.SINGLETON_ID)
-                .orElseGet(AwardSettingJpaEntity::defaults);
+        return settingRepository.findOrDefault();
     }
 
     /**
@@ -76,7 +79,7 @@ public class AwardSettingService {
             }
             // 투표를 다시 열면 동점이 달라질 수 있어 정해 둔 수상팀을 지운다
             if (!setting.isVotingEnded(now)) {
-                resultService.clearTieDecisions();
+                tieDecisionService.clearAll();
             }
             return GetAwardSettingResponse.from(setting, now);
         } catch (DataIntegrityViolationException | PessimisticLockingFailureException e) {
@@ -84,26 +87,37 @@ public class AwardSettingService {
         }
     }
 
-    /** 투표가 끝나기 전에 공개한 상의 수상팀을 투표가 끝난 뒤 확정한다. 이미 확정했으면 아무것도 하지 않는다. */
+    /**
+     * 투표가 끝나기 전이나 종료 직후에 공개한 상의 수상팀을 종료 뒤 유예가 지나면 확정한다. 이미 확정했으면 아무것도 하지 않는다.
+     * 매분 돌므로 잠그지 않고 먼저 거르고, 확정할 상이 있을 때만 설정 행을 잠근다. 공개하지 않은 상의 수상팀은 PATCH 가 지운다.
+     */
     @Transactional
     public void finalizePublishedWinners() {
         LocalDateTime now = LocalDateTime.now(clock);
-        settingRepository.findByIdForUpdate(AwardSettingJpaEntity.SINGLETON_ID)
-                .filter(setting -> setting.isVotingEnded(now))
-                .ifPresent(setting -> {
-                    for (AwardType type : AwardType.values()) {
-                        syncWinnerSnapshot(setting, type, now);
-                    }
-                });
+        AwardSettingJpaEntity setting = settingRepository.findById(AwardSettingJpaEntity.SINGLETON_ID).orElse(null);
+        if (setting == null || !setting.hasWinnerToFinalize(now)) {
+            return;
+        }
+        // 이미 읽은 엔티티는 잠금 조회가 다시 읽지 않아 그 사이 커밋된 PATCH 를 옛 값으로 덮어쓰므로, 잠그면서 다시 읽는다
+        entityManager.refresh(setting, LockModeType.PESSIMISTIC_WRITE);
+        if (!setting.hasWinnerToFinalize(now)) {
+            return;
+        }
+        for (AwardType type : AwardType.values()) {
+            if (setting.isPublished(type)) {
+                resultService.snapshotWinnersIfAbsent(setting, type, now);
+            }
+        }
     }
 
     // 투표가 끝난 뒤에는 순위 투표·팀 구성 변경으로 공개한 수상팀이 바뀌지 않도록 저장한다 (#449)
-    // 투표가 끝나기 전에 저장하면 중간 순위가 최종 결과로 굳으므로, 그동안은 저장하지 않고 실시간 순위를 보여 준다
+    // 투표가 끝나기 전이나 종료 직후 유예 동안 저장하면 중간 순위·늦게 커밋된 표가 빠진 순위가 최종 결과로 굳으므로,
+    // 그동안은 저장하지 않고 실시간 순위를 보여 준다
     private void syncWinnerSnapshot(AwardSettingJpaEntity setting, AwardType type, LocalDateTime now) {
-        if (setting.isPublished(type) && setting.isVotingEnded(now)) {
-            resultService.snapshotWinnersIfAbsent(type, now);
+        if (setting.isPublished(type) && setting.isWinnerFinalizable(now)) {
+            resultService.snapshotWinnersIfAbsent(setting, type, now);
         } else {
-            resultService.clearWinnerSnapshot(type);
+            resultService.clearWinnerSnapshot(setting, type);
         }
     }
 

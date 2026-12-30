@@ -24,6 +24,17 @@ class AwardSettingJpaEntityTest {
     }
 
     @Test
+    void 수상팀은_종료_뒤_30초가_지나야_확정할_수_있다() {
+        AwardSettingJpaEntity setting = AwardSettingJpaEntity.defaults();
+        setting.update(null, null, null, null, START, END, null, null, null, 1L, START);
+
+        assertThat(setting.isVotingEnded(END.plusNanos(1))).isTrue();
+        assertThat(setting.isWinnerFinalizable(END.plusNanos(1))).isFalse();
+        assertThat(setting.isWinnerFinalizable(END.plusSeconds(30))).isFalse();
+        assertThat(setting.isWinnerFinalizable(END.plusSeconds(30).plusNanos(1))).isTrue();
+    }
+
+    @Test
     void 기본값은_모두_꺼져_있고_기간은_올해_기본_기간이다() {
         AwardSettingJpaEntity setting = AwardSettingJpaEntity.defaults();
 

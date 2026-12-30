@@ -36,7 +36,10 @@ import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -70,6 +73,7 @@ class AwardResultServiceTest {
     @Autowired ProjectMemberRepository memberRepository;
     @Autowired UserRepository userRepository;
     @Autowired ScoreNoticeRepository noticeRepository;
+    @Autowired PlatformTransactionManager transactionManager;
 
     private final AuthenticatedUser admin = teacher(1L, AdminRole.MASTER);
     private final AtomicLong voterSeq = new AtomicLong(10_000);
@@ -307,11 +311,32 @@ class AwardResultServiceTest {
         teacherVoteRepository.deleteAll();
         teacherVote(1L, 1, 1, b.projectId());
 
-        assertThat(service.getResult(admin, AwardType.POPULAR, 1).winnerProjectIds()).containsExactly(b.projectId());
+        assertThat(service.getResult(admin, AwardType.POPULAR, 1).winnerProjectIds()).containsExactly(a.projectId());
         assertThat(service.getPublishedWinners(AwardType.POPULAR))
                 .extracting(GetAwardWinnerResponse::grade, GetAwardWinnerResponse::projectId,
                         GetAwardWinnerResponse::name, GetAwardWinnerResponse::voteCount, GetAwardWinnerResponse::isTied)
                 .containsExactly(tuple(1, a.projectId(), "A팀프로젝트", null, false));
+    }
+
+    @Test
+    void 확정한_수상팀이_있으면_결과의_수상팀_동점_팀_수상_표시가_모두_확정한_수상팀을_따른다() {
+        votes(AwardType.POPULAR, 1, a.projectId(), 2, AccountType.STUDENT);
+        votes(AwardType.POPULAR, 1, b.projectId(), 2, AccountType.STUDENT);
+        publish(true);
+        teacherVote(1L, 1, 1, a.projectId());
+
+        GetAwardResultResponse result = service.getResult(admin, AwardType.POPULAR, 1);
+        assertThat(result.winnerProjectIds()).containsExactly(a.projectId(), b.projectId());
+        assertThat(result.tiedProjectIds()).containsExactly(a.projectId(), b.projectId());
+        assertThat(result.entries()).filteredOn(GetAwardResultEntryResponse::isWinner)
+                .extracting(GetAwardResultEntryResponse::projectId)
+                .containsExactlyInAnyOrder(a.projectId(), b.projectId());
+
+        GetAwardResultResponse decided = decide(AwardType.POPULAR, 1, b.projectId());
+        assertThat(decided.winnerProjectIds()).containsExactly(b.projectId());
+        assertThat(decided.entries()).filteredOn(GetAwardResultEntryResponse::isWinner)
+                .extracting(GetAwardResultEntryResponse::projectId).containsExactly(b.projectId());
+        assertThat(publishedProjectIds()).containsExactly(b.projectId());
     }
 
     @Test
@@ -385,6 +410,78 @@ class AwardResultServiceTest {
 
         assertThat(snapshotRepository.count()).isZero();
         assertThat(publishedProjectIds()).containsExactly(b.projectId());
+    }
+
+    @Test
+    void 투표_종료_직후에_공개하면_유예가_지날_때까지_확정하지_않고_늦게_저장된_표도_센다() {
+        LocalDateTime now = LocalDateTime.now();
+        votes(AwardType.POPULAR, 1, a.projectId(), 2, AccountType.STUDENT);
+        votes(AwardType.POPULAR, 1, b.projectId(), 1, AccountType.STUDENT);
+        endVotingWithoutPatch(now.minusSeconds(5));
+
+        publish(true);
+        settingService.finalizePublishedWinners();
+        assertThat(snapshotRepository.count()).isZero();
+
+        votes(AwardType.POPULAR, 1, b.projectId(), 2, AccountType.STUDENT);
+        assertThat(publishedProjectIds()).containsExactly(b.projectId());
+
+        endVotingWithoutPatch(now.minusMinutes(1));
+        settingService.finalizePublishedWinners();
+        assertThat(snapshotRepository.count()).isEqualTo(1);
+        assertThat(publishedProjectIds()).containsExactly(b.projectId());
+    }
+
+    @Test
+    void 확정할지_먼저_읽은_뒤_비공개로_바뀌면_확정하지_않고_바뀐_설정을_덮어쓰지_않는다() {
+        LocalDateTime now = LocalDateTime.now();
+        votes(AwardType.POPULAR, 1, a.projectId(), 1, AccountType.STUDENT);
+        period(now.minusHours(1), now.plusHours(1));
+        publish(true);
+        endVotingWithoutPatch(now.minusMinutes(1));
+
+        TransactionTemplate outer = new TransactionTemplate(transactionManager);
+        TransactionTemplate inner = new TransactionTemplate(transactionManager);
+        inner.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        outer.executeWithoutResult(status -> {
+            assertThat(settingRepository.findById(AwardSettingJpaEntity.SINGLETON_ID)).isPresent();
+            inner.executeWithoutResult(innerStatus -> publish(false));
+            settingService.finalizePublishedWinners();
+        });
+
+        AwardSettingJpaEntity setting = settingRepository.findAll().get(0);
+        assertThat(setting.isPublished(AwardType.POPULAR)).isFalse();
+        assertThat(setting.isWinnerFinalized(AwardType.POPULAR)).isFalse();
+        assertThat(snapshotRepository.count()).isZero();
+    }
+
+    @Test
+    void 수상팀이_0팀이어도_확정하면_그_뒤에_들어온_표로_다시_계산하지_않는다() {
+        publish(true);
+        assertThat(settingRepository.findAll().get(0).isWinnerFinalized(AwardType.POPULAR)).isTrue();
+        assertThat(snapshotRepository.count()).isZero();
+
+        votes(AwardType.POPULAR, 1, a.projectId(), 1, AccountType.STUDENT);
+        settingService.finalizePublishedWinners();
+
+        assertThat(service.getPublishedWinners(AwardType.POPULAR)).isEmpty();
+        assertThat(snapshotRepository.count()).isZero();
+    }
+
+    @Test
+    void 확정_시각_없이_저장된_수상팀은_확정한_것으로_보고_스케줄러가_확정_시각만_남긴다() {
+        votes(AwardType.POPULAR, 1, a.projectId(), 1, AccountType.STUDENT);
+        publish(true);
+        AwardSettingJpaEntity setting = settingRepository.findAll().get(0);
+        setting.clearWinnerFinalized(AwardType.POPULAR);
+        settingRepository.save(setting);
+
+        votes(AwardType.POPULAR, 1, b.projectId(), 2, AccountType.STUDENT);
+        assertThat(publishedProjectIds()).containsExactly(a.projectId());
+
+        settingService.finalizePublishedWinners();
+        assertThat(settingRepository.findAll().get(0).isWinnerFinalized(AwardType.POPULAR)).isTrue();
+        assertThat(publishedProjectIds()).containsExactly(a.projectId());
     }
 
     @Test

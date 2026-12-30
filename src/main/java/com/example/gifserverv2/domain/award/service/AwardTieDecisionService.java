@@ -11,6 +11,8 @@ import com.example.gifserverv2.domain.award.repository.AwardTieDecisionJpaReposi
 import com.example.gifserverv2.domain.user.entity.AdminRole;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,31 +38,49 @@ public class AwardTieDecisionService {
         Long projectId = request.projectId();
         LocalDateTime now = LocalDateTime.now(clock);
 
-        // 투표를 다시 열거나 수상팀을 확정하는 처리와 겹치지 않게 설정 행을 먼저 잠근다
-        AwardSettingJpaEntity setting = settingRepository.findByIdForUpdate(AwardSettingJpaEntity.SINGLETON_ID)
-                .orElseGet(AwardSettingJpaEntity::defaults);
-        if (!setting.isVotingEnded(now)) {
-            throw AwardException.votingNotEnded();
-        }
-        List<Long> tiedProjectIds = resultService.findTiedProjectIds(type, grade);
-        if (tiedProjectIds.isEmpty()) {
-            throw AwardException.notTied();
-        }
-        if (!tiedProjectIds.contains(projectId)) {
-            throw AwardException.projectNotTied();
-        }
+        AwardRanking ranking;
+        try {
+            AwardSettingJpaEntity setting = lockSetting();
+            if (!setting.isWinnerFinalizable(now)) {
+                throw AwardException.votingNotEnded();
+            }
+            // 동점 판정과 응답에 같은 순위를 써서 순위 계산을 한 번만 한다
+            ranking = resultService.rank(type, grade);
+            List<Long> tiedProjectIds = resultService.findTiedProjectIds(type, grade, ranking);
+            if (tiedProjectIds.isEmpty()) {
+                throw AwardException.notTied();
+            }
+            if (!tiedProjectIds.contains(projectId)) {
+                throw AwardException.projectNotTied();
+            }
 
-        tieDecisionRepository.findByTypeAndGrade(type, grade).ifPresentOrElse(
-                decision -> decision.changeProject(projectId, user.userId(), now),
-                () -> tieDecisionRepository.save(
-                        AwardTieDecisionJpaEntity.of(type, grade, projectId, user.userId(), now)));
-        return resultService.getResult(user, type, grade);
+            tieDecisionRepository.findByTypeAndGrade(type, grade).ifPresentOrElse(
+                    decision -> decision.changeProject(projectId, user.userId(), now),
+                    () -> tieDecisionRepository.saveAndFlush(
+                            AwardTieDecisionJpaEntity.of(type, grade, projectId, user.userId(), now)));
+        } catch (DataIntegrityViolationException | PessimisticLockingFailureException e) {
+            throw AwardException.tieDecisionConflict(e);
+        }
+        return resultService.buildResult(type, grade, ranking);
+    }
+
+    // 투표를 다시 열거나 수상팀을 확정하는 처리와 겹치지 않게 설정 행을 먼저 잠근다.
+    // 설정을 저장한 적이 없으면 잠글 행이 없으므로 기본값 행을 만든다. 동시에 만들면 한쪽이 PK 충돌로 409가 된다
+    private AwardSettingJpaEntity lockSetting() {
+        return settingRepository.findByIdForUpdate(AwardSettingJpaEntity.SINGLETON_ID)
+                .orElseGet(() -> settingRepository.saveAndFlush(AwardSettingJpaEntity.defaults()));
     }
 
     @Transactional
     public void cancelDecision(AuthenticatedUser user, AwardType type, Integer grade) {
         requireMaster(user);
         tieDecisionRepository.deleteByTypeAndGrade(type, AwardGrades.validate(grade));
+    }
+
+    /** 투표를 다시 열면 동점이 달라질 수 있어 정해 둔 수상팀을 모두 지운다. 설정 행을 잠근 트랜잭션에 합류한다. */
+    @Transactional
+    public void clearAll() {
+        tieDecisionRepository.deleteAllInBatch();
     }
 
     private static void requireMaster(AuthenticatedUser user) {
