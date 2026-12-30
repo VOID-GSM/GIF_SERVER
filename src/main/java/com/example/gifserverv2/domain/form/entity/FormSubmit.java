@@ -78,8 +78,8 @@ public class FormSubmit {
             throw new IllegalArgumentException("userId must not be null");
         }
         this.submittedByUserId = userId;
-        this.submittedAt = LocalDateTime.now();
-        this.lastModifiedAt = this.submittedAt;
+        // 마감 준수는 최초 제출 시각으로 판단하므로 submittedAt 은 바꾸지 않는다 (#497)
+        this.lastModifiedAt = LocalDateTime.now();
     }
 
     @Column
