@@ -17,7 +17,9 @@ import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.orm.jpa.EntityManagerHolder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -30,14 +32,17 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willAnswer;
 
 /**
  * 웹 요청처럼 요청 하나가 영속성 컨텍스트를 공유하는(OSIV) 상태에서 동기화한다. (#495)
+ * H2 로는 MySQL REPEATABLE READ 의 스냅샷 문제를 재현할 수 없어서, 지급 이력을 READ COMMITTED 로 읽는지 따로 확인한다.
  */
 @DataJpaTest(properties = {
         "spring.jpa.hibernate.ddl-auto=create-drop",
@@ -54,7 +59,7 @@ class CoinSyncConcurrencyTest {
     @Autowired CoinService coinService;
     @Autowired UserRepository userRepository;
     @Autowired CoinAccountRepository coinAccountRepository;
-    @Autowired RewardedCommitRepository rewardedCommitRepository;
+    @MockitoSpyBean RewardedCommitRepository rewardedCommitRepository;
     @Autowired EntityManagerFactory entityManagerFactory;
     @Autowired PlatformTransactionManager transactionManager;
     @MockitoBean GithubFetchService githubFetchService;
@@ -114,6 +119,20 @@ class CoinSyncConcurrencyTest {
         assertThat(syncAsWebRequest()).isEqualTo(20);
 
         assertBalance(25);
+    }
+
+    @Test
+    void 지급_이력은_락을_기다리는_동안_커밋된_내용이_보이도록_READ_COMMITTED로_읽는다() {
+        AtomicReference<Integer> isolationLevel = new AtomicReference<>();
+        given(githubFetchService.fetchPushedCommits(eq("octocat"), eq("token"), any())).willReturn(COMMITS);
+        willAnswer(invocation -> {
+            isolationLevel.set(TransactionSynchronizationManager.getCurrentTransactionIsolationLevel());
+            return List.of();
+        }).given(rewardedCommitRepository).findAlreadyRewarded(any(), any(), any());
+
+        syncAsWebRequest();
+
+        assertThat(isolationLevel.get()).isEqualTo(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
 
     private int syncAsWebRequest() {

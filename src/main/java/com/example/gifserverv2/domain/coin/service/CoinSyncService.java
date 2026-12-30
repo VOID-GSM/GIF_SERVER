@@ -11,6 +11,7 @@ import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
@@ -49,7 +50,10 @@ public class CoinSyncService {
         List<PushedCommit> pushed = githubFetchService.fetchPushedCommits(
                 target.githubUsername(), target.accessToken(), target.since());
 
-        Integer rewardCoins = transaction.execute(status -> reward(userId, pushed, target.startedAt()));
+        // REPEATABLE READ 면 계좌 락을 기다리기 전의 스냅샷으로 지급 이력을 읽어, 앞선 동기화가 지급한 커밋을 못 본다 (#495)
+        TransactionTemplate rewardTransaction = new TransactionTemplate(transactionManager);
+        rewardTransaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        Integer rewardCoins = rewardTransaction.execute(status -> reward(userId, pushed, target.startedAt()));
         return rewardCoins == null ? 0 : rewardCoins;
     }
 
