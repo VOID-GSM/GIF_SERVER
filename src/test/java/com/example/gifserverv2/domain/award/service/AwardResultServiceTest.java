@@ -469,7 +469,7 @@ class AwardResultServiceTest {
     }
 
     @Test
-    void 확정_시각_없이_저장된_수상팀은_확정한_것으로_보고_스케줄러가_확정_시각만_남긴다() {
+    void 확정_시각_없이_남은_수상팀은_확정으로_보지_않고_스케줄러가_지금_값으로_다시_확정한다() {
         votes(AwardType.POPULAR, 1, a.projectId(), 1, AccountType.STUDENT);
         publish(true);
         AwardSettingJpaEntity setting = settingRepository.findAll().get(0);
@@ -477,11 +477,92 @@ class AwardResultServiceTest {
         settingRepository.save(setting);
 
         votes(AwardType.POPULAR, 1, b.projectId(), 2, AccountType.STUDENT);
-        assertThat(publishedProjectIds()).containsExactly(a.projectId());
+        assertThat(publishedProjectIds()).containsExactly(b.projectId());
 
         settingService.finalizePublishedWinners();
         assertThat(settingRepository.findAll().get(0).isWinnerFinalized(AwardType.POPULAR)).isTrue();
+        assertThat(snapshotRepository.findAll()).singleElement()
+                .satisfies(winner -> assertThat(winner.getProjectId()).isEqualTo(b.projectId()));
+        assertThat(publishedProjectIds()).containsExactly(b.projectId());
+    }
+
+    @Test
+    void 수상팀_0팀으로_확정한_뒤_동점이_생겨도_결과와_동점_팀은_확정한_빈_목록을_따른다() {
+        publish(true);
+        assertThat(settingRepository.findAll().get(0).isWinnerFinalized(AwardType.POPULAR)).isTrue();
+        votes(AwardType.POPULAR, 1, a.projectId(), 1, AccountType.STUDENT);
+        votes(AwardType.POPULAR, 1, b.projectId(), 1, AccountType.STUDENT);
+        assertThat(service.rank(AwardType.POPULAR, 1).winnerProjectIds()).containsExactly(a.projectId(), b.projectId());
+
+        GetAwardResultResponse result = service.getResult(admin, AwardType.POPULAR, 1);
+        assertThat(result.winnerProjectIds()).isEmpty();
+        assertThat(result.tiedProjectIds()).isEmpty();
+        assertThat(result.entries()).noneMatch(GetAwardResultEntryResponse::isWinner);
+
+        AwardRanking ranking = service.rank(AwardType.POPULAR, 1);
+        List<Long> baseWinners = service.findBaseWinnerIds(service.loadSettingOrDefault(), AwardType.POPULAR, 1, ranking);
+        assertThat(baseWinners).isEmpty();
+        assertThat(AwardResultService.tiedProjectIds(baseWinners)).isEmpty();
+        assertAwardError(() -> decide(AwardType.POPULAR, 1, a.projectId()), HttpStatus.CONFLICT, "NOT_TIED");
+    }
+
+    @Test
+    void 확정한_뒤_종료_시각을_유예_안쪽_과거로_고쳐도_확정한_수상팀이_그대로다() {
+        votes(AwardType.POPULAR, 1, a.projectId(), 1, AccountType.STUDENT);
+        publish(true);
+        LocalDateTime finalizedAt = settingRepository.findAll().get(0).getPopularFinalizedAt();
+        assertThat(finalizedAt).isNotNull();
+
+        period(null, LocalDateTime.now().minusSeconds(10));
+        votes(AwardType.POPULAR, 1, b.projectId(), 2, AccountType.STUDENT);
+        settingService.finalizePublishedWinners();
+
+        assertThat(settingRepository.findAll().get(0).getPopularFinalizedAt()).isEqualTo(finalizedAt);
+        assertThat(snapshotRepository.findAll()).singleElement()
+                .satisfies(winner -> assertThat(winner.getProjectId()).isEqualTo(a.projectId()));
         assertThat(publishedProjectIds()).containsExactly(a.projectId());
+        assertThat(service.getResult(admin, AwardType.POPULAR, 1).winnerProjectIds()).containsExactly(a.projectId());
+    }
+
+    @Test
+    void 확정하기_전에_종료_시각을_유예_안쪽_과거로_고치면_확정하지_않고_유예가_지나면_스케줄러가_확정한다() {
+        LocalDateTime now = LocalDateTime.now();
+        period(now.minusHours(1), now.plusHours(1));
+        publish(true);
+        votes(AwardType.POPULAR, 1, a.projectId(), 1, AccountType.STUDENT);
+
+        period(null, LocalDateTime.now().minusSeconds(10));
+
+        assertThat(settingRepository.findAll().get(0).isWinnerFinalized(AwardType.POPULAR)).isFalse();
+        assertThat(snapshotRepository.count()).isZero();
+        votes(AwardType.POPULAR, 1, b.projectId(), 2, AccountType.STUDENT);
+        assertThat(publishedProjectIds()).containsExactly(b.projectId());
+
+        endVotingWithoutPatch(now.minusMinutes(1));
+        settingService.finalizePublishedWinners();
+        assertThat(settingRepository.findAll().get(0).isWinnerFinalized(AwardType.POPULAR)).isTrue();
+        votes(AwardType.POPULAR, 1, a.projectId(), 5, AccountType.STUDENT);
+        assertThat(publishedProjectIds()).containsExactly(b.projectId());
+    }
+
+    @Test
+    void 확정한_뒤_비공개로_바꾸거나_종료_시각을_미래로_옮기면_확정한_수상팀과_확정_시각을_지운다() {
+        votes(AwardType.POPULAR, 1, a.projectId(), 1, AccountType.STUDENT);
+        publish(true);
+        period(null, LocalDateTime.now().minusSeconds(10));
+        assertThat(snapshotRepository.count()).isEqualTo(1);
+
+        publish(false);
+        assertThat(settingRepository.findAll().get(0).isWinnerFinalized(AwardType.POPULAR)).isFalse();
+        assertThat(snapshotRepository.count()).isZero();
+
+        period(null, LocalDateTime.now().minusHours(1));
+        publish(true);
+        assertThat(snapshotRepository.count()).isEqualTo(1);
+
+        period(null, LocalDateTime.now().plusHours(1));
+        assertThat(settingRepository.findAll().get(0).isWinnerFinalized(AwardType.POPULAR)).isFalse();
+        assertThat(snapshotRepository.count()).isZero();
     }
 
     @Test
