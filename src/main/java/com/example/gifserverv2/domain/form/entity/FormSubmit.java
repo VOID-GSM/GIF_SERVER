@@ -35,6 +35,9 @@ public class FormSubmit {
     @Column(nullable = false)
     private LocalDateTime submittedAt;
 
+    @Column
+    private LocalDateTime lastModifiedAt;
+
     @Column(length = 1000)
     private String aiSummary;
 
@@ -48,6 +51,7 @@ public class FormSubmit {
     @PrePersist
     public void prePersist() {
         this.submittedAt = LocalDateTime.now();
+        this.lastModifiedAt = this.submittedAt;
     }
 
     public List<FormFieldAnswer> getAnswersOfCurrentFields() {
@@ -75,6 +79,7 @@ public class FormSubmit {
         }
         this.submittedByUserId = userId;
         this.submittedAt = LocalDateTime.now();
+        this.lastModifiedAt = this.submittedAt;
     }
 
     @Column
