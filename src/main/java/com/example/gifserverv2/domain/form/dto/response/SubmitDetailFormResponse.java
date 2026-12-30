@@ -26,7 +26,9 @@ public record SubmitDetailFormResponse(
         String submittedByStudentNumber,
         @Schema(description = "최초 제출 일시", example = "2026-11-20T15:30:00")
         LocalDateTime submittedAt,
-        @Schema(description = "마감 준수 여부. 선생님이 지정했으면 그 값, 아니면 제출 시각 기준", example = "true")
+        @Schema(description = "마지막 제출 수정 일시. 수정하지 않았으면 최초 제출 일시와 같다. 파일 업로드·삭제는 반영하지 않는다", example = "2026-11-21T09:10:00")
+        LocalDateTime lastModifiedAt,
+        @Schema(description = "마감 준수 여부. 선생님이 지정했으면 그 값, 아니면 최초 제출 시각 기준", example = "true")
         boolean deadlineComplied,
         @Schema(description = "필수 항목을 모두 채웠는지 여부. 파일 업로드가 실패하면 false일 수 있다", example = "true")
         boolean complete,
@@ -103,6 +105,7 @@ public record SubmitDetailFormResponse(
                 submittedByName,
                 submittedByStudentNumber,
                 submit.getSubmittedAt(),
+                submit.getLastModifiedAt(),
                 deadlineComplied,
                 missingRequiredFieldIds.isEmpty(),
                 missingRequiredFieldIds,
