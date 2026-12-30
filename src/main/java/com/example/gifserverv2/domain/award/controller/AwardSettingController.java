@@ -106,7 +106,7 @@ public class AwardSettingController {
     }
 
     @Operation(summary = "동점일 때 수상팀 결정 (MASTER)", description = """
-            투표가 끝난 뒤 동점인 상·학년의 수상팀을 한 팀으로 정한다. 이미 정한 팀이 있으면 바꾼다. 정할 수 있는 팀은 결과(`GET /api/award/result`)의 `tiedProjectIds`다.
+            투표가 끝나고 30초 유예(종료 직전 투표가 저장될 시간)가 지난 뒤 동점인 상·학년의 수상팀을 한 팀으로 정한다. 이미 정한 팀이 있으면 바꾼다. 정할 수 있는 팀은 결과(`GET /api/award/result`)의 `tiedProjectIds`다.
             - 인기상은 선생님 심사 결과로 먼저 가르고, 그래도 동점일 때만 정할 수 있다. 워스트상은 득표가 같으면 정할 수 있다.
             - 결과를 공개하기 전에도, 공개한 뒤에도 정할 수 있다. 공개한 뒤에 정하면 공개된 수상팀에 바로 반영된다.
             - 정하지 않으면 동점 팀이 모두 수상팀으로 나간다. 투표를 다시 열면(`endAt`을 미래로 변경) 정한 내용을 지운다.
@@ -116,7 +116,7 @@ public class AwardSettingController {
             @ApiResponse(responseCode = "400", description = "본문 형식 오류, 필수값 누락, grade가 1·2가 아님, 동점 팀이 아님(`PROJECT_NOT_TIED`)"),
             @ApiResponse(responseCode = "401", description = "로그인하지 않음"),
             @ApiResponse(responseCode = "403", description = "관리자가 아님(학생·외부 사용자), MASTER가 아닌 관리자(`RESULT_FORBIDDEN`)"),
-            @ApiResponse(responseCode = "409", description = "투표가 끝나지 않음(`VOTING_NOT_ENDED`), 동점이 아님(`NOT_TIED`), 동시에 들어온 결정 요청(`TIE_DECISION_CONFLICT`)")
+            @ApiResponse(responseCode = "409", description = "투표가 끝나지 않았거나 종료 뒤 30초가 지나지 않음(`VOTING_NOT_ENDED`), 동점이 아님(`NOT_TIED`), 동시에 들어온 결정 요청(`TIE_DECISION_CONFLICT`)")
     })
     @PreAuthorize("hasRole('ADMIN')")
     @PutMapping("/result/winner")
