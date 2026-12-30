@@ -307,11 +307,32 @@ class AwardResultServiceTest {
         teacherVoteRepository.deleteAll();
         teacherVote(1L, 1, 1, b.projectId());
 
-        assertThat(service.getResult(admin, AwardType.POPULAR, 1).winnerProjectIds()).containsExactly(b.projectId());
+        assertThat(service.getResult(admin, AwardType.POPULAR, 1).winnerProjectIds()).containsExactly(a.projectId());
         assertThat(service.getPublishedWinners(AwardType.POPULAR))
                 .extracting(GetAwardWinnerResponse::grade, GetAwardWinnerResponse::projectId,
                         GetAwardWinnerResponse::name, GetAwardWinnerResponse::voteCount, GetAwardWinnerResponse::isTied)
                 .containsExactly(tuple(1, a.projectId(), "A팀프로젝트", null, false));
+    }
+
+    @Test
+    void 확정한_수상팀이_있으면_결과의_수상팀_동점_팀_수상_표시가_모두_확정한_수상팀을_따른다() {
+        votes(AwardType.POPULAR, 1, a.projectId(), 2, AccountType.STUDENT);
+        votes(AwardType.POPULAR, 1, b.projectId(), 2, AccountType.STUDENT);
+        publish(true);
+        teacherVote(1L, 1, 1, a.projectId());
+
+        GetAwardResultResponse result = service.getResult(admin, AwardType.POPULAR, 1);
+        assertThat(result.winnerProjectIds()).containsExactly(a.projectId(), b.projectId());
+        assertThat(result.tiedProjectIds()).containsExactly(a.projectId(), b.projectId());
+        assertThat(result.entries()).filteredOn(GetAwardResultEntryResponse::isWinner)
+                .extracting(GetAwardResultEntryResponse::projectId)
+                .containsExactlyInAnyOrder(a.projectId(), b.projectId());
+
+        GetAwardResultResponse decided = decide(AwardType.POPULAR, 1, b.projectId());
+        assertThat(decided.winnerProjectIds()).containsExactly(b.projectId());
+        assertThat(decided.entries()).filteredOn(GetAwardResultEntryResponse::isWinner)
+                .extracting(GetAwardResultEntryResponse::projectId).containsExactly(b.projectId());
+        assertThat(publishedProjectIds()).containsExactly(b.projectId());
     }
 
     @Test
