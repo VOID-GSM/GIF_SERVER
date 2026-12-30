@@ -81,13 +81,19 @@ public class AwardResultService {
                 ranking.decidedByJudging(), tiedProjectIds, decidedProjectId, entries);
     }
 
+    /** 설정 행이 없으면 저장하지 않은 기본값(모두 꺼짐)을 돌려준다. 조회는 행을 만들지 않는다. */
+    @Transactional(readOnly = true)
+    public AwardSettingJpaEntity loadSettingOrDefault() {
+        return settingRepository.findById(AwardSettingJpaEntity.SINGLETON_ID).orElseGet(AwardSettingJpaEntity::defaults);
+    }
+
     /**
      * 공개하지 않은 상은 null. 공개했으면 학년 1 → 2, 학년 안에서 projectId 순으로 수상팀만 담는다.
      * 공개할 때 저장한 수상팀을 보여 주고, 저장한 것이 없으면(#449 배포 전에 공개했거나 수상팀이 없으면) 지금 값으로 계산한다.
      */
     @Transactional(readOnly = true)
     public List<GetAwardWinnerResponse> getPublishedWinners(AwardType type) {
-        AwardSettingJpaEntity setting = settingRepository.findOrDefault();
+        AwardSettingJpaEntity setting = loadSettingOrDefault();
         if (!setting.isPublished(type)) {
             return null;
         }

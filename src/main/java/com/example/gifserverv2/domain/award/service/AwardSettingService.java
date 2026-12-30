@@ -42,7 +42,7 @@ public class AwardSettingService {
      */
     @Transactional(readOnly = true)
     public AwardSettingJpaEntity loadOrDefault() {
-        return settingRepository.findOrDefault();
+        return resultService.loadSettingOrDefault();
     }
 
     /**
