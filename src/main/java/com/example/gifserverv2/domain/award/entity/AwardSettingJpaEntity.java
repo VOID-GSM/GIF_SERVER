@@ -58,6 +58,13 @@ public class AwardSettingJpaEntity {
     @Column(name = "show_vote_count", nullable = false)
     private boolean showVoteCount;
 
+    // 수상팀을 확정한 시각. 확정한 수상팀이 0팀이어도 확정했음을 남긴다 (#472)
+    @Column(name = "popular_finalized_at")
+    private LocalDateTime popularFinalizedAt;
+
+    @Column(name = "worst_finalized_at")
+    private LocalDateTime worstFinalizedAt;
+
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
@@ -100,6 +107,40 @@ public class AwardSettingJpaEntity {
     /** 종료 직전에 기간 검사를 통과한 투표가 커밋될 시간을 두고, 종료 뒤 유예가 지나야 수상팀을 확정한다 */
     public boolean isWinnerFinalizable(LocalDateTime now) {
         return now.isAfter(getEffectiveEndAt(now).plus(WINNER_FINALIZE_GRACE));
+    }
+
+    public boolean isWinnerFinalized(AwardType type) {
+        return switch (type) {
+            case POPULAR -> popularFinalizedAt != null;
+            case WORST -> worstFinalizedAt != null;
+        };
+    }
+
+    public void markWinnerFinalized(AwardType type, LocalDateTime now) {
+        switch (type) {
+            case POPULAR -> popularFinalizedAt = now;
+            case WORST -> worstFinalizedAt = now;
+        }
+    }
+
+    public void clearWinnerFinalized(AwardType type) {
+        switch (type) {
+            case POPULAR -> popularFinalizedAt = null;
+            case WORST -> worstFinalizedAt = null;
+        }
+    }
+
+    /** 유예가 지났고 공개했지만 아직 확정하지 않은 상이 있으면 true */
+    public boolean hasWinnerToFinalize(LocalDateTime now) {
+        if (!isWinnerFinalizable(now)) {
+            return false;
+        }
+        for (AwardType type : AwardType.values()) {
+            if (isPublished(type) && !isWinnerFinalized(type)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** 실제로 적용되는 투표 시작 시각. 저장되지 않았으면 기본값 */
