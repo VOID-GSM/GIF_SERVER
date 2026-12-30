@@ -66,24 +66,6 @@ public class AwardResultService {
     }
 
     /**
-     * 이미 계산한 순위와 기본 수상팀(findBaseWinnerIds)으로 결과를 만든다. 권한·학년 검사는 호출한 쪽이 한다.
-     * 수상팀·동점 팀·winner 표시는 모두 baseWinners 를 기준으로 쓴다.
-     */
-    public GetAwardResultResponse buildResult(AwardType type, int validGrade, AwardRanking ranking, List<Long> baseWinners) {
-        List<Long> tiedProjectIds = tiedProjectIds(baseWinners);
-        Long decidedProjectId = tieDecisionRepository.findByTypeAndGrade(type, validGrade)
-                .map(AwardTieDecisionJpaEntity::getProjectId)
-                .filter(tiedProjectIds::contains)
-                .orElse(null);
-        List<Long> winners = decidedProjectId != null ? List.of(decidedProjectId) : baseWinners;
-        List<GetAwardResultEntryResponse> entries = ranking.entries().stream()
-                .map(entry -> toResultEntry(ranking, entry, winners.contains(entry.item().getId())))
-                .toList();
-        return new GetAwardResultResponse(type, validGrade, ranking.totalVotes(), winners,
-                ranking.decidedByJudging(), tiedProjectIds, decidedProjectId, entries);
-    }
-
-    /**
      * 이미 계산한 순위와 기본 수상팀으로 결과를 만든다. 권한·학년 검사는 호출한 쪽이 한다.
      * 수상팀·동점 팀·winner 표시는 모두 baseWinners 를 기준으로 쓴다.
      */
@@ -126,30 +108,17 @@ public class AwardResultService {
         return applyTieDecisions(type, winners);
     }
 
-    /** MASTER 가 골라야 하는 동점 팀. 기본 수상팀이 2팀 이상이면 그 팀들, 아니면 빈 목록이다. */
-    public static List<Long> tiedProjectIds(List<Long> baseWinners) {
-        return baseWinners.size() > 1 ? baseWinners : List.of();
-    }
-
-    /**
-     * 동점 결정을 반영하기 전의 수상팀. 확정했으면 확정한 그 학년 팀들(0팀이면 빈 목록)을,
-     * 확정하기 전이면 지금 순위의 1위를 projectId 순으로 돌려준다.
-     */
-    public List<Long> findBaseWinnerIds(AwardSettingJpaEntity setting, AwardType type, int grade, AwardRanking ranking) {
-        if (!setting.isWinnerFinalized(type)) {
-            return ranking.winnerProjectIds().stream().sorted().toList();
-        }
-        return snapshotRepository.findByTypeAndGradeOrderByProjectIdAsc(type, grade).stream()
-                .map(AwardWinnerSnapshotJpaEntity::getProjectId)
-                .toList();
-    }
-
     /**
      * 동점 결정을 반영하기 전의 수상팀. 확정했으면 확정한 그 학년 팀들(0팀이면 빈 목록)을,
      * 확정하기 전이면 지금 순위의 1위를 projectId 순으로 돌려준다.
      */
     public BaseWinners findBaseWinners(AwardSettingJpaEntity setting, AwardType type, int grade, AwardRanking ranking) {
-        return new BaseWinners(findBaseWinnerIds(setting, type, grade, ranking));
+        if (!setting.isWinnerFinalized(type)) {
+            return new BaseWinners(ranking.winnerProjectIds().stream().sorted().toList());
+        }
+        return new BaseWinners(snapshotRepository.findByTypeAndGradeOrderByProjectIdAsc(type, grade).stream()
+                .map(AwardWinnerSnapshotJpaEntity::getProjectId)
+                .toList());
     }
 
     /**
