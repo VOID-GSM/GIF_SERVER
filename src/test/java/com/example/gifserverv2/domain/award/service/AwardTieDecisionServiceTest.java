@@ -3,6 +3,7 @@ package com.example.gifserverv2.domain.award.service;
 import com.example.gifserverv2.domain.award.dto.request.CreateAwardWinnerRequest;
 import com.example.gifserverv2.domain.award.dto.response.GetAwardResultResponse;
 import com.example.gifserverv2.domain.award.entity.AwardSettingJpaEntity;
+import com.example.gifserverv2.domain.award.entity.AwardTieDecisionJpaEntity;
 import com.example.gifserverv2.domain.award.entity.AwardType;
 import com.example.gifserverv2.domain.award.entity.AwardVoteJpaEntity;
 import com.example.gifserverv2.domain.award.exception.AwardErrorCode;
@@ -86,6 +87,22 @@ class AwardTieDecisionServiceTest {
         AwardSettingJpaEntity saved = settingRepository.findById(AwardSettingJpaEntity.SINGLETON_ID).orElseThrow();
         assertThat(saved.isPublished(AwardType.WORST)).isFalse();
         assertThat(saved.isVotingEnded(now)).isTrue();
+    }
+
+    @Test
+    void 설정을_저장한_적이_없어도_잠글_기본값_행을_만들고_정한_수상팀을_취소한다() {
+        LocalDateTime now = AwardSettingJpaEntity.defaultEndAt(LocalDateTime.now().getYear()).plusDays(1);
+        clock.set(now);
+        tieDecisionRepository.save(AwardTieDecisionJpaEntity.of(AwardType.WORST, 1, 10L, master.userId(), now));
+
+        service.cancelDecision(master, AwardType.WORST, 1);
+
+        assertThat(tieDecisionRepository.count()).isZero();
+        assertThat(settingRepository.findAll()).singleElement().satisfies(saved -> {
+            assertThat(saved.getId()).isEqualTo(AwardSettingJpaEntity.SINGLETON_ID);
+            assertThat(saved.isPublished(AwardType.WORST)).isFalse();
+            assertThat(saved.getUpdatedAt()).isNull();
+        });
     }
 
     @Test
