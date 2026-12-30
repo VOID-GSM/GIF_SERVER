@@ -281,17 +281,27 @@ class AuthServiceTest {
     }
 
     @Test
-    void 기동_정리는_3학년으로_저장된_학생_계정을_외부_사용자로_되돌린다() {
-        ReflectionTestUtils.setField(authService, "adminEmails", List.of("s24002@gsm.hs.kr"));
-        UserEntity removed = adminTestAccount("s24001@gsm.hs.kr");
-        removed.updateProfile("김학생", "3101", "3");
-        when(userRepository.findAllWithAdminAccess()).thenReturn(List.of(removed));
+    void 관리자_테스트로_로그인한_3학년_계정은_기동_정리에서_USER가_되고_다시_로그인하면_외부_사용자가_된다() {
+        ReflectionTestUtils.setField(authService, "adminEmails", List.of("s24001@gsm.hs.kr"));
+        UserInfo info = studentInfo(3, 3101);
+        info.setEmail("s24001@gsm.hs.kr");
+        givenUserInfo(info);
+        UserEntity existing = new UserEntity("s24001@gsm.hs.kr", "김학생", null, Role.EXTERNAL);
+        when(userRepository.findByEmail("s24001@gsm.hs.kr")).thenReturn(Optional.of(existing));
+        signIn();
+        assertThat(existing.getEffectiveRole()).isEqualTo(Role.ADMIN);
+        assertThat(existing.getGrade()).isNull();
 
+        ReflectionTestUtils.setField(authService, "adminEmails", List.of("s24002@gsm.hs.kr"));
+        when(userRepository.findAllWithAdminAccess()).thenReturn(List.of(existing));
         assertThat(authService.revokeRemovedAdminTestAccounts()).isEqualTo(1);
 
-        assertThat(removed.getEffectiveRole()).isEqualTo(Role.EXTERNAL);
-        assertThat(removed.getAdminRole()).isNull();
-        verify(refreshTokenService).revokeAll(removed.getId(), RefreshTokenRevokeReason.ROLE_REVOKED);
+        assertThat(existing.getEffectiveRole()).isEqualTo(Role.USER);
+        assertThat(existing.getAdminRole()).isNull();
+        verify(refreshTokenService).revokeAll(existing.getId(), RefreshTokenRevokeReason.ROLE_REVOKED);
+
+        assertThat(signIn().role()).isEqualTo(Role.EXTERNAL.name());
+        assertThat(existing.getEffectiveRole()).isEqualTo(Role.EXTERNAL);
     }
 
     @Test
