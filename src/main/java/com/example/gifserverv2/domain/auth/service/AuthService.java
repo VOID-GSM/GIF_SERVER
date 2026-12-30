@@ -2,6 +2,7 @@ package com.example.gifserverv2.domain.auth.service;
 
 import com.example.gifserverv2.domain.auth.dto.request.OAuthSignInRequest;
 import com.example.gifserverv2.domain.auth.dto.response.OAuthSignInResponse;
+import com.example.gifserverv2.domain.auth.entity.RefreshTokenRevokeReason;
 import com.example.gifserverv2.domain.auth.exception.AuthException;
 import com.example.gifserverv2.domain.user.entity.AccountType;
 import com.example.gifserverv2.domain.user.entity.AdminRole;
@@ -204,7 +205,8 @@ public class AuthService {
         if (!e.hasStatusCode() || status == HttpStatus.TOO_MANY_REQUESTS.value()) {
             return AuthException.dataGsmUnavailable();
         }
-        if (codeExchange && status >= 400 && status < 500) {
+        // 401·403은 우리 client_id·secret 오류라 다시 로그인해도 풀리지 않으므로 인가 코드 오류로 보지 않는다
+        if (codeExchange && status == HttpStatus.BAD_REQUEST.value()) {
             return AuthException.dataGsmAuthCodeInvalid();
         }
         return AuthException.dataGsmBadGateway();
@@ -263,6 +265,7 @@ public class AuthService {
     /**
      * APP_ADMIN_EMAILS에서 빠진 학생 이메일 계정에 남은 선생님 권한을 회수한다.
      * 목록은 재기동해야 바뀌므로 기동할 때 부르면 다음 DataGSM 로그인을 기다리지 않는다.
+     * 테스트 계정은 학번·학년 없이 저장되므로 refresh token 을 폐기해, DataGSM으로 다시 로그인해 학번·학년과 역할을 받게 한다.
      */
     @Transactional
     public int revokeRemovedAdminTestAccounts() {
@@ -270,9 +273,14 @@ public class AuthService {
                 .filter(this::isRemovedAdminTestAccount)
                 .toList();
         for (UserEntity user : removed) {
-            log.warn("[AdminTest] Revoking teacher role of student account removed from APP_ADMIN_EMAILS: userId={}, email='{}'",
-                    user.getId(), user.getEmail());
-            user.revokeAdminRole(Role.USER);
+            Role role = "3".equals(user.getGrade()) ? Role.EXTERNAL : Role.USER;
+            log.warn("[AdminTest] Revoking teacher role of student account removed from APP_ADMIN_EMAILS: userId={}, email='{}', role={}",
+                    user.getId(), user.getEmail(), role);
+            user.revokeAdminRole(role);
+        }
+        // 토큰 폐기는 영속성 컨텍스트를 비우므로 모든 계정의 역할 변경을 끝낸 뒤 한다
+        for (UserEntity user : removed) {
+            refreshTokenService.revokeAll(user.getId(), RefreshTokenRevokeReason.ROLE_REVOKED);
         }
         return removed.size();
     }
