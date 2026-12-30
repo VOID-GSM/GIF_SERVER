@@ -5,6 +5,8 @@ import com.example.gifserverv2.domain.award.dto.response.GetAwardResultResponse;
 import com.example.gifserverv2.domain.award.entity.AwardSettingJpaEntity;
 import com.example.gifserverv2.domain.award.entity.AwardType;
 import com.example.gifserverv2.domain.award.entity.AwardVoteJpaEntity;
+import com.example.gifserverv2.domain.award.exception.AwardErrorCode;
+import com.example.gifserverv2.domain.award.exception.AwardException;
 import com.example.gifserverv2.domain.award.repository.AwardSettingJpaRepository;
 import com.example.gifserverv2.domain.award.repository.AwardTieDecisionJpaRepository;
 import com.example.gifserverv2.domain.award.repository.AwardVoteJpaRepository;
@@ -30,6 +32,7 @@ import java.time.LocalDateTime;
 
 import static com.example.gifserverv2.domain.award.service.AwardTestFixture.teacher;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * 테스트 트랜잭션을 끄고 실제로 커밋한다. 설정을 저장한 적 없이 기본 기간이 끝난 상태를 시계를 옮겨 만든다.
@@ -83,5 +86,25 @@ class AwardTieDecisionServiceTest {
         AwardSettingJpaEntity saved = settingRepository.findById(AwardSettingJpaEntity.SINGLETON_ID).orElseThrow();
         assertThat(saved.isPublished(AwardType.WORST)).isFalse();
         assertThat(saved.isVotingEnded(now)).isTrue();
+    }
+
+    @Test
+    void 투표_종료_뒤_유예가_지나기_전에는_수상팀을_정할_수_없다() {
+        AwardTestFixture fixture = new AwardTestFixture(projectRepository, memberRepository, userRepository, settingRepository);
+        Team a = fixture.team("A팀", 1);
+        Team b = fixture.team("B팀", 1);
+        LocalDateTime endAt = AwardSettingJpaEntity.defaultEndAt(LocalDateTime.now().getYear());
+        voteRepository.save(AwardVoteJpaEntity.of(100L, AccountType.STUDENT, AwardType.WORST, 1, a.projectId(), endAt));
+        voteRepository.save(AwardVoteJpaEntity.of(101L, AccountType.STUDENT, AwardType.WORST, 1, b.projectId(), endAt));
+        CreateAwardWinnerRequest request = new CreateAwardWinnerRequest(AwardType.WORST, 1, b.projectId());
+
+        clock.set(endAt.plus(AwardSettingJpaEntity.WINNER_FINALIZE_GRACE));
+        assertThatThrownBy(() -> service.decideWinner(master, request))
+                .isInstanceOfSatisfying(AwardException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(AwardErrorCode.VOTING_NOT_ENDED));
+        assertThat(tieDecisionRepository.count()).isZero();
+
+        clock.set(endAt.plus(AwardSettingJpaEntity.WINNER_FINALIZE_GRACE).plusSeconds(1));
+        assertThat(service.decideWinner(master, request).winnerProjectIds()).containsExactly(b.projectId());
     }
 }

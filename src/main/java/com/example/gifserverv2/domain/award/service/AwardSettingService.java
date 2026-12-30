@@ -9,6 +9,8 @@ import com.example.gifserverv2.domain.award.repository.AwardSettingJpaRepository
 import com.example.gifserverv2.domain.user.entity.AdminRole;
 import com.example.gifserverv2.domain.user.entity.Role;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
@@ -27,6 +29,7 @@ public class AwardSettingService {
     private final AwardResultService resultService;
     private final AwardTieDecisionService tieDecisionService;
     private final Clock clock;
+    private final EntityManager entityManager;
 
     @Transactional(readOnly = true)
     public GetAwardSettingResponse getSettings(AuthenticatedUser user) {
@@ -91,21 +94,20 @@ public class AwardSettingService {
     @Transactional
     public void finalizePublishedWinners() {
         LocalDateTime now = LocalDateTime.now(clock);
-        boolean needed = settingRepository.findById(AwardSettingJpaEntity.SINGLETON_ID)
-                .filter(setting -> setting.hasWinnerToFinalize(now))
-                .isPresent();
-        if (!needed) {
+        AwardSettingJpaEntity setting = settingRepository.findById(AwardSettingJpaEntity.SINGLETON_ID).orElse(null);
+        if (setting == null || !setting.hasWinnerToFinalize(now)) {
             return;
         }
-        settingRepository.findByIdForUpdate(AwardSettingJpaEntity.SINGLETON_ID)
-                .filter(setting -> setting.hasWinnerToFinalize(now))
-                .ifPresent(setting -> {
-                    for (AwardType type : AwardType.values()) {
-                        if (setting.isPublished(type)) {
-                            resultService.snapshotWinnersIfAbsent(setting, type, now);
-                        }
-                    }
-                });
+        // 이미 읽은 엔티티는 잠금 조회가 다시 읽지 않아 그 사이 커밋된 PATCH 를 옛 값으로 덮어쓰므로, 잠그면서 다시 읽는다
+        entityManager.refresh(setting, LockModeType.PESSIMISTIC_WRITE);
+        if (!setting.hasWinnerToFinalize(now)) {
+            return;
+        }
+        for (AwardType type : AwardType.values()) {
+            if (setting.isPublished(type)) {
+                resultService.snapshotWinnersIfAbsent(setting, type, now);
+            }
+        }
     }
 
     // 투표가 끝난 뒤에는 순위 투표·팀 구성 변경으로 공개한 수상팀이 바뀌지 않도록 저장한다 (#449)

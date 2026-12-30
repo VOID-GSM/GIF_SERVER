@@ -1,5 +1,6 @@
 package com.example.gifserverv2.domain.auth.service;
 
+import com.example.gifserverv2.domain.auth.exception.AuthException;
 import com.example.gifserverv2.domain.auth.repository.RefreshTokenJpaRepository;
 import com.example.gifserverv2.domain.user.entity.AdminRole;
 import com.example.gifserverv2.domain.user.entity.Role;
@@ -23,7 +24,10 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import team.themoment.datagsm.sdk.oauth.DataGsmOAuthClient;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
@@ -77,19 +81,23 @@ class AdminTestAccountRevokeJpaTest {
     }
 
     @Test
-    void 목록에서_뺀_학생_계정은_기동_정리_뒤_재발급한_토큰에_선생님_역할이_없다() {
+    void 목록에서_뺀_학생_계정은_기동_정리_뒤_refresh_token으로_재발급할_수_없다() {
         Long userId = userRepository.save(adminTestAccount("s24001@gsm.hs.kr", "김학생")).getId();
+        Long otherId = userRepository.save(adminTestAccount("s24003@gsm.hs.kr", "박학생")).getId();
         IssuedRefreshToken issued = refreshTokenService.issue(userId, null);
+        IssuedRefreshToken otherIssued = refreshTokenService.issue(otherId, null);
 
-        authService.revokeRemovedAdminTestAccounts();
-        ReissueResult reissued = refreshTokenService.reissue(issued.value());
+        assertThat(authService.revokeRemovedAdminTestAccounts()).isEqualTo(2);
 
-        Claims claims = jwtTokenProvider.parseClaims(reissued.response().accessToken());
-        assertThat(claims.get("role", String.class)).isEqualTo(Role.USER.name());
-        assertThat(claims.get("adminRole", String.class)).isNull();
-        UserEntity saved = userRepository.findById(userId).orElseThrow();
-        assertThat(saved.getAdminRole()).isNull();
-        assertThat(saved.getEffectiveRole()).isEqualTo(Role.USER);
+        assertThatThrownBy(() -> refreshTokenService.reissue(issued.value()))
+                .isInstanceOf(AuthException.class);
+        assertThatThrownBy(() -> refreshTokenService.reissue(otherIssued.value()))
+                .isInstanceOf(AuthException.class);
+        for (Long id : List.of(userId, otherId)) {
+            UserEntity saved = userRepository.findById(id).orElseThrow();
+            assertThat(saved.getAdminRole()).isNull();
+            assertThat(saved.getEffectiveRole()).isEqualTo(Role.USER);
+        }
     }
 
     @Test

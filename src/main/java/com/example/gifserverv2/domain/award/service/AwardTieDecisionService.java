@@ -41,7 +41,7 @@ public class AwardTieDecisionService {
         AwardRanking ranking;
         try {
             AwardSettingJpaEntity setting = lockSetting();
-            if (!setting.isVotingEnded(now)) {
+            if (!setting.isWinnerFinalizable(now)) {
                 throw AwardException.votingNotEnded();
             }
             // 동점 판정과 응답에 같은 순위를 써서 순위 계산을 한 번만 한다
