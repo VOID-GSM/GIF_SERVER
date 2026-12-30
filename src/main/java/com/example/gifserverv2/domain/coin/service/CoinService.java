@@ -20,14 +20,15 @@ public class CoinService {
 
     @Transactional
     public CoinAccount lockAccount(Long userId) {
-        return coinAccountRepository.findByUserId(userId).orElseGet(() -> {
+        // 없는 계좌를 먼저 잠그면 MySQL 이 그 자리에 gap lock 을 걸어, 별도 트랜잭션의 계좌 생성이 락 대기 시간 초과까지 막힌다 (#492)
+        if (!coinAccountRepository.existsByUserId(userId)) {
             try {
                 coinAccountOpener.openIfAbsent(userId);
             } catch (DataIntegrityViolationException e) {
                 // 다른 요청이 먼저 만들었다. 그 계좌를 잠가 쓴다
             }
-            return coinAccountRepository.findByUserId(userId).orElseThrow();
-        });
+        }
+        return coinAccountRepository.findByUserId(userId).orElseThrow();
     }
 
     @Transactional
