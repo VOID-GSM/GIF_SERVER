@@ -93,7 +93,7 @@ public class AwardException extends ResponseStatusException implements ErrorCode
 
     public static AwardException votingNotEnded() {
         return new AwardException(HttpStatus.CONFLICT, AwardErrorCode.VOTING_NOT_ENDED,
-                "투표가 끝난 뒤에 수상팀을 정할 수 있습니다.");
+                "투표가 끝나고 30초가 지난 뒤에 수상팀을 정할 수 있습니다.");
     }
 
     public static AwardException notTied() {

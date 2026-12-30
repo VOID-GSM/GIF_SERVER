@@ -40,7 +40,7 @@ public class AwardTieDecisionService {
 
         try {
             AwardSettingJpaEntity setting = lockSetting();
-            if (!setting.isVotingEnded(now)) {
+            if (!setting.isWinnerFinalizable(now)) {
                 throw AwardException.votingNotEnded();
             }
             List<Long> tiedProjectIds = resultService.findTiedProjectIds(type, grade);
