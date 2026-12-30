@@ -62,20 +62,20 @@ public class AwardResultService {
         }
         int validGrade = AwardGrades.validate(grade);
         AwardRanking ranking = rank(type, validGrade);
-        return buildResult(type, validGrade, ranking, findBaseWinnerIds(loadSettingOrDefault(), type, validGrade, ranking));
+        return buildResult(type, validGrade, ranking, findBaseWinners(loadSettingOrDefault(), type, validGrade, ranking));
     }
 
     /**
-     * 이미 계산한 순위와 기본 수상팀(findBaseWinnerIds)으로 결과를 만든다. 권한·학년 검사는 호출한 쪽이 한다.
+     * 이미 계산한 순위와 기본 수상팀으로 결과를 만든다. 권한·학년 검사는 호출한 쪽이 한다.
      * 수상팀·동점 팀·winner 표시는 모두 baseWinners 를 기준으로 쓴다.
      */
-    public GetAwardResultResponse buildResult(AwardType type, int validGrade, AwardRanking ranking, List<Long> baseWinners) {
-        List<Long> tiedProjectIds = tiedProjectIds(baseWinners);
+    public GetAwardResultResponse buildResult(AwardType type, int validGrade, AwardRanking ranking, BaseWinners baseWinners) {
+        List<Long> tiedProjectIds = baseWinners.tiedProjectIds();
         Long decidedProjectId = tieDecisionRepository.findByTypeAndGrade(type, validGrade)
                 .map(AwardTieDecisionJpaEntity::getProjectId)
                 .filter(tiedProjectIds::contains)
                 .orElse(null);
-        List<Long> winners = decidedProjectId != null ? List.of(decidedProjectId) : baseWinners;
+        List<Long> winners = decidedProjectId != null ? List.of(decidedProjectId) : baseWinners.projectIds();
         List<GetAwardResultEntryResponse> entries = ranking.entries().stream()
                 .map(entry -> toResultEntry(ranking, entry, winners.contains(entry.item().getId())))
                 .toList();
@@ -108,23 +108,38 @@ public class AwardResultService {
         return applyTieDecisions(type, winners);
     }
 
-    /** MASTER 가 골라야 하는 동점 팀. 기본 수상팀이 2팀 이상이면 그 팀들, 아니면 빈 목록이다. */
-    public static List<Long> tiedProjectIds(List<Long> baseWinners) {
-        return baseWinners.size() > 1 ? baseWinners : List.of();
-    }
-
     /**
      * 동점 결정을 반영하기 전의 수상팀. 확정했으면 확정한 그 학년 팀들(0팀이면 빈 목록)을,
      * 확정하기 전이면 지금 순위의 1위를 projectId 순으로 돌려준다.
      */
-    public List<Long> findBaseWinnerIds(AwardSettingJpaEntity setting, AwardType type, int grade, AwardRanking ranking) {
+    public BaseWinners findBaseWinners(AwardSettingJpaEntity setting, AwardType type, int grade, AwardRanking ranking) {
         if (!setting.isWinnerFinalized(type)) {
-            return ranking.winnerProjectIds().stream().sorted().toList();
+            return new BaseWinners(ranking.winnerProjectIds().stream().sorted().toList());
         }
-        return snapshotRepository.findByTypeOrderByGradeAscProjectIdAsc(type).stream()
-                .filter(winner -> winner.getGrade() == grade)
+        return new BaseWinners(snapshotRepository.findByTypeAndGradeOrderByProjectIdAsc(type, grade).stream()
                 .map(AwardWinnerSnapshotJpaEntity::getProjectId)
-                .toList();
+                .toList());
+    }
+
+    /**
+     * 동점 결정을 반영하기 전의 수상팀. findBaseWinners 로만 만들어, 확정 여부를 거치지 않은 목록이 결과에 들어가지 않게 한다.
+     */
+    public static final class BaseWinners {
+
+        private final List<Long> projectIds;
+
+        private BaseWinners(List<Long> projectIds) {
+            this.projectIds = projectIds;
+        }
+
+        public List<Long> projectIds() {
+            return projectIds;
+        }
+
+        /** MASTER 가 골라야 하는 동점 팀. 2팀 이상이면 그 팀들, 아니면 빈 목록이다. */
+        public List<Long> tiedProjectIds() {
+            return projectIds.size() > 1 ? projectIds : List.of();
+        }
     }
 
     // 결정한 뒤 순위 투표 등으로 동점이 풀렸거나 정한 팀이 동점에서 빠졌으면 적용하지 않는다

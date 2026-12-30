@@ -39,7 +39,7 @@ public class AwardTieDecisionService {
         LocalDateTime now = LocalDateTime.now(clock);
 
         AwardRanking ranking;
-        List<Long> baseWinners;
+        AwardResultService.BaseWinners baseWinners;
         try {
             AwardSettingJpaEntity setting = lockSetting();
             if (!setting.isWinnerFinalizable(now)) {
@@ -47,8 +47,8 @@ public class AwardTieDecisionService {
             }
             // 동점 판정과 응답에 같은 순위·기본 수상팀을 써서 순위 계산과 확정한 수상팀 조회를 한 번만 한다
             ranking = resultService.rank(type, grade);
-            baseWinners = resultService.findBaseWinnerIds(setting, type, grade, ranking);
-            List<Long> tiedProjectIds = AwardResultService.tiedProjectIds(baseWinners);
+            baseWinners = resultService.findBaseWinners(setting, type, grade, ranking);
+            List<Long> tiedProjectIds = baseWinners.tiedProjectIds();
             if (tiedProjectIds.isEmpty()) {
                 throw AwardException.notTied();
             }

@@ -500,9 +500,10 @@ class AwardResultServiceTest {
         assertThat(result.entries()).noneMatch(GetAwardResultEntryResponse::isWinner);
 
         AwardRanking ranking = service.rank(AwardType.POPULAR, 1);
-        List<Long> baseWinners = service.findBaseWinnerIds(service.loadSettingOrDefault(), AwardType.POPULAR, 1, ranking);
-        assertThat(baseWinners).isEmpty();
-        assertThat(AwardResultService.tiedProjectIds(baseWinners)).isEmpty();
+        AwardResultService.BaseWinners baseWinners =
+                service.findBaseWinners(service.loadSettingOrDefault(), AwardType.POPULAR, 1, ranking);
+        assertThat(baseWinners.projectIds()).isEmpty();
+        assertThat(baseWinners.tiedProjectIds()).isEmpty();
         assertAwardError(() -> decide(AwardType.POPULAR, 1, a.projectId()), HttpStatus.CONFLICT, "NOT_TIED");
     }
 
