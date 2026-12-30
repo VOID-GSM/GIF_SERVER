@@ -535,9 +535,18 @@ public class SchemaPatchRunner implements ApplicationRunner {
             new ColumnSpec("users", "teacher_code_linked", "TINYINT(1) NOT NULL DEFAULT 0"),
             // 재학생 약관 동의 시각. null 이면 첫 로그인 때 약관 화면을 보여준다
             new ColumnSpec("users", "terms_agreed_at", "DATETIME(6) NULL"),
-            // 수상팀 확정 시각 (#472)
-            new ColumnSpec("award_setting", "popular_finalized_at", "DATETIME(6) NULL"),
-            new ColumnSpec("award_setting", "worst_finalized_at", "DATETIME(6) NULL"),
+            // 수상팀 확정 시각 (#472). 확정 여부는 이 값으로만 판단하므로, 확정 시각 없이 수상팀을 저장한 #472 배포 전 행은
+            // 그 상의 수상팀을 처음 저장한 시각으로 채운다 (#485)
+            new ColumnSpec("award_setting", "popular_finalized_at", "DATETIME(6) NULL",
+                    "UPDATE award_setting SET popular_finalized_at = " +
+                            "(SELECT MIN(s.created_at) FROM award_winner_snapshot s WHERE s.award_type = 'POPULAR') " +
+                            "WHERE popular_finalized_at IS NULL AND popular_published = 1 " +
+                            "AND EXISTS (SELECT 1 FROM award_winner_snapshot s WHERE s.award_type = 'POPULAR')"),
+            new ColumnSpec("award_setting", "worst_finalized_at", "DATETIME(6) NULL",
+                    "UPDATE award_setting SET worst_finalized_at = " +
+                            "(SELECT MIN(s.created_at) FROM award_winner_snapshot s WHERE s.award_type = 'WORST') " +
+                            "WHERE worst_finalized_at IS NULL AND worst_published = 1 " +
+                            "AND EXISTS (SELECT 1 FROM award_winner_snapshot s WHERE s.award_type = 'WORST')"),
     };
 
     /**
