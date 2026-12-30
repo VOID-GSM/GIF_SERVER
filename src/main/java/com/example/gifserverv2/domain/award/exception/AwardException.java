@@ -108,7 +108,7 @@ public class AwardException extends ResponseStatusException implements ErrorCode
 
     public static AwardException tieDecisionConflict(Throwable cause) {
         return new AwardException(HttpStatus.CONFLICT, AwardErrorCode.TIE_DECISION_CONFLICT,
-                "동시에 수상팀을 정하는 요청이 들어왔습니다. 다시 시도해 주세요.", cause);
+                "동시에 수상팀을 정하거나 취소하는 요청이 들어왔습니다. 다시 시도해 주세요.", cause);
     }
 
     public static AwardException resultForbidden() {

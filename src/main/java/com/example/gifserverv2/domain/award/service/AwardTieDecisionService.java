@@ -66,7 +66,7 @@ public class AwardTieDecisionService {
         return resultService.buildResult(type, grade, ranking, baseWinners);
     }
 
-    // 투표를 다시 열거나 수상팀을 확정하는 처리와 겹치지 않게 설정 행을 먼저 잠근다.
+    // 투표를 다시 열거나 수상팀을 확정하는 처리, 다른 결정·취소와 겹치지 않게 설정 행을 먼저 잠근다.
     // 설정을 저장한 적이 없으면 잠글 행이 없으므로 기본값 행을 만든다. 동시에 만들면 한쪽이 PK 충돌로 409가 된다
     private AwardSettingJpaEntity lockSetting() {
         return settingRepository.findByIdForUpdate(AwardSettingJpaEntity.SINGLETON_ID)
@@ -76,7 +76,13 @@ public class AwardTieDecisionService {
     @Transactional
     public void cancelDecision(AuthenticatedUser user, AwardType type, Integer grade) {
         requireMaster(user);
-        tieDecisionRepository.deleteByTypeAndGrade(type, AwardGrades.validate(grade));
+        int validGrade = AwardGrades.validate(grade);
+        try {
+            lockSetting();
+            tieDecisionRepository.deleteByTypeAndGrade(type, validGrade);
+        } catch (DataIntegrityViolationException | PessimisticLockingFailureException e) {
+            throw AwardException.tieDecisionConflict(e);
+        }
     }
 
     /** 투표를 다시 열면 동점이 달라질 수 있어 정해 둔 수상팀을 모두 지운다. 설정 행을 잠근 트랜잭션에 합류한다. */
