@@ -27,6 +27,7 @@ public class AwardSettingService {
 
     private final AwardSettingJpaRepository settingRepository;
     private final AwardResultService resultService;
+    private final AwardTieDecisionService tieDecisionService;
     private final Clock clock;
     private final EntityManager entityManager;
 
@@ -41,8 +42,7 @@ public class AwardSettingService {
      */
     @Transactional(readOnly = true)
     public AwardSettingJpaEntity loadOrDefault() {
-        return settingRepository.findById(AwardSettingJpaEntity.SINGLETON_ID)
-                .orElseGet(AwardSettingJpaEntity::defaults);
+        return settingRepository.findOrDefault();
     }
 
     /**
@@ -79,7 +79,7 @@ public class AwardSettingService {
             }
             // 투표를 다시 열면 동점이 달라질 수 있어 정해 둔 수상팀을 지운다
             if (!setting.isVotingEnded(now)) {
-                resultService.clearTieDecisions();
+                tieDecisionService.clearAll();
             }
             return GetAwardSettingResponse.from(setting, now);
         } catch (DataIntegrityViolationException | PessimisticLockingFailureException e) {
