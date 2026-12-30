@@ -132,7 +132,8 @@ public class AwardSettingController {
             @ApiResponse(responseCode = "204", description = "취소 성공"),
             @ApiResponse(responseCode = "400", description = "type·grade 누락, type이 POPULAR·WORST가 아님, grade가 1·2가 아님(`INVALID_GRADE`)"),
             @ApiResponse(responseCode = "401", description = "로그인하지 않음"),
-            @ApiResponse(responseCode = "403", description = "관리자가 아님(학생·외부 사용자), MASTER가 아닌 관리자(`RESULT_FORBIDDEN`)")
+            @ApiResponse(responseCode = "403", description = "관리자가 아님(학생·외부 사용자), MASTER가 아닌 관리자(`RESULT_FORBIDDEN`)"),
+            @ApiResponse(responseCode = "409", description = "동시에 들어온 결정·취소 요청(`TIE_DECISION_CONFLICT`)")
     })
     @PreAuthorize("hasRole('ADMIN')")
     @DeleteMapping("/result/winner")

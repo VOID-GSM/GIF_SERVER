@@ -109,6 +109,7 @@ public class AwardSettingJpaEntity {
         return now.isAfter(getEffectiveEndAt(now).plus(WINNER_FINALIZE_GRACE));
     }
 
+    /** 수상팀을 확정했는지의 유일한 기준. 저장한 수상팀이 있는지로 판단하지 않는다 (#485) */
     public boolean isWinnerFinalized(AwardType type) {
         return switch (type) {
             case POPULAR -> popularFinalizedAt != null;

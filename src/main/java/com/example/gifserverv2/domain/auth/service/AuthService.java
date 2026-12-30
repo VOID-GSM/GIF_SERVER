@@ -265,7 +265,8 @@ public class AuthService {
     /**
      * APP_ADMIN_EMAILS에서 빠진 학생 이메일 계정에 남은 선생님 권한을 회수한다.
      * 목록은 재기동해야 바뀌므로 기동할 때 부르면 다음 DataGSM 로그인을 기다리지 않는다.
-     * 테스트 계정은 학번·학년 없이 저장되므로 refresh token 을 폐기해, DataGSM으로 다시 로그인해 학번·학년과 역할을 받게 한다.
+     * 테스트 계정은 학번·학년 없이 저장돼 학년으로 역할을 정할 수 없으므로 USER 로 되돌리고 refresh token 을 폐기한다.
+     * DataGSM으로 다시 로그인하면 학번·학년과 그에 맞는 역할(3학년은 EXTERNAL)을 받는다.
      */
     @Transactional
     public int revokeRemovedAdminTestAccounts() {
@@ -273,10 +274,9 @@ public class AuthService {
                 .filter(this::isRemovedAdminTestAccount)
                 .toList();
         for (UserEntity user : removed) {
-            Role role = "3".equals(user.getGrade()) ? Role.EXTERNAL : Role.USER;
-            log.warn("[AdminTest] Revoking teacher role of student account removed from APP_ADMIN_EMAILS: userId={}, email='{}', role={}",
-                    user.getId(), user.getEmail(), role);
-            user.revokeAdminRole(role);
+            log.warn("[AdminTest] Revoking teacher role of student account removed from APP_ADMIN_EMAILS: userId={}, email='{}'",
+                    user.getId(), user.getEmail());
+            user.revokeAdminRole(Role.USER);
         }
         // 토큰 폐기는 영속성 컨텍스트를 비우므로 모든 계정의 역할 변경을 끝낸 뒤 한다
         for (UserEntity user : removed) {

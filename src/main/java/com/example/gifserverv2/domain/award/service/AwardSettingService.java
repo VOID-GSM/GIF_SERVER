@@ -42,7 +42,7 @@ public class AwardSettingService {
      */
     @Transactional(readOnly = true)
     public AwardSettingJpaEntity loadOrDefault() {
-        return settingRepository.findOrDefault();
+        return resultService.loadSettingOrDefault();
     }
 
     /**
@@ -112,12 +112,13 @@ public class AwardSettingService {
 
     // 투표가 끝난 뒤에는 순위 투표·팀 구성 변경으로 공개한 수상팀이 바뀌지 않도록 저장한다 (#449)
     // 투표가 끝나기 전이나 종료 직후 유예 동안 저장하면 중간 순위·늦게 커밋된 표가 빠진 순위가 최종 결과로 굳으므로,
-    // 그동안은 저장하지 않고 실시간 순위를 보여 준다
+    // 그동안은 저장하지 않고 실시간 순위를 보여 준다. 확정한 수상팀은 공개를 끄거나 투표를 다시 열 때만 지운다
+    // (종료 시각을 유예 안쪽 과거로 고쳐도 확정한 수상팀은 그대로 두고, 확정하기 전이면 유예 뒤 스케줄러가 확정한다)
     private void syncWinnerSnapshot(AwardSettingJpaEntity setting, AwardType type, LocalDateTime now) {
-        if (setting.isPublished(type) && setting.isWinnerFinalizable(now)) {
-            resultService.snapshotWinnersIfAbsent(setting, type, now);
-        } else {
+        if (!setting.isPublished(type) || !setting.isVotingEnded(now)) {
             resultService.clearWinnerSnapshot(setting, type);
+        } else if (setting.isWinnerFinalizable(now)) {
+            resultService.snapshotWinnersIfAbsent(setting, type, now);
         }
     }
 
