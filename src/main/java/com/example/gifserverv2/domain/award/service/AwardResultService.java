@@ -121,8 +121,7 @@ public class AwardResultService {
         if (!setting.isWinnerFinalized(type)) {
             return ranking.winnerProjectIds().stream().sorted().toList();
         }
-        return snapshotRepository.findByTypeOrderByGradeAscProjectIdAsc(type).stream()
-                .filter(winner -> winner.getGrade() == grade)
+        return snapshotRepository.findByTypeAndGradeOrderByProjectIdAsc(type, grade).stream()
                 .map(AwardWinnerSnapshotJpaEntity::getProjectId)
                 .toList();
     }
