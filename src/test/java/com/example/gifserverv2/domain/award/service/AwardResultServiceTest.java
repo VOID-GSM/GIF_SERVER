@@ -409,6 +409,26 @@ class AwardResultServiceTest {
     }
 
     @Test
+    void 투표_종료_직후에_공개하면_유예가_지날_때까지_확정하지_않고_늦게_저장된_표도_센다() {
+        LocalDateTime now = LocalDateTime.now();
+        votes(AwardType.POPULAR, 1, a.projectId(), 2, AccountType.STUDENT);
+        votes(AwardType.POPULAR, 1, b.projectId(), 1, AccountType.STUDENT);
+        endVotingWithoutPatch(now.minusSeconds(5));
+
+        publish(true);
+        settingService.finalizePublishedWinners();
+        assertThat(snapshotRepository.count()).isZero();
+
+        votes(AwardType.POPULAR, 1, b.projectId(), 2, AccountType.STUDENT);
+        assertThat(publishedProjectIds()).containsExactly(b.projectId());
+
+        endVotingWithoutPatch(now.minusMinutes(1));
+        settingService.finalizePublishedWinners();
+        assertThat(snapshotRepository.count()).isEqualTo(1);
+        assertThat(publishedProjectIds()).containsExactly(b.projectId());
+    }
+
+    @Test
     void 공개하지_않은_상은_투표가_끝나도_확정하지_않는다() {
         votes(AwardType.POPULAR, 1, a.projectId(), 1, AccountType.STUDENT);
 

@@ -9,6 +9,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 
 /**
@@ -24,6 +25,7 @@ import java.time.LocalDateTime;
 public class AwardSettingJpaEntity {
 
     public static final Long SINGLETON_ID = 1L;
+    public static final Duration WINNER_FINALIZE_GRACE = Duration.ofSeconds(30);
 
     @Id
     @Column(name = "id")
@@ -93,6 +95,11 @@ public class AwardSettingJpaEntity {
 
     public boolean isVotingEnded(LocalDateTime now) {
         return now.isAfter(getEffectiveEndAt(now));
+    }
+
+    /** 종료 직전에 기간 검사를 통과한 투표가 커밋될 시간을 두고, 종료 뒤 유예가 지나야 수상팀을 확정한다 */
+    public boolean isWinnerFinalizable(LocalDateTime now) {
+        return now.isAfter(getEffectiveEndAt(now).plus(WINNER_FINALIZE_GRACE));
     }
 
     /** 실제로 적용되는 투표 시작 시각. 저장되지 않았으면 기본값 */
