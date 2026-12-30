@@ -62,7 +62,7 @@ public class AwardResultService {
         }
         int validGrade = AwardGrades.validate(grade);
         AwardRanking ranking = rank(type, validGrade);
-        return buildResult(type, validGrade, ranking, findBaseWinnerIds(loadSettingOrDefault(), type, validGrade, ranking));
+        return buildResult(type, validGrade, ranking, findBaseWinners(loadSettingOrDefault(), type, validGrade, ranking));
     }
 
     /**
