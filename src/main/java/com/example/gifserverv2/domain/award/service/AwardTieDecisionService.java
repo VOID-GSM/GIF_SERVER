@@ -39,14 +39,16 @@ public class AwardTieDecisionService {
         LocalDateTime now = LocalDateTime.now(clock);
 
         AwardRanking ranking;
+        List<Long> baseWinners;
         try {
             AwardSettingJpaEntity setting = lockSetting();
             if (!setting.isWinnerFinalizable(now)) {
                 throw AwardException.votingNotEnded();
             }
-            // 동점 판정과 응답에 같은 순위를 써서 순위 계산을 한 번만 한다
+            // 동점 판정과 응답에 같은 순위·기본 수상팀을 써서 순위 계산과 확정한 수상팀 조회를 한 번만 한다
             ranking = resultService.rank(type, grade);
-            List<Long> tiedProjectIds = resultService.findTiedProjectIds(type, grade, ranking);
+            baseWinners = resultService.findBaseWinnerIds(setting, type, grade, ranking);
+            List<Long> tiedProjectIds = AwardResultService.tiedProjectIds(baseWinners);
             if (tiedProjectIds.isEmpty()) {
                 throw AwardException.notTied();
             }
@@ -61,7 +63,7 @@ public class AwardTieDecisionService {
         } catch (DataIntegrityViolationException | PessimisticLockingFailureException e) {
             throw AwardException.tieDecisionConflict(e);
         }
-        return resultService.buildResult(type, grade, ranking);
+        return resultService.buildResult(type, grade, ranking, baseWinners);
     }
 
     // 투표를 다시 열거나 수상팀을 확정하는 처리와 겹치지 않게 설정 행을 먼저 잠근다.
