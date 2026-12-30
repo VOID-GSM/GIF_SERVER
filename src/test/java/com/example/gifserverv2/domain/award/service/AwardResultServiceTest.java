@@ -36,7 +36,10 @@ import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -70,6 +73,7 @@ class AwardResultServiceTest {
     @Autowired ProjectMemberRepository memberRepository;
     @Autowired UserRepository userRepository;
     @Autowired ScoreNoticeRepository noticeRepository;
+    @Autowired PlatformTransactionManager transactionManager;
 
     private final AuthenticatedUser admin = teacher(1L, AdminRole.MASTER);
     private final AtomicLong voterSeq = new AtomicLong(10_000);
@@ -426,6 +430,29 @@ class AwardResultServiceTest {
         settingService.finalizePublishedWinners();
         assertThat(snapshotRepository.count()).isEqualTo(1);
         assertThat(publishedProjectIds()).containsExactly(b.projectId());
+    }
+
+    @Test
+    void 확정할지_먼저_읽은_뒤_비공개로_바뀌면_확정하지_않고_바뀐_설정을_덮어쓰지_않는다() {
+        LocalDateTime now = LocalDateTime.now();
+        votes(AwardType.POPULAR, 1, a.projectId(), 1, AccountType.STUDENT);
+        period(now.minusHours(1), now.plusHours(1));
+        publish(true);
+        endVotingWithoutPatch(now.minusMinutes(1));
+
+        TransactionTemplate outer = new TransactionTemplate(transactionManager);
+        TransactionTemplate inner = new TransactionTemplate(transactionManager);
+        inner.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        outer.executeWithoutResult(status -> {
+            assertThat(settingRepository.findById(AwardSettingJpaEntity.SINGLETON_ID)).isPresent();
+            inner.executeWithoutResult(innerStatus -> publish(false));
+            settingService.finalizePublishedWinners();
+        });
+
+        AwardSettingJpaEntity setting = settingRepository.findAll().get(0);
+        assertThat(setting.isPublished(AwardType.POPULAR)).isFalse();
+        assertThat(setting.isWinnerFinalized(AwardType.POPULAR)).isFalse();
+        assertThat(snapshotRepository.count()).isZero();
     }
 
     @Test
