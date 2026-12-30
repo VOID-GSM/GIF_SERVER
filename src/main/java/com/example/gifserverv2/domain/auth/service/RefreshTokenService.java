@@ -137,6 +137,14 @@ public class RefreshTokenService {
     }
 
     /**
+     * 이 사용자의 살아 있는 refresh token 을 모두 폐기한다. 영속성 컨텍스트를 비우므로 엔티티 변경을 끝낸 뒤 부른다.
+     */
+    @Transactional
+    public int revokeAll(Long userId, RefreshTokenRevokeReason reason) {
+        return refreshTokenRepository.revokeAllActiveByUserId(userId, LocalDateTime.now(clock), reason);
+    }
+
+    /**
      * 이 기기의 refresh token 을 폐기한다. 없거나 이미 폐기된 토큰이면 아무것도 하지 않는다.
      */
     @Transactional

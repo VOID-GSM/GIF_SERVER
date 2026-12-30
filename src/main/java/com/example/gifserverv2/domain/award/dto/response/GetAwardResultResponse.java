@@ -13,7 +13,7 @@ public record GetAwardResultResponse(
         int grade,
         @Schema(description = "집계에 들어간 표 수", example = "30")
         int totalVotes,
-        @Schema(description = "수상팀 프로젝트 ID. 표가 없으면 빈 배열. 공동 수상이면 여러 개, 동점에서 MASTER가 정했으면 그 팀 하나", example = "[12]")
+        @Schema(description = "수상팀 프로젝트 ID. 투표가 끝나 확정한 수상팀이 있으면 그 팀들, 없으면 지금 순위의 1위. 표가 없으면 빈 배열. 공동 수상이면 여러 개, 동점에서 MASTER가 정했으면 그 팀 하나", example = "[12]")
         List<Long> winnerProjectIds,
         @Schema(description = "인기상에서 최다 득표가 동점이었고 선생님 심사 결과로 수상팀이 정해졌으면 true. 워스트상은 항상 false", example = "false")
         boolean decidedByJudging,

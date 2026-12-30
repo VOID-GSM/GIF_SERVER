@@ -63,17 +63,14 @@ public class AwardResultService {
         int validGrade = AwardGrades.validate(grade);
         AwardRanking ranking = rank(type, validGrade);
 
-        List<Long> tiedProjectIds = findTiedProjectIds(type, validGrade, ranking);
+        // 수상팀·동점 팀·winner 표시는 확정한 수상팀이 있으면 그것을, 없으면 지금 순위를 같이 기준으로 쓴다
+        List<Long> baseWinners = findBaseWinnerIds(type, validGrade, ranking);
+        List<Long> tiedProjectIds = baseWinners.size() > 1 ? baseWinners : List.of();
         Long decidedProjectId = tieDecisionRepository.findByTypeAndGrade(type, validGrade)
                 .map(AwardTieDecisionJpaEntity::getProjectId)
                 .filter(tiedProjectIds::contains)
                 .orElse(null);
-        List<Long> winners = decidedProjectId != null
-                ? List.of(decidedProjectId)
-                : ranking.entries().stream()
-                        .map(entry -> entry.item().getId())
-                        .filter(ranking::isWinner)
-                        .toList();
+        List<Long> winners = decidedProjectId != null ? List.of(decidedProjectId) : baseWinners;
         List<GetAwardResultEntryResponse> entries = ranking.entries().stream()
                 .map(entry -> toResultEntry(ranking, entry, winners.contains(entry.item().getId())))
                 .toList();
@@ -109,14 +106,19 @@ public class AwardResultService {
     }
 
     private List<Long> findTiedProjectIds(AwardType type, int grade, AwardRanking ranking) {
+        List<Long> winners = findBaseWinnerIds(type, grade, ranking);
+        return winners.size() > 1 ? winners : List.of();
+    }
+
+    // 동점 결정을 반영하기 전의 수상팀. 확정한 수상팀이 있으면 그 학년 팀들을, 없으면 지금 순위의 1위를 projectId 순으로 돌려준다
+    private List<Long> findBaseWinnerIds(AwardType type, int grade, AwardRanking ranking) {
         List<AwardWinnerSnapshotJpaEntity> snapshot = snapshotRepository.findByTypeOrderByGradeAscProjectIdAsc(type);
-        List<Long> winners = snapshot.isEmpty()
+        return snapshot.isEmpty()
                 ? ranking.winnerProjectIds().stream().sorted().toList()
                 : snapshot.stream()
                         .filter(winner -> winner.getGrade() == grade)
                         .map(AwardWinnerSnapshotJpaEntity::getProjectId)
                         .toList();
-        return winners.size() > 1 ? winners : List.of();
     }
 
     // 결정한 뒤 순위 투표 등으로 동점이 풀렸거나 정한 팀이 동점에서 빠졌으면 적용하지 않는다
