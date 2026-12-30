@@ -462,6 +462,9 @@ public class SchemaPatchRunner implements ApplicationRunner {
             new ColumnSpec("form_field", "allowed_extensions", "VARCHAR(200) NULL"),
             new ColumnSpec("user_item", "created_at", "DATETIME(6) NULL"),
             new ColumnSpec("form_submit", "deadline_complied_override", "TINYINT(1) NULL"),
+            // #497 전에는 제출을 수정하면 submitted_at 을 덮어써서, 기존 행의 submitted_at 이 마지막 수정 시각이다
+            new ColumnSpec("form_submit", "last_modified_at", "DATETIME(6) NULL",
+                    "UPDATE form_submit SET last_modified_at = submitted_at WHERE last_modified_at IS NULL"),
             new ColumnSpec("form_field_answer", "project_id", "BIGINT NULL",
                     "UPDATE form_field_answer ffa " +
                             "JOIN form_submit fs ON ffa.form_submit_id = fs.id " +
