@@ -14,6 +14,7 @@ import com.example.gifserverv2.domain.retrospective.dto.response.GetRetrospectiv
 import com.example.gifserverv2.domain.retrospective.dto.response.ListRetrospectiveResponse;
 import com.example.gifserverv2.domain.retrospective.entity.CommentReportReason;
 import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveCategory;
+import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveCommentReportJpaEntity;
 import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveVisibility;
 import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveCommentJpaRepository;
 import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveCommentLikeJpaRepository;
@@ -289,15 +290,29 @@ class RetrospectiveEngagementTest {
             assertThat(reported.reportCount()).isEqualTo(2);
             assertThat(reported.reports())
                     .extracting(GetReportedCommentResponse.CommentReport::reporterId,
+                            GetReportedCommentResponse.CommentReport::reporterName,
                             GetReportedCommentResponse.CommentReport::reason, GetReportedCommentResponse.CommentReport::detail)
-                    .containsExactly(tuple(otherId, CommentReportReason.ABUSE, null),
-                            tuple(authorId, CommentReportReason.OTHER, "내용"));
+                    .containsExactly(tuple(otherId, "다른독자", CommentReportReason.ABUSE, null),
+                            tuple(authorId, "글쓴이", CommentReportReason.OTHER, "내용"));
         });
 
         adminService.delete(first);
         assertThat(adminService.getReportedComments(1, 20).content())
                 .extracting(GetReportedCommentResponse::id).containsExactly(second);
         assertStatus(() -> adminService.unhide(first), HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void 신고자를_찾을_수_없으면_신고자_이름은_null이다() {
+        Long commentId = comment(readerId, "댓글");
+        report(otherId, commentId);
+        reportRepository.save(new RetrospectiveCommentReportJpaEntity(commentId, 9999L, CommentReportReason.SPAM, null));
+
+        assertThat(adminService.getReportedComments(1, 20).content()).singleElement()
+                .satisfies(reported -> assertThat(reported.reports())
+                        .extracting(GetReportedCommentResponse.CommentReport::reporterId,
+                                GetReportedCommentResponse.CommentReport::reporterName)
+                        .containsExactly(tuple(9999L, null), tuple(otherId, "다른독자")));
     }
 
     @Test
