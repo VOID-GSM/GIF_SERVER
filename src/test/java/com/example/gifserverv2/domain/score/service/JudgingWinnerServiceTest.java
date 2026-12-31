@@ -126,6 +126,14 @@ class JudgingWinnerServiceTest {
         assertThat(findWinnerProjectIds(1)).containsExactly(b);
     }
 
+    @Test
+    void 공지를_읽을_수_없으면_실시간_순위를_쓴다() {
+        vote(1L, 1, 1, b);
+        noticeRepository.save(new ScoreNotice(true, Instant.now(), "{broken", 1L));
+
+        assertThat(findWinnerProjectIds(1)).containsExactly(b);
+    }
+
     private Set<Long> findWinnerProjectIds(int grade) {
         return service.findWinnerProjectIds(grade, service.findAnnouncedRanking(),
                 projectRepository.findByGrade(grade), teacherRankVoteService.tallyByProject(grade));

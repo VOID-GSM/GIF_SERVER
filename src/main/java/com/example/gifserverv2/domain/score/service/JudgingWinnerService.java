@@ -2,8 +2,11 @@ package com.example.gifserverv2.domain.score.service;
 
 import com.example.gifserverv2.domain.project.entity.Project;
 import com.example.gifserverv2.domain.score.dto.response.GetScoreSummaryResponse;
+import com.example.gifserverv2.domain.score.entity.ScoreNotice;
+import com.example.gifserverv2.domain.score.exception.ScoreException;
 import com.example.gifserverv2.domain.score.repository.ScoreNoticeRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,6 +17,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class JudgingWinnerService {
@@ -23,11 +27,23 @@ public class JudgingWinnerService {
     private final ScoreNoticeRepository scoreNoticeRepository;
     private final ScoreNoticeSnapshotReader snapshotReader;
 
+    /**
+     * 마지막 성적 공지의 순위. 공지를 읽지 못하면 인기상 집계까지 멈추지 않도록 빈 목록을 돌려줘 실시간 순위를 쓰게 한다.
+     */
     @Transactional(readOnly = true)
     public List<GetScoreSummaryResponse> findAnnouncedRanking() {
         return scoreNoticeRepository.findTopByOrderByPublishedAtDesc()
-                .map(snapshotReader::readRanked)
+                .map(this::readRankedOrEmpty)
                 .orElse(List.of());
+    }
+
+    private List<GetScoreSummaryResponse> readRankedOrEmpty(ScoreNotice notice) {
+        try {
+            return snapshotReader.readRanked(notice);
+        } catch (ScoreException e) {
+            log.error("Failed to parse score notice snapshot, falling back to live judging ranks: noticeId={}", notice.getId(), e);
+            return List.of();
+        }
     }
 
     /**
