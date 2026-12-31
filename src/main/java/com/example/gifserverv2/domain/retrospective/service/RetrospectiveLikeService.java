@@ -2,6 +2,7 @@ package com.example.gifserverv2.domain.retrospective.service;
 
 import com.example.gifserverv2.domain.engagement.dto.response.LikeResponse;
 import com.example.gifserverv2.domain.retrospective.entity.Retrospective;
+import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveCommentJpaEntity;
 import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveCommentLikeJpaEntity;
 import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveLikeJpaEntity;
 import com.example.gifserverv2.domain.retrospective.exception.RetrospectiveException;
@@ -22,6 +23,7 @@ public class RetrospectiveLikeService {
     private final RetrospectiveLikeJpaRepository likeRepository;
     private final RetrospectiveCommentJpaRepository commentRepository;
     private final RetrospectiveCommentLikeJpaRepository commentLikeRepository;
+    private final RetrospectiveReactionNotifier reactionNotifier;
 
     @Transactional
     public LikeResponse toggleLike(Long userId, Long retrospectiveId) {
@@ -33,6 +35,7 @@ public class RetrospectiveLikeService {
         if (liked) {
             likeRepository.save(new RetrospectiveLikeJpaEntity(retrospectiveId, userId));
             retrospective.increaseLikeCount();
+            reactionNotifier.notifyLiked(retrospective, userId);
         } else {
             likeRepository.deleteByRetrospectiveIdAndUserId(retrospectiveId, userId);
             retrospective.decreaseLikeCount();
@@ -43,13 +46,14 @@ public class RetrospectiveLikeService {
     @Transactional
     public LikeResponse toggleCommentLike(Long userId, Long retrospectiveId, Long commentId) {
         accessGuard.lockReadable(userId, retrospectiveId);
-        commentRepository.findById(commentId)
+        RetrospectiveCommentJpaEntity comment = commentRepository.findById(commentId)
                 .filter(c -> c.getRetrospectiveId().equals(retrospectiveId) && c.isVisible())
                 .orElseThrow(RetrospectiveException::commentNotFound);
 
         boolean liked = !commentLikeRepository.existsByCommentIdAndUserId(commentId, userId);
         if (liked) {
             commentLikeRepository.save(new RetrospectiveCommentLikeJpaEntity(commentId, userId));
+            reactionNotifier.notifyCommentLiked(comment, userId);
         } else {
             commentLikeRepository.deleteByCommentIdAndUserId(commentId, userId);
         }

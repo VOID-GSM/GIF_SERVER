@@ -1,5 +1,9 @@
 package com.example.gifserverv2.domain.retrospective.service;
 
+import org.springframework.test.context.event.RecordApplicationEvents;
+import org.springframework.test.context.event.ApplicationEvents;
+import com.example.gifserverv2.domain.push.event.PushAfterCommitEvent;
+import com.example.gifserverv2.domain.push.entity.PushMessageTemplate;
 import com.example.gifserverv2.global.file.FileStorageService;
 import com.example.gifserverv2.domain.engagement.dto.response.LikeResponse;
 import com.example.gifserverv2.domain.retrospective.dto.request.CreateCommentReportRequest;
@@ -63,8 +67,10 @@ import static org.assertj.core.api.Assertions.tuple;
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
 @Import({RetrospectiveService.class, RetrospectiveLikeService.class, RetrospectiveCommentService.class,
-        AdminRetrospectiveCommentService.class, RetrospectiveAccessGuard.class, PublicProfileGuard.class})
+        AdminRetrospectiveCommentService.class, RetrospectiveAccessGuard.class, PublicProfileGuard.class,
+        RetrospectiveReactionNotifier.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
+@RecordApplicationEvents
 class RetrospectiveEngagementTest {
 
     private static final AuthenticatedUser VOID = caller(Role.ADMIN, AdminRole.VOID);
@@ -80,6 +86,7 @@ class RetrospectiveEngagementTest {
     @Autowired RetrospectiveCommentLikeJpaRepository commentLikeRepository;
     @Autowired RetrospectiveCommentReportJpaRepository reportRepository;
     @Autowired UserRepository userRepository;
+    @Autowired ApplicationEvents events;
 
     private Long authorId;
     private Long readerId;
@@ -127,6 +134,59 @@ class RetrospectiveEngagementTest {
     private List<Long> likeSortedIds() {
         return retrospectiveService.getList(authorId, null, null, RetrospectiveSort.LIKE, false, false, PageRequest.of(0, 20))
                 .getContent().stream().map(ListRetrospectiveResponse::id).toList();
+    }
+
+    private List<PushAfterCommitEvent> pushes() {
+        return events.stream(PushAfterCommitEvent.class).toList();
+    }
+
+    @Test
+    void 남이_내_기록에_좋아요를_누르면_작성자에게_알리고_본인_좋아요와_취소는_알리지_않는다() {
+        likeService.toggleLike(authorId, postId);
+        assertThat(pushes()).isEmpty();
+
+        likeService.toggleLike(readerId, postId);
+        likeService.toggleLike(readerId, postId);
+        likeService.toggleLike(readerId, postId);
+
+        assertThat(pushes()).singleElement().satisfies(push -> {
+            assertThat(push.userIds()).containsExactly(authorId);
+            assertThat(push.template()).isEqualTo(PushMessageTemplate.RETROSPECTIVE_LIKED);
+            assertThat(push.body()).isEqualTo("독자 님이 '회고' 활동 기록에 좋아요를 눌렀습니다.");
+            assertThat(push.targetUrl()).isEqualTo("/retrospective/" + postId);
+        });
+    }
+
+    @Test
+    void 남이_댓글을_달면_기록_작성자에게_알리고_내_글에_단_댓글은_알리지_않는다() {
+        comment(authorId, "내 댓글");
+        assertThat(pushes()).isEmpty();
+
+        comment(readerId, "  정리가\n잘 되어 있네요  ");
+
+        assertThat(pushes()).singleElement().satisfies(push -> {
+            assertThat(push.userIds()).containsExactly(authorId);
+            assertThat(push.template()).isEqualTo(PushMessageTemplate.RETROSPECTIVE_COMMENTED);
+            assertThat(push.body()).isEqualTo("독자 님이 '회고' 활동 기록에 댓글을 남겼습니다: 정리가 잘 되어 있네요");
+            assertThat(push.targetUrl()).isEqualTo("/retrospective/" + postId);
+        });
+    }
+
+    @Test
+    void 남이_내_댓글에_좋아요를_누르면_댓글_작성자에게_알린다() {
+        Long commentId = comment(readerId, "댓글");
+        events.clear();
+
+        likeService.toggleCommentLike(readerId, postId, commentId);
+        assertThat(pushes()).isEmpty();
+
+        likeService.toggleCommentLike(otherId, postId, commentId);
+        assertThat(pushes()).singleElement().satisfies(push -> {
+            assertThat(push.userIds()).containsExactly(readerId);
+            assertThat(push.template()).isEqualTo(PushMessageTemplate.RETROSPECTIVE_COMMENT_LIKED);
+            assertThat(push.body()).isEqualTo("다른독자 님이 내 댓글에 좋아요를 눌렀습니다: 댓글");
+            assertThat(push.targetUrl()).isEqualTo("/retrospective/" + postId);
+        });
     }
 
     @Test

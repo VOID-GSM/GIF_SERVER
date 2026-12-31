@@ -40,6 +40,7 @@ public class RetrospectiveCommentService {
     private final RetrospectiveCommentLikeJpaRepository commentLikeRepository;
     private final RetrospectiveCommentReportJpaRepository reportRepository;
     private final UserRepository userRepository;
+    private final RetrospectiveReactionNotifier reactionNotifier;
 
     /** lastId 보다 먼저 쓴 댓글을 최신순으로 준다. lastId 가 null 이면 가장 최근 댓글부터다. */
     @Transactional(readOnly = true)
@@ -66,6 +67,7 @@ public class RetrospectiveCommentService {
         UserEntity author = userRepository.findById(userId).orElseThrow(RetrospectiveException::userNotFound);
         RetrospectiveCommentJpaEntity saved = commentRepository.save(new RetrospectiveCommentJpaEntity(
                 retrospectiveId, userId, authorNameOf(author), request.content().trim()));
+        reactionNotifier.notifyCommented(retrospectiveId, saved);
         return GetRetrospectiveCommentResponse.from(saved, author, userId, 0, false);
     }
 
