@@ -527,6 +527,10 @@ public class SchemaPatchRunner implements ApplicationRunner {
             new ColumnSpec("notice", "tagged_all_teachers", "TINYINT(1) NOT NULL DEFAULT 0"),
             new ColumnSpec("notice", "teacher_only", "TINYINT(1) NOT NULL DEFAULT 0"),
             new ColumnSpec("project_comment", "deleted_at", "DATETIME(6) NULL"),
+            // 인기순 정렬용 좋아요 수 (#528). 매번 좋아요 테이블 기준으로 다시 맞춘다
+            new ColumnSpec("retrospective_post", "like_count", "BIGINT NOT NULL DEFAULT 0",
+                    "UPDATE retrospective_post SET like_count = " +
+                            "(SELECT COUNT(*) FROM retrospective_like l WHERE l.retrospective_id = retrospective_post.id)"),
             new ColumnSpec("users", "major", "VARCHAR(50) NULL"),
             new ColumnSpec("users", "profile_image_url", "VARCHAR(500) NULL"),
             new ColumnSpec("retrospective_post", "thumbnail_url", "VARCHAR(500) NULL"),
