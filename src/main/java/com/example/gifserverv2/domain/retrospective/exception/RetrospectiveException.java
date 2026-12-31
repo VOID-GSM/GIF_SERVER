@@ -37,6 +37,10 @@ public class RetrospectiveException extends ResponseStatusException {
         return new RetrospectiveException(HttpStatus.NOT_FOUND, "댓글을 찾을 수 없습니다.");
     }
 
+    public static RetrospectiveException likeUsersForbidden() {
+        return new RetrospectiveException(HttpStatus.FORBIDDEN, "본인이 쓴 글의 좋아요 목록만 볼 수 있습니다.");
+    }
+
     public static RetrospectiveException commentForbidden() {
         return new RetrospectiveException(HttpStatus.FORBIDDEN, "댓글을 삭제할 권한이 없습니다.");
     }

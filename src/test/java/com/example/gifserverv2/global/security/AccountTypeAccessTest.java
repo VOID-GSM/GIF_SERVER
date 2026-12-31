@@ -1,5 +1,6 @@
 package com.example.gifserverv2.global.security;
 
+import com.example.gifserverv2.domain.engagement.service.ProjectLikeUserService;
 import com.example.gifserverv2.domain.ai.service.AiSummaryService;
 import com.example.gifserverv2.domain.assessment.catchase.controller.CatChaseController;
 import com.example.gifserverv2.domain.assessment.catchase.service.CatChaseService;
@@ -79,6 +80,7 @@ class AccountTypeAccessTest {
     @MockitoBean ProjectNoteService projectNoteService;
     @MockitoBean ProjectLinkService projectLinkService;
     @MockitoBean ProjectEngagementService engagementService;
+    @MockitoBean ProjectLikeUserService projectLikeUserService;
     @MockitoBean AdminFormService adminFormService;
     @MockitoBean ClientFormService clientFormService;
     @MockitoBean FormFileService formFileService;

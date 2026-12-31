@@ -18,6 +18,8 @@ public interface ProjectLikeRepository extends JpaRepository<ProjectLike, Long> 
 
     long countByProjectId(Long projectId);
 
+    Page<ProjectLike> findAllByProjectIdOrderByCreatedAtDescIdDesc(Long projectId, Pageable pageable);
+
     @Query("SELECT l.projectId AS projectId, COUNT(l) AS likeCount FROM ProjectLike l " +
             "WHERE l.projectId IN :projectIds GROUP BY l.projectId")
     List<ProjectLikeCount> countByProjectIdIn(@Param("projectIds") Collection<Long> projectIds);

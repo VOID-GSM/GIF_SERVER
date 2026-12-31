@@ -3,6 +3,7 @@ package com.example.gifserverv2.domain.engagement.controller;
 import com.example.gifserverv2.domain.engagement.dto.request.CreateCommentRequest;
 import com.example.gifserverv2.domain.engagement.dto.response.*;
 import com.example.gifserverv2.domain.engagement.service.ProjectEngagementService;
+import com.example.gifserverv2.domain.engagement.service.ProjectLikeUserService;
 import com.example.gifserverv2.domain.user.entity.Role;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
 import io.swagger.v3.oas.annotations.Operation;
@@ -30,6 +31,7 @@ public class ProjectEngagementController {
 
     private final AnonymousViewService anonymousViewService;
     private final ProjectEngagementService engagementService;
+    private final ProjectLikeUserService projectLikeUserService;
 
     @Operation(summary = "프로젝트 반응 요약", description = "로그인한 사용자(외부 사용자 포함)가 호출할 수 있다. 조회수·좋아요 수·댓글 수와 내 좋아요 여부를 반환한다.")
     @ApiResponses({
@@ -118,6 +120,25 @@ public class ProjectEngagementController {
             @Parameter(description = "프로젝트 ID", example = "1") @PathVariable Long projectId
     ) {
         return ResponseEntity.ok(engagementService.toggleLike(projectId, user.userId()));
+    }
+
+    @Operation(summary = "좋아요한 사람 목록 (팀원)", description = """
+            그 프로젝트 팀원만 호출할 수 있다(외부 사용자·팀원이 아닌 학생·선생님은 403). 최근에 누른 순이다.
+            `page`는 1부터(1보다 작으면 1), `size`는 1~50(기본 20, 범위를 벗어나면 가까운 값으로 보정).""")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "조회 성공"),
+            @ApiResponse(responseCode = "401", description = "로그인하지 않음"),
+            @ApiResponse(responseCode = "403", description = "팀원이 아님, 외부 사용자"),
+            @ApiResponse(responseCode = "404", description = "존재하지 않는 프로젝트")
+    })
+    @GetMapping("/likes")
+    public ResponseEntity<GetLikeUserPageResponse> getLikeUsers(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @Parameter(description = "프로젝트 ID", example = "1") @PathVariable Long projectId,
+            @Parameter(description = "페이지 번호 (1부터)", example = "1") @RequestParam(defaultValue = "1") int page,
+            @Parameter(description = "페이지 크기 (1~50)", example = "20") @RequestParam(defaultValue = "20") int size
+    ) {
+        return ResponseEntity.ok(projectLikeUserService.getLikeUsers(user.userId(), projectId, page, size));
     }
 
     @Operation(summary = "좋아요 취소", description = "좋아요를 취소한다. 누르지 않은 상태여도 성공하며 `liked`는 항상 false다.")

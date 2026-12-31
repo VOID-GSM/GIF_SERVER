@@ -1,5 +1,6 @@
 package com.example.gifserverv2.domain.retrospective.controller;
 
+import com.example.gifserverv2.domain.engagement.dto.response.GetLikeUserPageResponse;
 import com.example.gifserverv2.domain.engagement.dto.response.LikeResponse;
 import com.example.gifserverv2.domain.retrospective.dto.request.CreateCommentReportRequest;
 import com.example.gifserverv2.domain.retrospective.dto.request.CreateRetrospectiveCommentRequest;
@@ -7,6 +8,7 @@ import com.example.gifserverv2.domain.retrospective.dto.response.GetRetrospectiv
 import com.example.gifserverv2.domain.retrospective.dto.response.GetRetrospectiveCommentResponse;
 import com.example.gifserverv2.domain.retrospective.service.RetrospectiveCommentService;
 import com.example.gifserverv2.domain.retrospective.service.RetrospectiveLikeService;
+import com.example.gifserverv2.domain.retrospective.service.RetrospectiveLikeUserService;
 import com.example.gifserverv2.domain.user.entity.Role;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
 import io.swagger.v3.oas.annotations.Operation;
@@ -38,6 +40,7 @@ public class RetrospectiveEngagementController {
 
     private final RetrospectiveLikeService likeService;
     private final RetrospectiveCommentService commentService;
+    private final RetrospectiveLikeUserService likeUserService;
 
     @Operation(summary = "활동 기록 좋아요 토글", description = "누르지 않았으면 추가하고, 이미 눌렀으면 취소한다. 내 기록에도 누를 수 있다. 처리 후 상태와 좋아요 수를 반환한다.")
     @ApiResponses({
@@ -52,6 +55,45 @@ public class RetrospectiveEngagementController {
             @Parameter(description = "활동 기록 ID", example = "15") @PathVariable Long retrospectiveId
     ) {
         return ResponseEntity.ok(likeService.toggleLike(user.userId(), retrospectiveId));
+    }
+
+    @Operation(summary = "활동 기록 좋아요한 사람 목록 (작성자)", description = """
+            기록 작성자만 호출할 수 있다. 최근에 누른 순이다.
+            `page`는 1부터(1보다 작으면 1), `size`는 1~50(기본 20, 범위를 벗어나면 가까운 값으로 보정).""")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "조회 성공"),
+            @ApiResponse(responseCode = "401", description = "로그인하지 않음"),
+            @ApiResponse(responseCode = "403", description = "작성자가 아님, 외부 사용자"),
+            @ApiResponse(responseCode = "404", description = "기록이 없거나 임시 저장 기록")
+    })
+    @GetMapping("/likes")
+    public ResponseEntity<GetLikeUserPageResponse> getLikeUsers(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @Parameter(description = "활동 기록 ID", example = "15") @PathVariable Long retrospectiveId,
+            @Parameter(description = "페이지 번호 (1부터)", example = "1") @RequestParam(defaultValue = "1") int page,
+            @Parameter(description = "페이지 크기 (1~50)", example = "20") @RequestParam(defaultValue = "20") int size
+    ) {
+        return ResponseEntity.ok(likeUserService.getLikeUsers(user.userId(), retrospectiveId, page, size));
+    }
+
+    @Operation(summary = "댓글 좋아요한 사람 목록 (댓글 작성자)", description = """
+            댓글 작성자만 호출할 수 있다. 최근에 누른 순이다.
+            `page`는 1부터(1보다 작으면 1), `size`는 1~50(기본 20, 범위를 벗어나면 가까운 값으로 보정).""")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "조회 성공"),
+            @ApiResponse(responseCode = "401", description = "로그인하지 않음"),
+            @ApiResponse(responseCode = "403", description = "댓글 작성자가 아님, 외부 사용자"),
+            @ApiResponse(responseCode = "404", description = "기록이 없거나 임시 저장 기록, 댓글이 없거나 숨김·삭제됨")
+    })
+    @GetMapping("/comments/{commentId}/likes")
+    public ResponseEntity<GetLikeUserPageResponse> getCommentLikeUsers(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @Parameter(description = "활동 기록 ID", example = "15") @PathVariable Long retrospectiveId,
+            @Parameter(description = "댓글 ID", example = "10") @PathVariable Long commentId,
+            @Parameter(description = "페이지 번호 (1부터)", example = "1") @RequestParam(defaultValue = "1") int page,
+            @Parameter(description = "페이지 크기 (1~50)", example = "20") @RequestParam(defaultValue = "20") int size
+    ) {
+        return ResponseEntity.ok(likeUserService.getCommentLikeUsers(user.userId(), retrospectiveId, commentId, page, size));
     }
 
     @Operation(summary = "활동 기록 댓글 목록", description = """
