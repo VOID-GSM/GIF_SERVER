@@ -3,6 +3,7 @@ package com.example.gifserverv2.domain.score.service;
 import com.example.gifserverv2.domain.award.dto.response.GetAwardWinnerResponse;
 import com.example.gifserverv2.domain.award.entity.AwardType;
 import com.example.gifserverv2.domain.award.service.AwardResultService;
+import com.example.gifserverv2.domain.award.service.AwardSettingService;
 import com.example.gifserverv2.domain.project.entity.Project;
 import com.example.gifserverv2.domain.project.repository.ProjectRepository;
 import com.example.gifserverv2.domain.push.entity.PushMessageTemplate;
@@ -25,7 +26,6 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.core.type.TypeReference;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -43,9 +43,11 @@ public class ScoreNoticeService {
     private final TeacherRankVoteService voteService;
     private final ScoreNoticeRepository scoreNoticeRepository;
     private final ObjectMapper objectMapper;
+    private final ScoreNoticeSnapshotReader snapshotReader;
     private final ApplicationEventPublisher eventPublisher;
     private final UserRepository userRepository;
     private final AwardResultService awardResultService;
+    private final AwardSettingService awardSettingService;
 
 
     @Transactional
@@ -78,6 +80,7 @@ public class ScoreNoticeService {
         } catch (Exception e) {
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "공지 저장 중 오류가 발생했습니다.", e);
         }
+        awardSettingService.refinalizeJudgingAwards();
     }
 
     @Transactional(readOnly = true)
@@ -86,7 +89,7 @@ public class ScoreNoticeService {
         return scoreNoticeRepository.findTopByOrderByPublishedAtDesc()
                 .map(n -> {
                     List<GetAwardWinnerResponse> popular = awardResultService.getPublishedWinners(AwardType.POPULAR);
-                    return new GetScoreNoticeResponse(true, n.getPublishedAt(), readSnapshot(n), popular, worst);
+                    return new GetScoreNoticeResponse(true, n.getPublishedAt(), snapshotReader.read(n), popular, worst);
                 })
                 .orElseGet(() -> new GetScoreNoticeResponse(false, null, List.of(), null, worst));
     }
@@ -103,8 +106,7 @@ public class ScoreNoticeService {
         }
         ScoreNotice notice = scoreNoticeRepository.findTopByOrderByPublishedAtDesc()
                 .orElseThrow(ScoreException::rankNotPublished);
-        return readSnapshot(notice).stream()
-                .filter(s -> s.grade() != null && s.rank() != null && s.totalScore() != null)
+        return snapshotReader.readRanked(notice).stream()
                 .filter(s -> grade == null || grade.equals(s.grade()))
                 .filter(s -> targetRank == null || targetRank.equals(s.rank()))
                 .map(s -> new GetScoreRankResponse(s.rank(), s.teamName(), s.totalScore()))
@@ -127,14 +129,6 @@ public class ScoreNoticeService {
                 .filter(entry -> targetRank == null || entry.rank() == targetRank)
                 .map(entry -> new GetScoreRankResponse(entry.rank(), entry.item().getTeamName(), entry.tally().totalScore()))
                 .toList();
-    }
-
-    private List<GetScoreSummaryResponse> readSnapshot(ScoreNotice notice) {
-        try {
-            return objectMapper.readValue(notice.getSnapshot(), new TypeReference<List<GetScoreSummaryResponse>>(){});
-        } catch (Exception e) {
-            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "공지 데이터 파싱 중 오류가 발생했습니다.", e);
-        }
     }
 
     private static GetScoreSummaryResponse toSummary(int grade, RankedEntry<Project> entry) {

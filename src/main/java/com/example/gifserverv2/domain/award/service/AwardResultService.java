@@ -16,7 +16,9 @@ import com.example.gifserverv2.domain.award.repository.AwardVoteJpaRepository;
 import com.example.gifserverv2.domain.award.repository.AwardWinnerSnapshotJpaRepository;
 import com.example.gifserverv2.domain.project.entity.Project;
 import com.example.gifserverv2.domain.project.repository.ProjectRepository;
+import com.example.gifserverv2.domain.score.dto.response.GetScoreSummaryResponse;
 import com.example.gifserverv2.domain.score.repository.ScoreNoticeRepository;
+import com.example.gifserverv2.domain.score.service.JudgingWinnerService;
 import com.example.gifserverv2.domain.score.service.RankedEntry;
 import com.example.gifserverv2.domain.score.service.TeacherRankVoteService;
 import com.example.gifserverv2.domain.score.service.VoteRanking;
@@ -52,6 +54,7 @@ public class AwardResultService {
     private final AwardTieDecisionJpaRepository tieDecisionRepository;
     private final ProjectRepository projectRepository;
     private final TeacherRankVoteService teacherRankVoteService;
+    private final JudgingWinnerService judgingWinnerService;
     private final ScoreNoticeRepository scoreNoticeRepository;
 
     @Transactional(readOnly = true)
@@ -110,7 +113,7 @@ public class AwardResultService {
 
     /**
      * 동점 결정을 반영하기 전의 수상팀. 확정했으면 확정한 그 학년 팀들(0팀이면 빈 목록)을,
-     * 확정하기 전이면 지금 순위의 1위를 projectId 순으로 돌려준다.
+     * 확정하기 전이면 지금 순위로 정한 수상팀을 projectId 순으로 돌려준다.
      */
     public BaseWinners findBaseWinners(AwardSettingJpaEntity setting, AwardType type, int grade, AwardRanking ranking) {
         if (!setting.isWinnerFinalized(type)) {
@@ -182,9 +185,10 @@ public class AwardResultService {
     }
 
     private List<GetAwardWinnerResponse> computeWinners(AwardType type, boolean showVoteCount) {
+        List<GetScoreSummaryResponse> announcedRanking = findAnnouncedRanking(type);
         List<GetAwardWinnerResponse> winners = new ArrayList<>();
         for (int grade : AwardGrades.ALL) {
-            AwardRanking ranking = rank(type, grade);
+            AwardRanking ranking = rank(type, grade, announcedRanking);
             ranking.entries().stream()
                     .filter(entry -> ranking.isWinner(entry.item().getId()))
                     .sorted(Comparator.comparing(entry -> entry.item().getId()))
@@ -206,11 +210,20 @@ public class AwardResultService {
     }
 
     /**
-     * 득표 desc 로 순위를 매기고, 상이 심사 결과로 동점을 가르면(tieBreakByJudging) 선생님 순위 투표 결과를 이어서 비교한다.
+     * 득표 desc 로 순위를 매기고, 상이 심사를 반영하면(reflectsJudging) 선생님 순위 투표 결과를 이어서 비교한다.
+     * 이때 심사 1·2·3등 팀은 순위는 그대로 두고 수상 대상에서만 빼며, 수상팀은 남은 팀에서 정한다 (#500).
      * 학년 대상에 없는 팀의 표는 세지 않는다. 투표자 유형 on/off 는 투표 가능 여부만 정하고 이미 받은 표는 센다.
      */
     @Transactional(readOnly = true)
     public AwardRanking rank(AwardType type, int grade) {
+        return rank(type, grade, findAnnouncedRanking(type));
+    }
+
+    private List<GetScoreSummaryResponse> findAnnouncedRanking(AwardType type) {
+        return type.reflectsJudging() ? judgingWinnerService.findAnnouncedRanking() : List.of();
+    }
+
+    private AwardRanking rank(AwardType type, int grade, List<GetScoreSummaryResponse> announcedRanking) {
         List<Project> projects = projectRepository.findByGrade(grade);
         Set<Long> projectIds = projects.stream().map(Project::getId).collect(Collectors.toSet());
 
@@ -223,39 +236,43 @@ public class AwardResultService {
             }
         }
 
-        Map<Long, VoteTally> judging = type.tieBreakByJudging()
+        Map<Long, VoteTally> judging = type.reflectsJudging()
                 ? teacherRankVoteService.tallyByProject(grade)
                 : Map.of();
         Function<Project, VoteTally> tallyOf = p -> judging.getOrDefault(p.getId(), VoteTally.empty());
         Comparator<Project> byVotes = Comparator.comparingInt((Project p) -> voteCounts.getOrDefault(p.getId(), 0)).reversed();
-        Comparator<Project> ranking = type.tieBreakByJudging()
+        Comparator<Project> ranking = type.reflectsJudging()
                 ? byVotes.thenComparing(tallyOf, VoteRanking.ORDER)
                 : byVotes;
         List<RankedEntry<Project>> entries = VoteRanking.rankBy(projects, tallyOf, ranking, TIE_DISPLAY_ORDER);
 
+        Set<Long> excluded = type.reflectsJudging()
+                ? judgingWinnerService.findWinnerProjectIds(grade, announcedRanking, projects, judging)
+                : Set.of();
+        List<RankedEntry<Project>> eligible = entries.stream()
+                .filter(entry -> !excluded.contains(entry.item().getId()))
+                .filter(entry -> voteCounts.getOrDefault(entry.item().getId(), 0) > 0)
+                .toList();
         Set<Long> winners = new LinkedHashSet<>();
-        if (totalVotes > 0) {
-            entries.stream()
-                    .filter(entry -> entry.rank() == 1)
+        boolean decidedByJudging = false;
+        if (!eligible.isEmpty()) {
+            RankedEntry<Project> top = eligible.get(0);
+            eligible.stream()
+                    .filter(entry -> entry.rank() == top.rank())
                     .forEach(entry -> winners.add(entry.item().getId()));
+            long topVoteGroupSize = eligible.stream()
+                    .filter(entry -> byVotes.compare(entry.item(), top.item()) == 0)
+                    .count();
+            decidedByJudging = winners.size() < topVoteGroupSize;
         }
 
-        int topVotes = voteCounts.values().stream().mapToInt(Integer::intValue).max().orElse(0);
-        long topVoteGroupSize = projects.stream()
-                .filter(p -> voteCounts.getOrDefault(p.getId(), 0) == topVotes)
-                .count();
-        boolean decidedByJudging = type.tieBreakByJudging()
-                && topVotes > 0
-                && topVoteGroupSize > 1
-                && winners.size() < topVoteGroupSize;
-
-        return new AwardRanking(type, grade, totalVotes, entries, voteCounts, winners, decidedByJudging);
+        return new AwardRanking(type, grade, totalVotes, entries, voteCounts, winners, excluded, decidedByJudging);
     }
 
     private static GetAwardResultEntryResponse toResultEntry(AwardRanking ranking, RankedEntry<Project> entry, boolean winner) {
         Project project = entry.item();
         int voteCount = ranking.voteCountOf(project.getId());
-        boolean judged = ranking.type().tieBreakByJudging();
+        boolean judged = ranking.type().reflectsJudging();
         VoteTally tally = entry.tally();
         return new GetAwardResultEntryResponse(
                 entry.rank(),
@@ -265,7 +282,8 @@ public class AwardResultService {
                 voteCount,
                 voteRate(voteCount, ranking.totalVotes()),
                 winner,
-                entry.tied(),
+                ranking.isTied(entry),
+                ranking.isExcluded(project.getId()),
                 judged ? tally.totalScore() : null,
                 judged ? tally.firstCount() : null,
                 judged ? tally.secondCount() : null);
@@ -282,7 +300,7 @@ public class AwardResultService {
                 project.getLogo(),
                 showVoteCount ? voteCount : null,
                 showVoteCount ? voteRate(voteCount, ranking.totalVotes()) : null,
-                entry.tied());
+                ranking.winnerProjectIds().size() > 1);
     }
 
     private static double voteRate(int voteCount, int totalVotes) {
