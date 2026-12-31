@@ -1,5 +1,7 @@
 package com.example.gifserverv2.domain.retrospective.repository;
 
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Page;
 import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveLikeJpaEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -14,6 +16,8 @@ public interface RetrospectiveLikeJpaRepository extends JpaRepository<Retrospect
     boolean existsByRetrospectiveIdAndUserId(Long retrospectiveId, Long userId);
 
     long countByRetrospectiveId(Long retrospectiveId);
+
+    Page<RetrospectiveLikeJpaEntity> findAllByRetrospectiveIdOrderByCreatedAtDescIdDesc(Long retrospectiveId, Pageable pageable);
 
     @Query("SELECT l.retrospectiveId AS targetId, COUNT(l) AS total FROM RetrospectiveLikeJpaEntity l " +
             "WHERE l.retrospectiveId IN :retrospectiveIds GROUP BY l.retrospectiveId")
