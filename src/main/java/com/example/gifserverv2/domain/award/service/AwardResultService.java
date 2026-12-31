@@ -16,6 +16,7 @@ import com.example.gifserverv2.domain.award.repository.AwardVoteJpaRepository;
 import com.example.gifserverv2.domain.award.repository.AwardWinnerSnapshotJpaRepository;
 import com.example.gifserverv2.domain.project.entity.Project;
 import com.example.gifserverv2.domain.project.repository.ProjectRepository;
+import com.example.gifserverv2.domain.score.dto.response.GetScoreSummaryResponse;
 import com.example.gifserverv2.domain.score.repository.ScoreNoticeRepository;
 import com.example.gifserverv2.domain.score.service.JudgingWinnerService;
 import com.example.gifserverv2.domain.score.service.RankedEntry;
@@ -184,9 +185,10 @@ public class AwardResultService {
     }
 
     private List<GetAwardWinnerResponse> computeWinners(AwardType type, boolean showVoteCount) {
+        List<GetScoreSummaryResponse> announcedRanking = findAnnouncedRanking(type);
         List<GetAwardWinnerResponse> winners = new ArrayList<>();
         for (int grade : AwardGrades.ALL) {
-            AwardRanking ranking = rank(type, grade);
+            AwardRanking ranking = rank(type, grade, announcedRanking);
             ranking.entries().stream()
                     .filter(entry -> ranking.isWinner(entry.item().getId()))
                     .sorted(Comparator.comparing(entry -> entry.item().getId()))
@@ -214,6 +216,14 @@ public class AwardResultService {
      */
     @Transactional(readOnly = true)
     public AwardRanking rank(AwardType type, int grade) {
+        return rank(type, grade, findAnnouncedRanking(type));
+    }
+
+    private List<GetScoreSummaryResponse> findAnnouncedRanking(AwardType type) {
+        return type.reflectsJudging() ? judgingWinnerService.findAnnouncedRanking() : List.of();
+    }
+
+    private AwardRanking rank(AwardType type, int grade, List<GetScoreSummaryResponse> announcedRanking) {
         List<Project> projects = projectRepository.findByGrade(grade);
         Set<Long> projectIds = projects.stream().map(Project::getId).collect(Collectors.toSet());
 
@@ -236,7 +246,9 @@ public class AwardResultService {
                 : byVotes;
         List<RankedEntry<Project>> entries = VoteRanking.rankBy(projects, tallyOf, ranking, TIE_DISPLAY_ORDER);
 
-        Set<Long> excluded = type.reflectsJudging() ? judgingWinnerService.findWinnerProjectIds(grade) : Set.of();
+        Set<Long> excluded = type.reflectsJudging()
+                ? judgingWinnerService.findWinnerProjectIds(grade, announcedRanking, projects, judging)
+                : Set.of();
         List<RankedEntry<Project>> eligible = entries.stream()
                 .filter(entry -> !excluded.contains(entry.item().getId()))
                 .filter(entry -> voteCounts.getOrDefault(entry.item().getId(), 0) > 0)

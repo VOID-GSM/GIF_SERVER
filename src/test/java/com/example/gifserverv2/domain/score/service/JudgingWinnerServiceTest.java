@@ -25,6 +25,7 @@ import org.springframework.context.annotation.Import;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -37,6 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class JudgingWinnerServiceTest {
 
     @Autowired JudgingWinnerService service;
+    @Autowired TeacherRankVoteService teacherRankVoteService;
     @Autowired ScoreNoticeRepository noticeRepository;
     @Autowired TeacherRankVoteJpaRepository voteRepository;
     @Autowired ProjectRepository projectRepository;
@@ -69,7 +71,7 @@ class JudgingWinnerServiceTest {
         vote(1L, 1, 3, c);
         vote(2L, 1, 3, d);
 
-        assertThat(service.findWinnerProjectIds(1)).containsExactlyInAnyOrder(a, b, c, d);
+        assertThat(findWinnerProjectIds(1)).containsExactlyInAnyOrder(a, b, c, d);
     }
 
     @Test
@@ -80,19 +82,19 @@ class JudgingWinnerServiceTest {
         vote(2L, 1, 2, c);
         vote(1L, 1, 3, d);
 
-        assertThat(service.findWinnerProjectIds(1)).containsExactlyInAnyOrder(a, b, c);
+        assertThat(findWinnerProjectIds(1)).containsExactlyInAnyOrder(a, b, c);
     }
 
     @Test
     void 점수가_0점인_팀은_순위가_3등_안이어도_들어가지_않는다() {
         vote(1L, 1, 1, a);
 
-        assertThat(service.findWinnerProjectIds(1)).containsExactly(a);
+        assertThat(findWinnerProjectIds(1)).containsExactly(a);
     }
 
     @Test
     void 표가_하나도_없으면_비어_있다() {
-        assertThat(service.findWinnerProjectIds(1)).isEmpty();
+        assertThat(findWinnerProjectIds(1)).isEmpty();
     }
 
     @Test
@@ -102,7 +104,7 @@ class JudgingWinnerServiceTest {
         notice(Instant.now(), List.of(summary(a, 1, 1, 9), summary(b, 1, 2, 5), summary(c, 1, 3, 1),
                 summary(d, 1, 3, 1), summary(e, 1, 5, 0)));
 
-        assertThat(service.findWinnerProjectIds(1)).containsExactlyInAnyOrder(a, b, c, d);
+        assertThat(findWinnerProjectIds(1)).containsExactlyInAnyOrder(a, b, c, d);
     }
 
     @Test
@@ -111,8 +113,8 @@ class JudgingWinnerServiceTest {
         vote(1L, 2, 1, second);
         notice(Instant.now(), List.of(summary(a, 1, 1, 9)));
 
-        assertThat(service.findWinnerProjectIds(1)).containsExactly(a);
-        assertThat(service.findWinnerProjectIds(2)).containsExactly(second);
+        assertThat(findWinnerProjectIds(1)).containsExactly(a);
+        assertThat(findWinnerProjectIds(2)).containsExactly(second);
     }
 
     @Test
@@ -121,7 +123,12 @@ class JudgingWinnerServiceTest {
         noticeRepository.save(new ScoreNotice(true, Instant.now(),
                 "[{\"projectId\":" + a + ",\"teamName\":\"A팀\",\"averageScore\":90.0,\"scoreCount\":3}]", 1L));
 
-        assertThat(service.findWinnerProjectIds(1)).containsExactly(b);
+        assertThat(findWinnerProjectIds(1)).containsExactly(b);
+    }
+
+    private Set<Long> findWinnerProjectIds(int grade) {
+        return service.findWinnerProjectIds(grade, service.findAnnouncedRanking(),
+                projectRepository.findByGrade(grade), teacherRankVoteService.tallyByProject(grade));
     }
 
     private void notice(Instant publishedAt, List<GetScoreSummaryResponse> summaries) throws Exception {
