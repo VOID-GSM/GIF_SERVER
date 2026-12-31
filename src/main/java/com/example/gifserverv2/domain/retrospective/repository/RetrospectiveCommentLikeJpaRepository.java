@@ -1,5 +1,7 @@
 package com.example.gifserverv2.domain.retrospective.repository;
 
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Page;
 import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveCommentLikeJpaEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -14,6 +16,8 @@ public interface RetrospectiveCommentLikeJpaRepository extends JpaRepository<Ret
     boolean existsByCommentIdAndUserId(Long commentId, Long userId);
 
     long countByCommentId(Long commentId);
+
+    Page<RetrospectiveCommentLikeJpaEntity> findAllByCommentIdOrderByCreatedAtDescIdDesc(Long commentId, Pageable pageable);
 
     @Query("SELECT l.commentId AS targetId, COUNT(l) AS total FROM RetrospectiveCommentLikeJpaEntity l " +
             "WHERE l.commentId IN :commentIds GROUP BY l.commentId")

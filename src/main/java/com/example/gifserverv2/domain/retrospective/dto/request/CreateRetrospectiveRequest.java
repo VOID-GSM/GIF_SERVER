@@ -37,5 +37,14 @@ public record CreateRetrospectiveRequest(
         @Schema(description = "태그 (최대 10개, 각 30자 이하). 앞뒤 공백 제거·중복 제거 후 저장", example = "[\"Redis\", \"Spring\"]")
         @Size(max = 10, message = "태그는 최대 10개까지 등록할 수 있습니다.")
         List<@NotBlank(message = "태그는 비어 있을 수 없습니다.")
-        @Size(max = 30, message = "태그는 30자를 초과할 수 없습니다.") String> tags
-) {}
+        @Size(max = 30, message = "태그는 30자를 초과할 수 없습니다.") String> tags,
+
+        @Schema(description = "썸네일 이미지 URL (선택, 최대 500자). `POST /api/retrospective/image`로 올린 이미지만 허용. 생략·null·빈 문자열이면 썸네일 없음", example = "https://api.gif.io.kr/files/retrospective/uuid.png")
+        @Size(max = 500, message = "썸네일 URL은 500자를 초과할 수 없습니다.")
+        String thumbnailUrl
+) {
+    public CreateRetrospectiveRequest(RetrospectiveCategory category, RetrospectiveVisibility visibility, String title,
+                                      String content, List<RelatedWorkRequest> relatedWorks, List<String> tags) {
+        this(category, visibility, title, content, relatedWorks, tags, null);
+    }
+}

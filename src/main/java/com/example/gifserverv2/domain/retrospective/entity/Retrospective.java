@@ -33,6 +33,9 @@ public class Retrospective {
     @Column(length = 20000)
     private String content;
 
+    @Column(name = "thumbnail_url", length = 500)
+    private String thumbnailUrl;
+
     @Enumerated(EnumType.STRING)
     @Column(length = 30)
     private RetrospectiveCategory category;
@@ -96,6 +99,10 @@ public class Retrospective {
             this.tags.addAll(tags);
         }
         this.updatedAt = LocalDateTime.now();
+    }
+
+    public void changeThumbnailUrl(String thumbnailUrl) {
+        this.thumbnailUrl = thumbnailUrl;
     }
 
     public boolean isOwnedBy(Long userId) {

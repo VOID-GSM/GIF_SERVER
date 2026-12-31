@@ -29,6 +29,8 @@ import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveRepo
 import com.example.gifserverv2.domain.user.entity.UserEntity;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
 import com.example.gifserverv2.domain.user.service.PublicProfileGuard;
+import com.example.gifserverv2.global.file.FileStorageService;
+import com.example.gifserverv2.global.file.ImageFileExtensions;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -62,6 +64,7 @@ public class RetrospectiveService {
     private final ProjectRepository projectRepository;
     private final UserRepository userRepository;
     private final PublicProfileGuard publicProfileGuard;
+    private final FileStorageService fileStorageService;
 
     @Transactional
     public Long create(Long userId, CreateRetrospectiveRequest request) {
@@ -70,6 +73,7 @@ public class RetrospectiveService {
                 .title(request.title())
                 .content(request.content())
                 .summary(summarize(request.content()))
+                .thumbnailUrl(validThumbnailUrl(request.thumbnailUrl()))
                 .category(request.category())
                 .visibility(request.visibility())
                 .isDraft(false)
@@ -100,6 +104,9 @@ public class RetrospectiveService {
                 request.content() != null ? summarize(request.content()) : null,
                 normalizeTags(request.tags())
         );
+        if (request.thumbnailUrl() != null) {
+            retrospective.changeThumbnailUrl(validThumbnailUrl(request.thumbnailUrl()));
+        }
     }
 
     @Transactional
@@ -216,6 +223,7 @@ public class RetrospectiveService {
                 .title(request.title())
                 .content(request.content())
                 .summary(request.content() != null ? summarize(request.content()) : null)
+                .thumbnailUrl(validThumbnailUrl(request.thumbnailUrl()))
                 .category(request.category())
                 .visibility(request.visibility() != null ? request.visibility() : RetrospectiveVisibility.PRIVATE)
                 .isDraft(true)
@@ -239,6 +247,9 @@ public class RetrospectiveService {
                 request.content() != null ? summarize(request.content()) : null,
                 normalizeTags(request.tags())
         );
+        if (request.thumbnailUrl() != null) {
+            draft.changeThumbnailUrl(validThumbnailUrl(request.thumbnailUrl()));
+        }
     }
 
     @Transactional(readOnly = true)
@@ -338,6 +349,17 @@ public class RetrospectiveService {
             return plain;
         }
         return plain.substring(0, SUMMARY_MAX_LENGTH).trim() + "…";
+    }
+
+    private String validThumbnailUrl(String thumbnailUrl) {
+        if (thumbnailUrl == null || thumbnailUrl.isBlank()) {
+            return null;
+        }
+        String url = thumbnailUrl.strip();
+        if (!fileStorageService.isStoredFileUrl(url) || !ImageFileExtensions.isImage(url)) {
+            throw RetrospectiveException.invalidThumbnailUrl();
+        }
+        return url;
     }
 
     private List<Long> authorIds(List<Retrospective> retrospectives) {

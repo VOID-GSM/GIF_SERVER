@@ -1,5 +1,6 @@
 package com.example.gifserverv2.domain.retrospective.service;
 
+import com.example.gifserverv2.global.file.FileStorageService;
 import com.example.gifserverv2.domain.engagement.dto.response.LikeResponse;
 import com.example.gifserverv2.domain.retrospective.dto.request.CreateCommentReportRequest;
 import com.example.gifserverv2.domain.retrospective.dto.request.CreateRetrospectiveCommentRequest;
@@ -14,6 +15,7 @@ import com.example.gifserverv2.domain.retrospective.dto.response.ListRetrospecti
 import com.example.gifserverv2.domain.retrospective.entity.CommentReportReason;
 import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveCategory;
 import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveCommentJpaEntity;
+import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveCommentReportJpaEntity;
 import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveVisibility;
 import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveCommentJpaRepository;
 import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveCommentLikeJpaRepository;
@@ -25,8 +27,8 @@ import com.example.gifserverv2.domain.user.entity.AdminRole;
 import com.example.gifserverv2.domain.user.entity.Role;
 import com.example.gifserverv2.domain.user.entity.UserEntity;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
-import com.example.gifserverv2.domain.user.service.PublicProfileGuard;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
+import com.example.gifserverv2.domain.user.service.PublicProfileGuard;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,6 +36,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Propagation;
@@ -66,6 +69,7 @@ class RetrospectiveEngagementTest {
     private static final AuthenticatedUser VOID = caller(Role.ADMIN, AdminRole.VOID);
 
     @Autowired RetrospectiveService retrospectiveService;
+    @MockitoBean FileStorageService fileStorageService;
     @Autowired RetrospectiveLikeService likeService;
     @Autowired RetrospectiveCommentService commentService;
     @Autowired AdminRetrospectiveCommentService adminService;
@@ -293,15 +297,29 @@ class RetrospectiveEngagementTest {
             assertThat(reported.reportCount()).isEqualTo(2);
             assertThat(reported.reports())
                     .extracting(GetReportedCommentResponse.CommentReport::reporterId,
+                            GetReportedCommentResponse.CommentReport::reporterName,
                             GetReportedCommentResponse.CommentReport::reason, GetReportedCommentResponse.CommentReport::detail)
-                    .containsExactly(tuple(otherId, CommentReportReason.ABUSE, null),
-                            tuple(authorId, CommentReportReason.OTHER, "내용"));
+                    .containsExactly(tuple(otherId, "다른독자", CommentReportReason.ABUSE, null),
+                            tuple(authorId, "글쓴이", CommentReportReason.OTHER, "내용"));
         });
 
         adminService.delete(VOID, first);
         assertThat(adminService.getReportedComments(VOID, 1, 20).content())
                 .extracting(GetReportedCommentResponse::id).containsExactly(second);
         assertStatus(() -> adminService.unhide(VOID, first), HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void 신고자를_찾을_수_없으면_신고자_이름은_null이다() {
+        Long commentId = comment(readerId, "댓글");
+        report(otherId, commentId);
+        reportRepository.save(new RetrospectiveCommentReportJpaEntity(commentId, 9999L, CommentReportReason.SPAM, null));
+
+        assertThat(adminService.getReportedComments(VOID, 1, 20).content()).singleElement()
+                .satisfies(reported -> assertThat(reported.reports())
+                        .extracting(GetReportedCommentResponse.CommentReport::reporterId,
+                                GetReportedCommentResponse.CommentReport::reporterName)
+                        .containsExactly(tuple(9999L, null), tuple(otherId, "다른독자")));
     }
 
     @Test
