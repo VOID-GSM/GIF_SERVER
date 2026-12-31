@@ -43,6 +43,10 @@ public enum PushMessageTemplate {
     NOTICE_TEACHER_TAGGED("📢 공지에 태그되었습니다", "%s 선생님이 '%s' 공지에 선생님을 태그했습니다.", "/notice/%d"),
     NOTICE_TEACHER_TAGGED_BY_STUDENT_COUNCIL("📢 공지에 태그되었습니다", "학생회 %s 학생이 '%s' 공지에 선생님을 태그했습니다.", "/notice/%d"),
 
+    RETROSPECTIVE_LIKED("❤️ 내 활동 기록에 좋아요", "%s 님이 '%s' 활동 기록에 좋아요를 눌렀습니다.", "/retrospective/%d"),
+    RETROSPECTIVE_COMMENTED("💬 내 활동 기록에 댓글", "%s 님이 '%s' 활동 기록에 댓글을 남겼습니다: %s", "/retrospective/%d"),
+    RETROSPECTIVE_COMMENT_LIKED("❤️ 내 댓글에 좋아요", "%s 님이 내 댓글에 좋아요를 눌렀습니다: %s", "/retrospective/%d"),
+
     SCHEDULE_CURRENT_PERIOD("📅 [현재 일정 안내]", "'%s' 프로젝트의 '%s' 기간(%s ~ %s)입니다. 일정에 맞춰 진행해 주세요!", "/projects/%d");
 
     private final String title;
