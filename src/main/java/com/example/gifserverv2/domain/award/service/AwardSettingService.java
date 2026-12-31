@@ -110,9 +110,33 @@ public class AwardSettingService {
         }
     }
 
+    /**
+     * 성적 공지로 심사 1·2·3등이 바뀔 수 있어, 심사를 반영하는 상의 수상팀을 새 공지 기준으로 다시 확정한다 (#500).
+     * 확정하기 전이라도 확정할 수 있으면 여기서 확정해, 동시에 도는 스케줄러가 이전 공지로 확정하지 않게 한다.
+     */
+    @Transactional
+    public void refinalizeJudgingAwards() {
+        LocalDateTime now = LocalDateTime.now(clock);
+        try {
+            AwardSettingJpaEntity setting = settingRepository.findByIdForUpdate(AwardSettingJpaEntity.SINGLETON_ID).orElse(null);
+            if (setting == null) {
+                return;
+            }
+            for (AwardType type : AwardType.values()) {
+                boolean finalizable = setting.isPublished(type) && setting.isWinnerFinalizable(now);
+                if (type.reflectsJudging() && (setting.isWinnerFinalized(type) || finalizable)) {
+                    resultService.clearWinnerSnapshot(setting, type);
+                    resultService.snapshotWinnersIfAbsent(setting, type, now);
+                }
+            }
+        } catch (PessimisticLockingFailureException e) {
+            throw AwardException.settingsConflict(e);
+        }
+    }
+
     // 투표가 끝난 뒤에는 순위 투표·팀 구성 변경으로 공개한 수상팀이 바뀌지 않도록 저장한다 (#449)
     // 투표가 끝나기 전이나 종료 직후 유예 동안 저장하면 중간 순위·늦게 커밋된 표가 빠진 순위가 최종 결과로 굳으므로,
-    // 그동안은 저장하지 않고 실시간 순위를 보여 준다. 확정한 수상팀은 공개를 끄거나 투표를 다시 열 때만 지운다
+    // 그동안은 저장하지 않고 실시간 순위를 보여 준다. 확정한 수상팀은 공개를 끄거나 투표를 다시 열 때만 지우고, 인기상은 성적 공지를 발행하면 다시 확정한다
     // (종료 시각을 유예 안쪽 과거로 고쳐도 확정한 수상팀은 그대로 두고, 확정하기 전이면 유예 뒤 스케줄러가 확정한다)
     private void syncWinnerSnapshot(AwardSettingJpaEntity setting, AwardType type, LocalDateTime now) {
         if (!setting.isPublished(type) || !setting.isVotingEnded(now)) {

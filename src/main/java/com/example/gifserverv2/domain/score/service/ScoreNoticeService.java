@@ -3,6 +3,7 @@ package com.example.gifserverv2.domain.score.service;
 import com.example.gifserverv2.domain.award.dto.response.GetAwardWinnerResponse;
 import com.example.gifserverv2.domain.award.entity.AwardType;
 import com.example.gifserverv2.domain.award.service.AwardResultService;
+import com.example.gifserverv2.domain.award.service.AwardSettingService;
 import com.example.gifserverv2.domain.project.entity.Project;
 import com.example.gifserverv2.domain.project.repository.ProjectRepository;
 import com.example.gifserverv2.domain.push.entity.PushMessageTemplate;
@@ -46,6 +47,7 @@ public class ScoreNoticeService {
     private final ApplicationEventPublisher eventPublisher;
     private final UserRepository userRepository;
     private final AwardResultService awardResultService;
+    private final AwardSettingService awardSettingService;
 
 
     @Transactional
@@ -78,6 +80,7 @@ public class ScoreNoticeService {
         } catch (Exception e) {
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "공지 저장 중 오류가 발생했습니다.", e);
         }
+        awardSettingService.refinalizeJudgingAwards();
     }
 
     @Transactional(readOnly = true)
