@@ -28,11 +28,10 @@ public class JudgingWinnerService {
     @Transactional(readOnly = true)
     public Set<Long> findWinnerProjectIds(int grade) {
         List<GetScoreSummaryResponse> announced = scoreNoticeRepository.findTopByOrderByPublishedAtDesc()
-                .map(snapshotReader::read)
+                .map(snapshotReader::readRanked)
                 .orElse(List.of())
                 .stream()
-                .filter(summary -> summary.grade() != null && summary.grade() == grade)
-                .filter(summary -> summary.rank() != null && summary.totalScore() != null)
+                .filter(summary -> summary.grade() == grade)
                 .toList();
         if (!announced.isEmpty()) {
             return announced.stream()

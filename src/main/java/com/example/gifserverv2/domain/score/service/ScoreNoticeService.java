@@ -103,8 +103,7 @@ public class ScoreNoticeService {
         }
         ScoreNotice notice = scoreNoticeRepository.findTopByOrderByPublishedAtDesc()
                 .orElseThrow(ScoreException::rankNotPublished);
-        return snapshotReader.read(notice).stream()
-                .filter(s -> s.grade() != null && s.rank() != null && s.totalScore() != null)
+        return snapshotReader.readRanked(notice).stream()
                 .filter(s -> grade == null || grade.equals(s.grade()))
                 .filter(s -> targetRank == null || targetRank.equals(s.rank()))
                 .map(s -> new GetScoreRankResponse(s.rank(), s.teamName(), s.totalScore()))
