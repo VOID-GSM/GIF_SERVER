@@ -1,5 +1,6 @@
 package com.example.gifserverv2.global.security;
 
+import com.example.gifserverv2.domain.retrospective.service.RetrospectiveLikeUserService;
 import com.example.gifserverv2.domain.retrospective.controller.AdminRetrospectiveCommentController;
 import com.example.gifserverv2.domain.retrospective.controller.RetrospectiveEngagementController;
 import com.example.gifserverv2.domain.retrospective.service.AdminRetrospectiveCommentService;
@@ -39,6 +40,7 @@ class RetrospectiveEngagementAccessTest {
     @MockitoBean JwtTokenProvider jwtTokenProvider;
     @MockitoBean JpaMetamodelMappingContext jpaMetamodelMappingContext;
     @MockitoBean RetrospectiveLikeService likeService;
+    @MockitoBean RetrospectiveLikeUserService likeUserService;
     @MockitoBean RetrospectiveCommentService commentService;
     @MockitoBean AdminRetrospectiveCommentService adminService;
 
@@ -61,7 +63,7 @@ class RetrospectiveEngagementAccessTest {
         for (MockHttpServletRequestBuilder request : userRequests()) {
             mockMvc.perform(request.with(as(Role.EXTERNAL, null))).andExpect(status().isForbidden());
         }
-        verifyNoInteractions(likeService, commentService);
+        verifyNoInteractions(likeService, commentService, likeUserService);
     }
 
     @Test
@@ -100,7 +102,9 @@ class RetrospectiveEngagementAccessTest {
                 json(post("/api/retrospective/15/comments"), "{\"content\":\"댓글\"}"),
                 delete("/api/retrospective/15/comments/10"),
                 post("/api/retrospective/15/comments/10/like"),
-                json(post("/api/retrospective/15/comments/10/report"), "{\"reason\":\"SPAM\"}"));
+                json(post("/api/retrospective/15/comments/10/report"), "{\"reason\":\"SPAM\"}"),
+                get("/api/retrospective/15/likes"),
+                get("/api/retrospective/15/comments/10/likes"));
     }
 
     private static List<MockHttpServletRequestBuilder> adminRequests() {
