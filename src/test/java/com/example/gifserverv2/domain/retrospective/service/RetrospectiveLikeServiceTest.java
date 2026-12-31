@@ -29,6 +29,7 @@ class RetrospectiveLikeServiceTest {
     @Mock RetrospectiveLikeJpaRepository likeRepository;
     @Mock RetrospectiveCommentJpaRepository commentRepository;
     @Mock RetrospectiveCommentLikeJpaRepository commentLikeRepository;
+    @Mock RetrospectiveReactionNotifier reactionNotifier;
     @InjectMocks RetrospectiveLikeService service;
 
     @Test
