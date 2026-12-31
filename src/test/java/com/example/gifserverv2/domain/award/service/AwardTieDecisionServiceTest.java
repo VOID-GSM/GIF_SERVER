@@ -16,6 +16,8 @@ import com.example.gifserverv2.domain.project.repository.ProjectMemberRepository
 import com.example.gifserverv2.domain.project.repository.ProjectRepository;
 import com.example.gifserverv2.domain.score.service.EvaluationPeriodService;
 import com.example.gifserverv2.domain.score.service.ScoreSupport;
+import com.example.gifserverv2.domain.score.service.JudgingWinnerService;
+import com.example.gifserverv2.domain.score.service.ScoreNoticeSnapshotReader;
 import com.example.gifserverv2.domain.score.service.TeacherRankVoteService;
 import com.example.gifserverv2.domain.user.entity.AccountType;
 import com.example.gifserverv2.domain.user.entity.AdminRole;
@@ -24,6 +26,7 @@ import com.example.gifserverv2.global.security.AuthenticatedUser;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.transaction.annotation.Propagation;
@@ -42,7 +45,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
-@Import({AwardTieDecisionService.class, AwardResultService.class, TeacherRankVoteService.class,
+@Import({JudgingWinnerService.class, ScoreNoticeSnapshotReader.class, JacksonAutoConfiguration.class,
+        AwardTieDecisionService.class, AwardResultService.class, TeacherRankVoteService.class,
         EvaluationPeriodService.class, ScoreSupport.class, MutableClock.Config.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class AwardTieDecisionServiceTest {

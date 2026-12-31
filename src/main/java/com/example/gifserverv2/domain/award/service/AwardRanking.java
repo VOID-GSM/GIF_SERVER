@@ -15,6 +15,7 @@ public record AwardRanking(
         List<RankedEntry<Project>> entries,
         Map<Long, Integer> voteCounts,
         Set<Long> winnerProjectIds,
+        Set<Long> excludedProjectIds,
         boolean decidedByJudging) {
 
     public int voteCountOf(Long projectId) {
@@ -23,5 +24,9 @@ public record AwardRanking(
 
     public boolean isWinner(Long projectId) {
         return winnerProjectIds.contains(projectId);
+    }
+
+    public boolean isExcluded(Long projectId) {
+        return excludedProjectIds.contains(projectId);
     }
 }

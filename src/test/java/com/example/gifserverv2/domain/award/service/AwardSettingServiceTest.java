@@ -7,12 +7,15 @@ import com.example.gifserverv2.domain.award.repository.AwardSettingJpaRepository
 import com.example.gifserverv2.domain.award.repository.AwardWinnerSnapshotJpaRepository;
 import com.example.gifserverv2.domain.score.service.EvaluationPeriodService;
 import com.example.gifserverv2.domain.score.service.ScoreSupport;
+import com.example.gifserverv2.domain.score.service.JudgingWinnerService;
+import com.example.gifserverv2.domain.score.service.ScoreNoticeSnapshotReader;
 import com.example.gifserverv2.domain.score.service.TeacherRankVoteService;
 import com.example.gifserverv2.domain.user.entity.AdminRole;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
@@ -33,7 +36,8 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
-@Import({AwardSettingService.class, AwardResultService.class, AwardTieDecisionService.class, TeacherRankVoteService.class, EvaluationPeriodService.class,
+@Import({JudgingWinnerService.class, ScoreNoticeSnapshotReader.class, JacksonAutoConfiguration.class,
+        AwardSettingService.class, AwardResultService.class, AwardTieDecisionService.class, TeacherRankVoteService.class, EvaluationPeriodService.class,
         ScoreSupport.class, MutableClock.Config.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class AwardSettingServiceTest {

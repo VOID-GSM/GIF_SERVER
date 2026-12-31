@@ -23,6 +23,9 @@ public record GetAwardResultEntryResponse(
         @Schema(description = "같은 순위 팀이 둘 이상인지", example = "false")
         @JsonProperty("isTied")
         boolean isTied,
+        @Schema(description = "심사 1·2·3등이라 인기상 수상 대상에서 빠졌는지. 지금 심사 순위 기준이라 이미 확정한 수상팀에는 적용되지 않는다. 워스트상은 항상 false", example = "false")
+        @JsonProperty("isExcludedByJudging")
+        boolean isExcludedByJudging,
         @Schema(description = "동점 판정에 쓴 선생님 심사 총점. 워스트상이면 null", example = "23", nullable = true)
         Integer judgingTotalScore,
         @Schema(description = "선생님 심사 1등 표 수. 워스트상이면 null", example = "3", nullable = true)
