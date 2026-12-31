@@ -1,5 +1,6 @@
 package com.example.gifserverv2.domain.retrospective.controller;
 
+import com.example.gifserverv2.domain.retrospective.dto.request.CreateRetrospectiveReportRequest;
 import com.example.gifserverv2.domain.retrospective.dto.request.CreateRetrospectiveRequest;
 import com.example.gifserverv2.domain.retrospective.dto.request.RetrospectivePatchRequest;
 import com.example.gifserverv2.domain.retrospective.dto.request.RetrospectiveSort;
@@ -45,7 +46,8 @@ public class RetrospectiveController {
             전체 공개 기록과 내 기록(비공개 포함)을 페이지로 반환한다. `page`(0부터), `size`로 페이지를 지정한다.
             - `keyword`: 제목·본문 부분 일치
             - `bookmarkedOnly=true`: 내가 북마크한 기록만
-            - `mine=true`: 내가 쓴 기록만 (마이페이지 활동 기록)""")
+            - `mine=true`: 내가 쓴 기록만 (마이페이지 활동 기록)
+            VOID 권한 계정이 숨긴 기록은 작성자 본인에게만 `hidden: true`로 나온다.""")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공")
     })
@@ -63,11 +65,11 @@ public class RetrospectiveController {
                 retrospectiveService.getList(user.userId(), category, keyword, sort, bookmarkedOnly, mine, pageable));
     }
 
-    @Operation(summary = "활동 기록 상세", description = "비공개 기록은 작성자만 볼 수 있다. 임시 저장 기록은 조회되지 않는다.")
+    @Operation(summary = "활동 기록 상세", description = "비공개 기록은 작성자만 볼 수 있다. 임시 저장 기록은 조회되지 않는다. VOID 권한 계정이 숨긴 기록은 작성자에게만 `hidden: true`로 보이고 다른 사람에게는 404다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
             @ApiResponse(responseCode = "403", description = "다른 사람의 비공개 기록"),
-            @ApiResponse(responseCode = "404", description = "기록이 없거나 임시 저장 기록")
+            @ApiResponse(responseCode = "404", description = "기록이 없거나 임시 저장 기록, 다른 사람이 숨긴 기록을 조회")
     })
     @GetMapping("/{id}")
     public ResponseEntity<DetailRetrospectiveResponse> getDetail(
@@ -135,6 +137,25 @@ public class RetrospectiveController {
             @Parameter(description = "활동 기록 ID", example = "15") @PathVariable Long id
     ) {
         return ResponseEntity.ok(retrospectiveService.toggleBookmark(user.userId(), id));
+    }
+
+    @Operation(summary = "활동 기록 신고", description = "전체 공개 기록만 신고할 수 있다. 같은 기록은 한 번만 신고할 수 있고 취소할 수 없다. 신고해도 바로 숨겨지지 않으며, VOID 권한 계정이 확인해 숨기거나 삭제한다.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "신고 접수"),
+            @ApiResponse(responseCode = "400", description = "사유 누락 또는 잘못된 사유, 자세한 내용 200자 초과, 본인 기록"),
+            @ApiResponse(responseCode = "401", description = "로그인하지 않음"),
+            @ApiResponse(responseCode = "403", description = "외부 사용자"),
+            @ApiResponse(responseCode = "404", description = "기록이 없거나 비공개·임시 저장·숨긴 기록"),
+            @ApiResponse(responseCode = "409", description = "이미 신고한 기록")
+    })
+    @PostMapping("/{id}/report")
+    public ResponseEntity<Void> report(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @Parameter(description = "활동 기록 ID", example = "15") @PathVariable Long id,
+            @Valid @RequestBody CreateRetrospectiveReportRequest request
+    ) {
+        retrospectiveService.report(user.userId(), id, request);
+        return ResponseEntity.noContent().build();
     }
 
     @Operation(summary = "본문 이미지 업로드", description = """
