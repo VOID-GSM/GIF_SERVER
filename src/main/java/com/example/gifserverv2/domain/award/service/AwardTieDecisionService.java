@@ -42,7 +42,7 @@ public class AwardTieDecisionService {
         AwardResultService.BaseWinners baseWinners;
         try {
             AwardSettingJpaEntity setting = lockSetting();
-            if (!setting.isWinnerFinalizable(now)) {
+            if (!resultService.getVotingStatus(setting).isWinnerFinalizable(type, now)) {
                 throw AwardException.votingNotEnded();
             }
             // 동점 판정과 응답에 같은 순위·기본 수상팀을 써서 순위 계산과 확정한 수상팀 조회를 한 번만 한다
@@ -85,10 +85,10 @@ public class AwardTieDecisionService {
         }
     }
 
-    /** 투표를 다시 열면 동점이 달라질 수 있어 정해 둔 수상팀을 모두 지운다. 설정 행을 잠근 트랜잭션에 합류한다. */
+    /** 투표를 다시 열면 동점이 달라질 수 있어 그 상에 정해 둔 수상팀을 지운다. 설정 행을 잠근 트랜잭션에 합류한다. */
     @Transactional
-    public void clearAll() {
-        tieDecisionRepository.deleteAllInBatch();
+    public void clear(AwardType type) {
+        tieDecisionRepository.deleteByType(type);
     }
 
     private static void requireMaster(AuthenticatedUser user) {

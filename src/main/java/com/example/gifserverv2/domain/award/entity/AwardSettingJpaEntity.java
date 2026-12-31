@@ -131,11 +131,8 @@ public class AwardSettingJpaEntity {
         }
     }
 
-    /** 유예가 지났고 공개했지만 아직 확정하지 않은 상이 있으면 true */
-    public boolean hasWinnerToFinalize(LocalDateTime now) {
-        if (!isWinnerFinalizable(now)) {
-            return false;
-        }
+    /** 공개했지만 아직 확정하지 않은 상이 있으면 true. 확정할 수 있는 때인지는 보지 않는다 */
+    public boolean hasUnfinalizedPublishedWinner() {
         for (AwardType type : AwardType.values()) {
             if (isPublished(type) && !isWinnerFinalized(type)) {
                 return true;

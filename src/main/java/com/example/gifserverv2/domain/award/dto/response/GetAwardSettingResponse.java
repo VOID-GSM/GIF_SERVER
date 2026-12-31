@@ -26,14 +26,14 @@ public record GetAwardSettingResponse(
         boolean worstPublished,
         @Schema(description = "공개 결과에 득표수·득표율 표시", example = "false")
         boolean showVoteCount,
-        @Schema(description = "지금 투표 기간인지", example = "false")
+        @Schema(description = "지금 투표할 수 있는 상이 하나라도 있는지. 투표 기간이어도 인기상 결과가 공지됐고 워스트상이 꺼져 있으면 false", example = "false")
         @JsonProperty("isOpen")
         boolean isOpen,
         @Schema(description = "마지막 저장 시각. 한 번도 저장하지 않았으면 null", example = "2026-12-22T10:00:00", nullable = true)
         LocalDateTime updatedAt
 ) {
 
-    public static GetAwardSettingResponse from(AwardSettingJpaEntity setting, LocalDateTime now) {
+    public static GetAwardSettingResponse from(AwardSettingJpaEntity setting, LocalDateTime now, boolean isOpen) {
         return new GetAwardSettingResponse(
                 setting.isStudentEnabled(),
                 setting.isTeacherEnabled(),
@@ -44,7 +44,7 @@ public record GetAwardSettingResponse(
                 setting.isPopularPublished(),
                 setting.isWorstPublished(),
                 setting.isShowVoteCount(),
-                setting.isVotingOpen(now),
+                isOpen,
                 setting.getUpdatedAt());
     }
 }
