@@ -36,4 +36,16 @@ public class RetrospectiveException extends ResponseStatusException {
     public static RetrospectiveException cannotBookmarkOwn() {
         return new RetrospectiveException(HttpStatus.BAD_REQUEST, "본인이 작성한 활동 기록은 저장할 수 없습니다.");
     }
+
+    public static RetrospectiveException emptyImage() {
+        return new RetrospectiveException(HttpStatus.BAD_REQUEST, "이미지 파일이 비어 있습니다.");
+    }
+
+    public static RetrospectiveException imageExtensionMissing() {
+        return new RetrospectiveException(HttpStatus.BAD_REQUEST, "이미지 파일의 확장자가 없습니다.");
+    }
+
+    public static RetrospectiveException invalidImageType() {
+        return new RetrospectiveException(HttpStatus.BAD_REQUEST, "이미지는 png, jpg, jpeg, gif, webp 파일만 업로드할 수 있습니다.");
+    }
 }
