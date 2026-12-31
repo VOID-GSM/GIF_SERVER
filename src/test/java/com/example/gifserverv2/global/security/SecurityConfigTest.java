@@ -1,5 +1,6 @@
 package com.example.gifserverv2.global.security;
 
+import com.example.gifserverv2.domain.engagement.service.ProjectLikeUserService;
 import com.example.gifserverv2.domain.ai.service.AiSummaryService;
 import com.example.gifserverv2.domain.engagement.controller.ProjectEngagementController;
 import com.example.gifserverv2.domain.engagement.service.AnonymousViewService;
@@ -31,6 +32,7 @@ class SecurityConfigTest {
     @Autowired MockMvc mockMvc;
     @MockitoBean JwtTokenProvider jwtTokenProvider;
     @MockitoBean ProjectEngagementService engagementService;
+    @MockitoBean ProjectLikeUserService projectLikeUserService;
     @MockitoBean AnonymousViewService anonymousViewService;
     @MockitoBean QueryProjectService queryProjectService;
     @MockitoBean CommandProjectService commandProjectService;
