@@ -306,9 +306,10 @@ public class ProjectController {
         return ResponseEntity.ok(projectNoteService.getMyNote(projectId, user.userId()));
     }
 
-    @Operation(summary = "프로젝트 링크 목록", description = "로그인한 모든 사용자(외부 사용자 포함)가 호출할 수 있다. 등록 순으로 반환하며, 프로젝트가 없거나 링크가 없으면 빈 배열이다.")
+    @Operation(summary = "프로젝트 링크 목록", description = "로그인 없이 호출할 수 있다(토큰은 선택). 등록 순으로 반환하며, 링크가 없으면 빈 배열이다.")
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "조회 성공")
+            @ApiResponse(responseCode = "200", description = "조회 성공"),
+            @ApiResponse(responseCode = "404", description = "존재하지 않는 프로젝트")
     })
     @GetMapping("/{projectId}/links")
     public ResponseEntity<List<ProjectLinkResponse>> getLinks(@Parameter(description = "프로젝트 ID", example = "1") @PathVariable Long projectId) {
