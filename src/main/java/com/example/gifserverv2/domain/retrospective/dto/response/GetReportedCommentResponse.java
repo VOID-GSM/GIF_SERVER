@@ -8,7 +8,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
 
-@Schema(description = "신고된 활동 기록 댓글 (선생님)")
+@Schema(description = "신고된 활동 기록 댓글 (VOID)")
 public record GetReportedCommentResponse(
         @Schema(description = "댓글 ID", example = "10")
         Long id,

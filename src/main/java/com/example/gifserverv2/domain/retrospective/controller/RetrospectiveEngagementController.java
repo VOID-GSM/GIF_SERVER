@@ -125,7 +125,7 @@ public class RetrospectiveEngagementController {
         return ResponseEntity.ok(likeService.toggleCommentLike(user.userId(), retrospectiveId, commentId));
     }
 
-    @Operation(summary = "댓글 신고", description = "같은 댓글은 한 번만 신고할 수 있고 취소할 수 없다. 신고해도 댓글이 바로 숨겨지지는 않으며, 선생님이 확인해 숨기거나 삭제한다.")
+    @Operation(summary = "댓글 신고", description = "같은 댓글은 한 번만 신고할 수 있고 취소할 수 없다. 신고해도 댓글이 바로 숨겨지지는 않으며, VOID 권한 계정이 확인해 숨기거나 삭제한다.")
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "신고 접수"),
             @ApiResponse(responseCode = "400", description = "사유 누락 또는 잘못된 사유, 자세한 내용 200자 초과, 본인 댓글"),
