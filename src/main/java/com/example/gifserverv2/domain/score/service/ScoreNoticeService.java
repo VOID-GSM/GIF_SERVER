@@ -25,7 +25,6 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.core.type.TypeReference;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -43,6 +42,7 @@ public class ScoreNoticeService {
     private final TeacherRankVoteService voteService;
     private final ScoreNoticeRepository scoreNoticeRepository;
     private final ObjectMapper objectMapper;
+    private final ScoreNoticeSnapshotReader snapshotReader;
     private final ApplicationEventPublisher eventPublisher;
     private final UserRepository userRepository;
     private final AwardResultService awardResultService;
@@ -86,7 +86,7 @@ public class ScoreNoticeService {
         return scoreNoticeRepository.findTopByOrderByPublishedAtDesc()
                 .map(n -> {
                     List<GetAwardWinnerResponse> popular = awardResultService.getPublishedWinners(AwardType.POPULAR);
-                    return new GetScoreNoticeResponse(true, n.getPublishedAt(), readSnapshot(n), popular, worst);
+                    return new GetScoreNoticeResponse(true, n.getPublishedAt(), snapshotReader.read(n), popular, worst);
                 })
                 .orElseGet(() -> new GetScoreNoticeResponse(false, null, List.of(), null, worst));
     }
@@ -103,7 +103,7 @@ public class ScoreNoticeService {
         }
         ScoreNotice notice = scoreNoticeRepository.findTopByOrderByPublishedAtDesc()
                 .orElseThrow(ScoreException::rankNotPublished);
-        return readSnapshot(notice).stream()
+        return snapshotReader.read(notice).stream()
                 .filter(s -> s.grade() != null && s.rank() != null && s.totalScore() != null)
                 .filter(s -> grade == null || grade.equals(s.grade()))
                 .filter(s -> targetRank == null || targetRank.equals(s.rank()))
@@ -127,14 +127,6 @@ public class ScoreNoticeService {
                 .filter(entry -> targetRank == null || entry.rank() == targetRank)
                 .map(entry -> new GetScoreRankResponse(entry.rank(), entry.item().getTeamName(), entry.tally().totalScore()))
                 .toList();
-    }
-
-    private List<GetScoreSummaryResponse> readSnapshot(ScoreNotice notice) {
-        try {
-            return objectMapper.readValue(notice.getSnapshot(), new TypeReference<List<GetScoreSummaryResponse>>(){});
-        } catch (Exception e) {
-            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "공지 데이터 파싱 중 오류가 발생했습니다.", e);
-        }
     }
 
     private static GetScoreSummaryResponse toSummary(int grade, RankedEntry<Project> entry) {
