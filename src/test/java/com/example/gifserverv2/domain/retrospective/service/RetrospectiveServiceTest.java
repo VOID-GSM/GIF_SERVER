@@ -296,7 +296,7 @@ class RetrospectiveServiceTest {
     }
 
     @Test
-    void 북마크_수가_같은_글은_id_내림차순이라_페이지를_나눠도_겹치거나_빠지지_않는다() {
+    void 좋아요_수가_같은_글은_id_내림차순이라_페이지를_나눠도_겹치거나_빠지지_않는다() {
         List<Long> ids = new java.util.ArrayList<>();
         for (int i = 0; i < 12; i++) {
             ids.add(createPublic("글" + i, null));
@@ -305,11 +305,13 @@ class RetrospectiveServiceTest {
 
         List<Long> paged = new java.util.ArrayList<>();
         for (int page = 0; page < 3; page++) {
-            service.getList(readerId, null, null, RetrospectiveSort.BOOKMARK, false, false, PageRequest.of(page, 5))
+            service.getList(readerId, null, null, RetrospectiveSort.LIKE, false, false, PageRequest.of(page, 5))
                     .getContent().forEach(item -> paged.add(item.id()));
         }
 
         assertThat(paged).containsExactlyElementsOf(expected);
+        assertThat(service.getList(readerId, null, null, RetrospectiveSort.BOOKMARK, false, false, PageRequest.of(0, 20))
+                .getContent()).extracting(ListRetrospectiveResponse::id).containsExactlyElementsOf(expected);
     }
 
     @Test

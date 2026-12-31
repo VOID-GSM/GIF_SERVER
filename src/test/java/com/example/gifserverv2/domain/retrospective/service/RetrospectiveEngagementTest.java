@@ -6,6 +6,7 @@ import com.example.gifserverv2.domain.retrospective.dto.request.CreateCommentRep
 import com.example.gifserverv2.domain.retrospective.dto.request.CreateRetrospectiveCommentRequest;
 import com.example.gifserverv2.domain.retrospective.dto.request.CreateRetrospectiveRequest;
 import com.example.gifserverv2.domain.retrospective.dto.request.RetrospectivePatchRequest;
+import com.example.gifserverv2.domain.retrospective.dto.request.RetrospectiveSort;
 import com.example.gifserverv2.domain.retrospective.dto.response.DetailRetrospectiveResponse;
 import com.example.gifserverv2.domain.retrospective.dto.response.GetReportedCommentPageResponse;
 import com.example.gifserverv2.domain.retrospective.dto.response.GetReportedCommentResponse;
@@ -96,6 +97,29 @@ class RetrospectiveEngagementTest {
         likeRepository.deleteAll();
         retrospectiveRepository.deleteAll();
         userRepository.deleteAll();
+    }
+
+    @Test
+    void 인기순은_좋아요가_많은_글부터_나오고_취소하면_순위가_내려간다() {
+        Long second = post(RetrospectiveVisibility.PUBLIC);
+        Long third = post(RetrospectiveVisibility.PUBLIC);
+        likeService.toggleLike(readerId, second);
+        likeService.toggleLike(otherId, second);
+        likeService.toggleLike(readerId, third);
+
+        assertThat(likeSortedIds()).containsExactly(second, third, privateId, postId);
+        assertThat(retrospectiveRepository.findById(second).orElseThrow().getLikeCount()).isEqualTo(2);
+
+        likeService.toggleLike(readerId, second);
+        likeService.toggleLike(otherId, second);
+        likeService.toggleLike(authorId, postId);
+        assertThat(likeSortedIds()).containsExactly(third, postId, second, privateId);
+        assertThat(retrospectiveRepository.findById(second).orElseThrow().getLikeCount()).isZero();
+    }
+
+    private List<Long> likeSortedIds() {
+        return retrospectiveService.getList(authorId, null, null, RetrospectiveSort.LIKE, false, false, PageRequest.of(0, 20))
+                .getContent().stream().map(ListRetrospectiveResponse::id).toList();
     }
 
     @Test

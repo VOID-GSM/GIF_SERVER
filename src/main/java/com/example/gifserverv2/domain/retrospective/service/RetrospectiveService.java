@@ -328,7 +328,7 @@ public class RetrospectiveService {
             // 값이 같은 글이 페이지마다 겹치거나 빠지지 않게 id 를 보조 키로 둔다 (#398)
             case LATEST -> Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
             case OLDEST -> Sort.by(Sort.Order.asc("createdAt"), Sort.Order.asc("id"));
-            case BOOKMARK -> Sort.by(Sort.Order.desc("bookmarkCount"), Sort.Order.desc("id"));
+            case LIKE, BOOKMARK -> Sort.by(Sort.Order.desc("likeCount"), Sort.Order.desc("id"));
         };
     }
 
