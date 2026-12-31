@@ -4,9 +4,11 @@ import com.example.gifserverv2.domain.retrospective.dto.request.CreateRetrospect
 import com.example.gifserverv2.domain.retrospective.dto.request.RetrospectivePatchRequest;
 import com.example.gifserverv2.domain.retrospective.dto.request.RetrospectiveSort;
 import com.example.gifserverv2.domain.retrospective.dto.response.BookmarkToggleResponse;
+import com.example.gifserverv2.domain.retrospective.dto.response.CreateRetrospectiveImageResponse;
 import com.example.gifserverv2.domain.retrospective.dto.response.DetailRetrospectiveResponse;
 import com.example.gifserverv2.domain.retrospective.dto.response.ListRetrospectiveResponse;
 import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveCategory;
+import com.example.gifserverv2.domain.retrospective.service.RetrospectiveImageService;
 import com.example.gifserverv2.domain.retrospective.service.RetrospectiveService;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
 import io.swagger.v3.oas.annotations.Operation;
@@ -19,21 +21,25 @@ import lombok.RequiredArgsConstructor;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
 @Tag(name = "활동 기록", description = """
         개인 활동 기록(회고록) 작성·조회와 북마크. 학생·선생님이 호출할 수 있다.
-        본문은 마크다운이며 목록에는 본문 앞부분으로 만든 요약(최대 150자)이 내려간다. 임시 저장 기록은 `/draft` API로만 다루고 목록·상세에 나오지 않는다.""")
+        본문은 마크다운이며 목록에는 본문 앞부분으로 만든 요약(최대 150자)이 내려간다. 임시 저장 기록은 `/draft` API로만 다루고 목록·상세에 나오지 않는다.
+        본문 이미지는 `POST /image`로 먼저 올리고 받은 URL을 마크다운에 넣는다.""")
 @RestController
 @RequestMapping("/api/retrospective")
 @RequiredArgsConstructor
 public class RetrospectiveController {
 
     private final RetrospectiveService retrospectiveService;
+    private final RetrospectiveImageService retrospectiveImageService;
 
     @Operation(summary = "활동 기록 목록", description = """
             전체 공개 기록과 내 기록(비공개 포함)을 페이지로 반환한다. `page`(0부터), `size`로 페이지를 지정한다.
@@ -129,6 +135,26 @@ public class RetrospectiveController {
             @Parameter(description = "활동 기록 ID", example = "15") @PathVariable Long id
     ) {
         return ResponseEntity.ok(retrospectiveService.toggleBookmark(user.userId(), id));
+    }
+
+    @Operation(summary = "본문 이미지 업로드", description = """
+            `multipart/form-data`의 `file` 파트로 보낸다. png/jpg/jpeg/gif/webp(대소문자 무관), 최대 10MB.
+            받은 `url`을 본문 마크다운에 `![설명](url)`로 넣어 작성·임시 저장·수정 API로 저장한다.
+            올린 이미지는 `GET /files/**`로 누구나 볼 수 있어 비공개 기록에 넣어도 URL을 알면 열린다.
+            본문에서 빼거나 기록을 지워도 파일은 지워지지 않는다. 외부 사용자는 호출할 수 없다.""")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "업로드 성공. 이미지 URL 반환"),
+            @ApiResponse(responseCode = "400", description = "빈 파일, 확장자 없음, 허용되지 않은 형식, file 파트 누락"),
+            @ApiResponse(responseCode = "401", description = "로그인하지 않음"),
+            @ApiResponse(responseCode = "403", description = "외부 사용자"),
+            @ApiResponse(responseCode = "413", description = "파일이 10MB 초과"),
+            @ApiResponse(responseCode = "415", description = "multipart/form-data 요청이 아님")
+    })
+    @PostMapping(value = "/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<CreateRetrospectiveImageResponse> uploadImage(
+            @Parameter(description = "본문에 넣을 이미지 파일") @RequestPart("file") MultipartFile file
+    ) {
+        return ResponseEntity.ok(new CreateRetrospectiveImageResponse(retrospectiveImageService.upload(file)));
     }
 
     @Operation(summary = "임시 저장", description = "모든 값이 선택이다. `visibility`를 생략하면 PRIVATE로 저장된다. 응답 본문은 임시 저장 기록 ID(숫자)다. 게시하려면 `POST /api/retrospective`로 새로 작성한다.")
