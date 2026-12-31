@@ -529,6 +529,7 @@ public class SchemaPatchRunner implements ApplicationRunner {
             new ColumnSpec("project_comment", "deleted_at", "DATETIME(6) NULL"),
             new ColumnSpec("users", "major", "VARCHAR(50) NULL"),
             new ColumnSpec("users", "profile_image_url", "VARCHAR(500) NULL"),
+            new ColumnSpec("retrospective_post", "thumbnail_url", "VARCHAR(500) NULL"),
             // #372: 도입 뒤 기존 테이블에 Entity 로만 추가된 컬럼
             new ColumnSpec("users", "github_username", "VARCHAR(255) NULL"),
             new ColumnSpec("users", "github_avatar_url", "VARCHAR(255) NULL"),

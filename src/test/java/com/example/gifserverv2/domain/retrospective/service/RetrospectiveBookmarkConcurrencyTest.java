@@ -1,5 +1,6 @@
 package com.example.gifserverv2.domain.retrospective.service;
 
+import com.example.gifserverv2.global.file.FileStorageService;
 import com.example.gifserverv2.domain.user.service.PublicProfileGuard;
 import com.example.gifserverv2.domain.project.entity.Project;
 import com.example.gifserverv2.domain.project.entity.ProjectMember;
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,6 +46,7 @@ class RetrospectiveBookmarkConcurrencyTest {
     private static final int READERS = 5;
 
     @Autowired RetrospectiveService service;
+    @MockitoBean FileStorageService fileStorageService;
     @Autowired RetrospectiveRepository retrospectiveRepository;
     @Autowired RetrospectiveBookmarkRepository bookmarkRepository;
     @Autowired ProjectRepository projectRepository;

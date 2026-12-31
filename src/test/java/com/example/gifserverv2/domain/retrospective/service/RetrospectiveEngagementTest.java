@@ -1,5 +1,6 @@
 package com.example.gifserverv2.domain.retrospective.service;
 
+import com.example.gifserverv2.global.file.FileStorageService;
 import com.example.gifserverv2.domain.engagement.dto.response.LikeResponse;
 import com.example.gifserverv2.domain.retrospective.dto.request.CreateCommentReportRequest;
 import com.example.gifserverv2.domain.retrospective.dto.request.CreateRetrospectiveCommentRequest;
@@ -31,6 +32,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Propagation;
@@ -59,6 +61,7 @@ import static org.assertj.core.api.Assertions.tuple;
 class RetrospectiveEngagementTest {
 
     @Autowired RetrospectiveService retrospectiveService;
+    @MockitoBean FileStorageService fileStorageService;
     @Autowired RetrospectiveLikeService likeService;
     @Autowired RetrospectiveCommentService commentService;
     @Autowired AdminRetrospectiveCommentService adminService;
