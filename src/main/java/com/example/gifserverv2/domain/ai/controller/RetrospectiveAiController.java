@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "활동 기록 AI 도움받기", description = "작성 중인 활동 기록을 AI로 다듬거나 구조를 추천받는다. 모든 AI 도움받기 API를 합쳐 사용자당 하루(KST) 20회까지 호출할 수 있고, 실패한 호출은 횟수에 포함되지 않는다. 성공한 결과는 서버가 사용자·기능별로 가장 최근 1건을 그날(KST)까지 보관한다. 같은 사용자가 같은 입력(제목·카테고리·본문이 완전히 같음)으로 다시 요청하면 AI를 호출하지 않고 보관된 결과를 cached=true로 돌려주며 횟수를 차감하지 않는다. regenerate=true면 보관된 결과를 무시하고 새로 생성해 횟수를 차감하고 보관 결과를 교체한다(실패하면 이전 결과는 그대로 남는다). 보관된 결과는 날짜가 바뀌면 만료되고, 서버 재시작 시 사라지며 서버 인스턴스마다 따로 보관된다. 결과를 본문에 적용할지는 프론트에서 정한다.")
+@Tag(name = "활동 기록 AI 도움받기", description = "작성 중인 활동 기록을 AI로 다듬거나 구조를 추천받는다. 모든 AI 도움받기 API를 합쳐 사용자당 하루(KST) 20회까지 호출할 수 있고, 실패한 호출은 횟수에 포함되지 않는다. 성공한 결과는 서버가 사용자·기능별로 가장 최근 1건을 그날(KST)까지 보관한다. 같은 사용자가 같은 입력(AI에 보내는 제목·카테고리·본문이 같음. 제목·본문의 앞뒤 공백은 무시하고, 비어 있는 제목과 생략한 제목은 같게 본다)으로 다시 요청하면 AI를 호출하지 않고 보관된 결과를 cached=true로 돌려주며 횟수를 차감하지 않는다. regenerate=true면 보관된 결과를 무시하고 새로 생성해 횟수를 차감하고 보관 결과를 교체한다(실패하면 이전 결과는 그대로 남는다). 보관된 결과는 날짜가 바뀌면 만료되고, 서버 재시작 시 사라지며 서버 인스턴스마다 따로 보관된다. 결과를 본문에 적용할지는 프론트에서 정한다.")
 @RestController
 @RequestMapping("/api/ai/retrospective")
 @RequiredArgsConstructor

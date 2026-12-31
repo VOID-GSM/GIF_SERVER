@@ -285,26 +285,39 @@ class RetrospectiveAiServiceTest {
         givenTextResults("결과");
 
         service.polish(1L, request(TITLE, RetrospectiveCategory.TROUBLESHOOTING, CONTENT, null));
-        service.polish(1L, request(TITLE + " ", RetrospectiveCategory.TROUBLESHOOTING, CONTENT, null));
-        service.polish(1L, request(TITLE + " ", RetrospectiveCategory.REFACTORING, CONTENT, null));
-        service.polish(1L, request(TITLE + " ", RetrospectiveCategory.REFACTORING, CONTENT + " ", null));
-        service.polish(1L, request(null, RetrospectiveCategory.REFACTORING, CONTENT + " ", null));
-        RetrospectiveAiResponse last = service.polish(1L, request("", RetrospectiveCategory.REFACTORING, CONTENT + " ", null));
+        service.polish(1L, request(TITLE + " 2", RetrospectiveCategory.TROUBLESHOOTING, CONTENT, null));
+        service.polish(1L, request(TITLE + " 2", RetrospectiveCategory.REFACTORING, CONTENT, null));
+        RetrospectiveAiResponse last = service.polish(1L, request(TITLE + " 2", RetrospectiveCategory.REFACTORING, CONTENT + " 추가", null));
 
         assertThat(last.cached()).isFalse();
-        verifyGenerated(6);
+        verifyGenerated(4);
     }
 
     @Test
-    void 구조_추천은_본문_null과_빈_문자열을_다른_입력으로_본다() {
+    void AI에_보내는_내용이_같으면_앞뒤_공백과_빈_제목_차이는_같은_입력으로_본다() {
+        given(openAiService.isConfigured()).willReturn(true);
+        givenTextResults("결과");
+
+        service.polish(1L, request(TITLE, RetrospectiveCategory.TROUBLESHOOTING, CONTENT, null));
+        RetrospectiveAiResponse padded = service.polish(1L, request(" " + TITLE + " ", RetrospectiveCategory.TROUBLESHOOTING, CONTENT + "\n", null));
+        service.polish(1L, request(null, RetrospectiveCategory.TROUBLESHOOTING, CONTENT, null));
+        RetrospectiveAiResponse blankTitle = service.polish(1L, request("  ", RetrospectiveCategory.TROUBLESHOOTING, CONTENT, null));
+
+        assertThat(padded.cached()).isTrue();
+        assertThat(blankTitle.cached()).isTrue();
+        verifyGenerated(2);
+    }
+
+    @Test
+    void 구조_추천은_본문_null과_빈_문자열을_같은_입력으로_본다() {
         given(openAiService.isConfigured()).willReturn(true);
         givenTextResults(STRUCTURE_JSON);
 
         service.recommendStructure(1L, request(null));
         RetrospectiveStructureResponse second = service.recommendStructure(1L, request(""));
 
-        assertThat(second.cached()).isFalse();
-        verifyGenerated(2);
+        assertThat(second.cached()).isTrue();
+        verifyGenerated(1);
     }
 
     @Test

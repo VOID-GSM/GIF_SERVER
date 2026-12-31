@@ -187,25 +187,12 @@ public class RetrospectiveAiService {
     }
 
     private static String hashInput(RetrospectiveAiRequest request) {
-        StringBuilder input = new StringBuilder();
-        appendField(input, request.title());
-        appendField(input, request.category() == null ? null : request.category().name());
-        appendField(input, request.content());
         try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(input.toString().getBytes(StandardCharsets.UTF_8));
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(buildUserPrompt(request).getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(digest);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 is not available", e);
         }
-    }
-
-    // 길이를 앞에 붙여 필드 경계를 구분하고, null은 빈 문자열과 다른 표시로 남긴다.
-    private static void appendField(StringBuilder input, String value) {
-        if (value == null) {
-            input.append("-;");
-            return;
-        }
-        input.append(value.length()).append(':').append(value).append(';');
     }
 
     private static String stripWrappingCodeFence(String content) {
