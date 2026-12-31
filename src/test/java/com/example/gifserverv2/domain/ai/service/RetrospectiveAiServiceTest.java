@@ -137,23 +137,25 @@ class RetrospectiveAiServiceTest {
     }
 
     @Test
-    void 구조_추천_응답이_JSON이_아니면_502() {
+    void 구조_추천_응답이_JSON이_아니면_502이고_사용_횟수를_돌려준다() {
         given(openAiService.isConfigured()).willReturn(true);
         given(openAiService.generate(anyString(), anyString(), anyInt(), eq(true)))
                 .willReturn(new ChatResult("목차는 다음과 같습니다", false));
 
         assertThatThrownBy(() -> service.recommendStructure(1L, request(CONTENT)))
                 .satisfies(e -> assertThat(statusOf(e)).isEqualTo(HttpStatus.BAD_GATEWAY));
+        verify(usageLimiter).release(1L);
     }
 
     @Test
-    void 구조_추천_목차가_모두_비어_있으면_502() {
+    void 구조_추천_목차가_모두_비어_있으면_502이고_사용_횟수를_돌려준다() {
         given(openAiService.isConfigured()).willReturn(true);
         given(openAiService.generate(anyString(), anyString(), anyInt(), eq(true)))
                 .willReturn(new ChatResult("{\"sections\": [null, \" \"], \"content\": \"## 문제 상황\"}", false));
 
         assertThatThrownBy(() -> service.recommendStructure(1L, request(CONTENT)))
                 .satisfies(e -> assertThat(statusOf(e)).isEqualTo(HttpStatus.BAD_GATEWAY));
+        verify(usageLimiter).release(1L);
     }
 
     @Test

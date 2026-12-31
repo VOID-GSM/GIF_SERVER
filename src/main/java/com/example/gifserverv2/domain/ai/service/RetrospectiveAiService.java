@@ -85,7 +85,13 @@ public class RetrospectiveAiService {
         }
 
         String json = generate(userId, STRUCTURE_PROMPT, request, true);
-        StructureResult result = parseStructure(json);
+        StructureResult result;
+        try {
+            result = parseStructure(json);
+        } catch (ResponseStatusException e) {
+            usageLimiter.release(userId);
+            throw e;
+        }
         RetrospectiveStructureResponse response =
                 new RetrospectiveStructureResponse(result.sections(), result.content(), false);
         resultCache.put(userId, Action.STRUCTURE, inputHash, response);
