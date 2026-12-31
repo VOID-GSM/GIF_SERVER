@@ -127,6 +127,15 @@ class JudgingWinnerServiceTest {
     }
 
     @Test
+    void 공지_뒤에_들어온_팀은_실시간_순위가_높아도_다시_공지하기_전까지_들어가지_않는다() throws Exception {
+        notice(Instant.now(), List.of(summary(a, 1, 1, 9), summary(b, 1, 2, 5)));
+        Long late = team("늦은팀", 1);
+        vote(1L, 1, 1, late);
+
+        assertThat(findWinnerProjectIds(1)).containsExactlyInAnyOrder(a, b);
+    }
+
+    @Test
     void 공지를_읽을_수_없으면_실시간_순위를_쓴다() {
         vote(1L, 1, 1, b);
         noticeRepository.save(new ScoreNotice(true, Instant.now(), "{broken", 1L));
