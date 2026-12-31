@@ -218,6 +218,7 @@ class DiscordBotServiceTest {
 
     @Test
     void 이미지가_있으면_텍스트는_그대로_두고_이미지마다_임베드를_순서대로_붙인다() {
+        grantEmbedLinks();
         List<String> urls = List.of("https://api.gif.io.kr/files/notice/c.png", "https://api.gif.io.kr/files/notice/a.jpg");
 
         discordBotService.sendNotice("제목", "내용", "https://gif.io.kr/notice/1", "공지 보러 가기", List.of(GSM_ROLE), urls);
@@ -230,6 +231,7 @@ class DiscordBotServiceTest {
 
     @Test
     void 이미지가_최대_임베드_수를_넘으면_앞에서부터_최대_수만_붙인다() {
+        grantEmbedLinks();
         List<String> urls = IntStream.rangeClosed(1, Message.MAX_EMBED_COUNT + 2)
                 .mapToObj(i -> "https://api.gif.io.kr/files/notice/" + i + ".png")
                 .toList();
@@ -257,11 +259,30 @@ class DiscordBotServiceTest {
 
     @Test
     void 임베드로_만들_수_없는_이미지_URL은_빼고_나머지로_보낸다() {
+        grantEmbedLinks();
         discordBotService.sendNotice("제목", "내용", null, "공지 보러 가기", List.of(),
                 Arrays.asList("ftp://bad/a.png", null, " ", "https://api.gif.io.kr/files/notice/ok.png"));
 
         assertThat(sentMessage()).isEqualTo("# 제목\n내용");
         assertThat(sentEmbedImageUrls()).containsExactly("https://api.gif.io.kr/files/notice/ok.png");
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void 링크_임베드_권한이_없으면_경고를_남기고_이미지_없이_글만_보낸다(CapturedOutput output) {
+        discordBotService.sendNotice("제목", "내용", null, "공지 보러 가기", List.of(),
+                List.of("https://api.gif.io.kr/files/notice/a.png"));
+
+        assertThat(sentMessage()).isEqualTo("# 제목\n내용");
+        assertThat(mockingDetails(action).getInvocations())
+                .noneMatch(invocation -> invocation.getMethod().getName().equals("setEmbeds"));
+        verify(action).queue(any(), any());
+        assertThat(output).contains("Bot lacks MESSAGE_EMBED_LINKS; sending notice without images", "imageCount=1");
+    }
+
+    private void grantEmbedLinks() {
+        when(selfMember.getPermissions(channel))
+                .thenReturn(EnumSet.of(Permission.VIEW_CHANNEL, Permission.MESSAGE_SEND, Permission.MESSAGE_EMBED_LINKS));
     }
 
     private void assertNoEmbedsSet() {

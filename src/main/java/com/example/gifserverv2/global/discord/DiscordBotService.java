@@ -96,7 +96,11 @@ public class DiscordBotService {
                 }
                 MessageCreateAction message = channel.sendMessage(buildMessage(title, content, linkUrl, linkLabel, guildRoleIds));
                 if (!imageEmbeds.isEmpty()) {
-                    message = message.setEmbeds(imageEmbeds);
+                    if (granted.contains(Permission.MESSAGE_EMBED_LINKS)) {
+                        message = message.setEmbeds(imageEmbeds);
+                    } else {
+                        log.warn("Bot lacks MESSAGE_EMBED_LINKS; sending notice without images. channelId={}, imageCount={}", channelId, imageEmbeds.size());
+                    }
                 }
                 message.setAllowedMentions(EnumSet.noneOf(Message.MentionType.class))
                         .mentionRoles(guildRoleIds)
