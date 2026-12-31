@@ -55,6 +55,14 @@ public class Notice {
     @Builder.Default
     private Set<Long> taggedTeacherIds = new LinkedHashSet<>();
 
+    @ElementCollection
+    @CollectionTable(name = "notice_image", joinColumns = @JoinColumn(name = "notice_id"))
+    @OrderColumn(name = "sort_order")
+    @Column(name = "image_url", nullable = false, length = 500)
+    @BatchSize(size = 100)
+    @Builder.Default
+    private List<String> imageUrls = new ArrayList<>();
+
     @Column(nullable = false, columnDefinition = "boolean default false")
     @Builder.Default
     private boolean taggedAllTeachers = false;
