@@ -20,7 +20,7 @@ public record GetAwardResultEntryResponse(
         @Schema(description = "수상 여부. winnerProjectIds에 들어 있으면 true(확정한 수상팀이 있으면 순위와 다를 수 있다)", example = "true")
         @JsonProperty("isWinner")
         boolean isWinner,
-        @Schema(description = "같은 순위 팀이 둘 이상인지", example = "false")
+        @Schema(description = "같은 순위 팀이 둘 이상인지. 심사 1·2·3등이라 빠진 팀과 순위가 같은 것은 세지 않는다", example = "false")
         @JsonProperty("isTied")
         boolean isTied,
         @Schema(description = "심사 1·2·3등이라 인기상 수상 대상에서 빠졌는지. 지금 심사 순위 기준이라 이미 확정한 수상팀에는 적용되지 않는다. 워스트상은 항상 false", example = "false")

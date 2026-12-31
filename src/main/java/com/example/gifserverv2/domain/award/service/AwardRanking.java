@@ -26,6 +26,15 @@ public record AwardRanking(
         return winnerProjectIds.contains(projectId);
     }
 
+    /** 심사로 빠진 팀과 순위만 같은 것은 동점으로 보지 않는다. 동점 결정 대상(tiedProjectIds)과 어긋나지 않게 한다. */
+    public boolean isTied(RankedEntry<Project> entry) {
+        boolean excluded = isExcluded(entry.item().getId());
+        return entries.stream()
+                .filter(other -> other.rank() == entry.rank())
+                .filter(other -> isExcluded(other.item().getId()) == excluded)
+                .count() > 1;
+    }
+
     public boolean isExcluded(Long projectId) {
         return excludedProjectIds.contains(projectId);
     }

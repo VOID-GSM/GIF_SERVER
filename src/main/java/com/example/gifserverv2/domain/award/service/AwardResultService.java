@@ -282,7 +282,7 @@ public class AwardResultService {
                 voteCount,
                 voteRate(voteCount, ranking.totalVotes()),
                 winner,
-                entry.tied(),
+                ranking.isTied(entry),
                 ranking.isExcluded(project.getId()),
                 judged ? tally.totalScore() : null,
                 judged ? tally.firstCount() : null,

@@ -766,6 +766,24 @@ class AwardResultServiceTest {
         assertThat(publishedProjectIds()).containsExactly(b.projectId());
     }
 
+    @Test
+    void 공지_뒤_표가_바뀌어_심사_수상팀과_순위가_같아져도_남은_팀은_동점이_아니다() {
+        votes(AwardType.POPULAR, 1, a.projectId(), 2, AccountType.STUDENT);
+        votes(AwardType.POPULAR, 1, b.projectId(), 2, AccountType.STUDENT);
+        noticeRepository.save(new ScoreNotice(true, Instant.now(),
+                "[{\"projectId\":" + a.projectId() + ",\"grade\":1,\"rank\":1,\"totalScore\":5}]", 1L));
+
+        GetAwardResultResponse result = service.getResult(admin, AwardType.POPULAR, 1);
+
+        assertThat(result.winnerProjectIds()).containsExactly(b.projectId());
+        assertThat(result.tiedProjectIds()).isEmpty();
+        assertThat(result.entries())
+                .extracting(GetAwardResultEntryResponse::rank, GetAwardResultEntryResponse::projectId,
+                        GetAwardResultEntryResponse::isTied, GetAwardResultEntryResponse::isExcludedByJudging)
+                .containsExactly(tuple(1, a.projectId(), false, true), tuple(1, b.projectId(), false, false),
+                        tuple(3, c.projectId(), false, false));
+    }
+
     private void judgeOtherTeamsAsTop3() {
         List<Team> top3 = List.of(fixture.team("심사1등", 1), fixture.team("심사2등", 1), fixture.team("심사3등", 1));
         for (long evaluatorId = 101; evaluatorId <= 120; evaluatorId++) {
