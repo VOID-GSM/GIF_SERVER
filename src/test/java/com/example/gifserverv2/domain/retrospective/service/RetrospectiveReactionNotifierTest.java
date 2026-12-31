@@ -18,6 +18,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Optional;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.lenient;
@@ -38,7 +39,7 @@ class RetrospectiveReactionNotifierTest {
     @BeforeEach
     void setUp() {
         clock = new MutableClock(Instant.parse("2026-12-31T00:00:00Z"));
-        notifier = new RetrospectiveReactionNotifier(eventPublisher, retrospectiveRepository, userRepository, clock);
+        notifier = new RetrospectiveReactionNotifier(eventPublisher, retrospectiveRepository, userRepository, clock, 3);
         retrospective = Retrospective.builder().id(15L).userId(1L).title("회고").build();
         lenient().when(userRepository.findById(anyLong())).thenReturn(Optional.empty());
     }
@@ -68,6 +69,19 @@ class RetrospectiveReactionNotifierTest {
 
         notifier.notifyLiked(retrospective, 2L);
         verify(eventPublisher, times(2)).publishEvent(any(PushAfterCommitEvent.class));
+    }
+
+    @Test
+    void 만료되지_않은_기록이_상한을_넘으면_비워서_메모리를_지킨다() {
+        for (long likerId = 2; likerId <= 4; likerId++) {
+            notifier.notifyLiked(retrospective, likerId);
+        }
+        assertThat(notifier.trackedLikeCount()).isEqualTo(3);
+
+        notifier.notifyLiked(retrospective, 5L);
+
+        assertThat(notifier.trackedLikeCount()).isEqualTo(1);
+        verify(eventPublisher, times(4)).publishEvent(any(PushAfterCommitEvent.class));
     }
 
     private static final class MutableClock extends Clock {

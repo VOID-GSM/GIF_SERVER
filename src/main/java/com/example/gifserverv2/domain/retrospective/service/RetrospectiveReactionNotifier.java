@@ -39,22 +39,28 @@ public class RetrospectiveReactionNotifier {
     private final RetrospectiveRepository retrospectiveRepository;
     private final UserRepository userRepository;
     private final Clock clock;
+    private final int maxTrackedLikes;
     private final Map<String, Instant> lastLikeNotifiedAt = new ConcurrentHashMap<>();
 
     @Autowired
     public RetrospectiveReactionNotifier(ApplicationEventPublisher eventPublisher,
                                          RetrospectiveRepository retrospectiveRepository,
                                          UserRepository userRepository) {
-        this(eventPublisher, retrospectiveRepository, userRepository, Clock.systemUTC());
+        this(eventPublisher, retrospectiveRepository, userRepository, Clock.systemUTC(), MAX_TRACKED_LIKES);
     }
 
     RetrospectiveReactionNotifier(ApplicationEventPublisher eventPublisher,
                                   RetrospectiveRepository retrospectiveRepository,
-                                  UserRepository userRepository, Clock clock) {
+                                  UserRepository userRepository, Clock clock, int maxTrackedLikes) {
         this.eventPublisher = eventPublisher;
         this.retrospectiveRepository = retrospectiveRepository;
         this.userRepository = userRepository;
         this.clock = clock;
+        this.maxTrackedLikes = maxTrackedLikes;
+    }
+
+    int trackedLikeCount() {
+        return lastLikeNotifiedAt.size();
     }
 
     void notifyLiked(Retrospective retrospective, Long likerId) {
@@ -99,8 +105,12 @@ public class RetrospectiveReactionNotifier {
 
     private boolean shouldNotifyLike(String target, Long targetId, Long likerId) {
         Instant now = clock.instant();
-        if (lastLikeNotifiedAt.size() > MAX_TRACKED_LIKES) {
+        if (lastLikeNotifiedAt.size() >= maxTrackedLikes) {
             lastLikeNotifiedAt.values().removeIf(sentAt -> !sentAt.plus(LIKE_NOTIFY_INTERVAL).isAfter(now));
+            // 만료된 것을 지워도 상한이면 비운다. 비워도 알림이 한 번 더 갈 수 있을 뿐이다
+            if (lastLikeNotifiedAt.size() >= maxTrackedLikes) {
+                lastLikeNotifiedAt.clear();
+            }
         }
         String key = target + ':' + targetId + ':' + likerId;
         Instant previous = lastLikeNotifiedAt.get(key);
