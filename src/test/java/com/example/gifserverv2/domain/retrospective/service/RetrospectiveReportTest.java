@@ -42,7 +42,8 @@ import static org.assertj.core.api.Assertions.tuple;
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
 @Import({RetrospectiveService.class, AdminRetrospectiveService.class, RetrospectiveLikeService.class,
-        RetrospectiveCommentService.class, RetrospectiveAccessGuard.class, PublicProfileGuard.class})
+        RetrospectiveCommentService.class, RetrospectiveAccessGuard.class, PublicProfileGuard.class,
+        RetrospectiveReactionNotifier.class})
 class RetrospectiveReportTest {
 
     private static final AuthenticatedUser VOID_ADMIN = teacher(AdminRole.VOID);
