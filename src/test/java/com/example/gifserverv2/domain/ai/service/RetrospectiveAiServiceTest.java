@@ -1,6 +1,7 @@
 package com.example.gifserverv2.domain.ai.service;
 
 import com.example.gifserverv2.domain.ai.dto.request.RetrospectiveAiRequest;
+import com.example.gifserverv2.domain.ai.dto.response.RetrospectiveAiResponse;
 import com.example.gifserverv2.domain.ai.dto.response.RetrospectiveStructureResponse;
 import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveCategory;
 import com.example.gifserverv2.global.ai.OpenAiService;
@@ -16,6 +17,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -24,13 +29,20 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 @ExtendWith(MockitoExtension.class)
 class RetrospectiveAiServiceTest {
 
     private static final String CONTENT = "로그인 토큰이 만료되면 새로고침해도 다시 로그인 화면으로 돌아가는 문제가 있었다.";
+    private static final String TITLE = "로그인 토큰 갱신 문제 해결";
+    private static final String STRUCTURE_JSON =
+            "{\"sections\": [\"문제 상황\", \"해결 과정\"], \"content\": \"## 문제 상황\\n내용\"}";
+    private static final String OTHER_STRUCTURE_JSON =
+            "{\"sections\": [\"새 목차\"], \"content\": \"## 새 목차\\n새 내용\"}";
 
     @Mock OpenAiService openAiService;
     @Mock AiUsageLimiter usageLimiter;
@@ -38,11 +50,36 @@ class RetrospectiveAiServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new RetrospectiveAiService(openAiService, usageLimiter, new ObjectMapper());
+        RetrospectiveAiResultCache cache = new RetrospectiveAiResultCache(
+                Clock.fixed(Instant.parse("2026-11-06T03:00:00Z"), ZoneId.of("Asia/Seoul")));
+        service = new RetrospectiveAiService(openAiService, usageLimiter, new ObjectMapper(), cache);
     }
 
     private static RetrospectiveAiRequest request(String content) {
-        return new RetrospectiveAiRequest("로그인 토큰 갱신 문제 해결", RetrospectiveCategory.TROUBLESHOOTING, content);
+        return request(TITLE, RetrospectiveCategory.TROUBLESHOOTING, content, null);
+    }
+
+    private static RetrospectiveAiRequest request(String content, Boolean regenerate) {
+        return request(TITLE, RetrospectiveCategory.TROUBLESHOOTING, content, regenerate);
+    }
+
+    private static RetrospectiveAiRequest request(String title, RetrospectiveCategory category, String content,
+                                                  Boolean regenerate) {
+        return new RetrospectiveAiRequest(title, category, content, regenerate);
+    }
+
+    private void givenTextResults(String first, String... rest) {
+        ChatResult[] others = new ChatResult[rest.length];
+        for (int i = 0; i < rest.length; i++) {
+            others[i] = new ChatResult(rest[i], false);
+        }
+        given(openAiService.generate(anyString(), anyString(), anyInt(), anyBoolean()))
+                .willReturn(new ChatResult(first, false), others);
+    }
+
+    private void verifyGenerated(int count) {
+        verify(openAiService, times(count)).generate(anyString(), anyString(), anyInt(), anyBoolean());
+        verify(usageLimiter, times(count)).acquire(1L);
     }
 
     private static HttpStatus statusOf(Throwable e) {
