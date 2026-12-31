@@ -45,6 +45,10 @@ public class ScoreException extends ResponseStatusException {
         return new ScoreException(HttpStatus.CONFLICT, "동시에 투표 저장 요청이 들어왔습니다. 다시 시도해 주세요.", cause);
     }
 
+    public static ScoreException noticeParseFailed(Throwable cause) {
+        return new ScoreException(HttpStatus.INTERNAL_SERVER_ERROR, "공지 데이터 파싱 중 오류가 발생했습니다.", cause);
+    }
+
     public static ScoreException rankNotPublished() {
         return new ScoreException(HttpStatus.FORBIDDEN, "순위가 아직 공개되지 않았습니다.");
     }
