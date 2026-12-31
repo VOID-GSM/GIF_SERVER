@@ -23,9 +23,12 @@ public class RetrospectiveLikeService {
     @Transactional
     public LikeResponse toggleLike(Long userId, Long retrospectiveId) {
         accessGuard.lockReadable(userId, retrospectiveId);
-        boolean liked = likeRepository.deleteByRetrospectiveIdAndUserId(retrospectiveId, userId) == 0;
+        // 없는 행을 DELETE하면 갭 락이 남아 다른 기록의 좋아요와 데드락이 날 수 있어, 먼저 조회한다
+        boolean liked = !likeRepository.existsByRetrospectiveIdAndUserId(retrospectiveId, userId);
         if (liked) {
             likeRepository.save(new RetrospectiveLikeJpaEntity(retrospectiveId, userId));
+        } else {
+            likeRepository.deleteByRetrospectiveIdAndUserId(retrospectiveId, userId);
         }
         return new LikeResponse(liked, likeRepository.countByRetrospectiveId(retrospectiveId));
     }
@@ -37,9 +40,11 @@ public class RetrospectiveLikeService {
                 .filter(c -> c.getRetrospectiveId().equals(retrospectiveId) && c.isVisible())
                 .orElseThrow(RetrospectiveException::commentNotFound);
 
-        boolean liked = commentLikeRepository.deleteByCommentIdAndUserId(commentId, userId) == 0;
+        boolean liked = !commentLikeRepository.existsByCommentIdAndUserId(commentId, userId);
         if (liked) {
             commentLikeRepository.save(new RetrospectiveCommentLikeJpaEntity(commentId, userId));
+        } else {
+            commentLikeRepository.deleteByCommentIdAndUserId(commentId, userId);
         }
         return new LikeResponse(liked, commentLikeRepository.countByCommentId(commentId));
     }

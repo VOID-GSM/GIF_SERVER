@@ -26,7 +26,7 @@ public interface RetrospectiveLikeJpaRepository extends JpaRepository<Retrospect
 
     @Modifying
     @Query("DELETE FROM RetrospectiveLikeJpaEntity l WHERE l.retrospectiveId = :retrospectiveId AND l.userId = :userId")
-    int deleteByRetrospectiveIdAndUserId(@Param("retrospectiveId") Long retrospectiveId, @Param("userId") Long userId);
+    void deleteByRetrospectiveIdAndUserId(@Param("retrospectiveId") Long retrospectiveId, @Param("userId") Long userId);
 
     @Modifying
     @Query("DELETE FROM RetrospectiveLikeJpaEntity l WHERE l.retrospectiveId = :retrospectiveId")

@@ -11,6 +11,8 @@ import java.util.List;
 
 public interface RetrospectiveCommentLikeJpaRepository extends JpaRepository<RetrospectiveCommentLikeJpaEntity, Long> {
 
+    boolean existsByCommentIdAndUserId(Long commentId, Long userId);
+
     long countByCommentId(Long commentId);
 
     @Query("SELECT l.commentId AS targetId, COUNT(l) AS total FROM RetrospectiveCommentLikeJpaEntity l " +
@@ -23,7 +25,7 @@ public interface RetrospectiveCommentLikeJpaRepository extends JpaRepository<Ret
 
     @Modifying
     @Query("DELETE FROM RetrospectiveCommentLikeJpaEntity l WHERE l.commentId = :commentId AND l.userId = :userId")
-    int deleteByCommentIdAndUserId(@Param("commentId") Long commentId, @Param("userId") Long userId);
+    void deleteByCommentIdAndUserId(@Param("commentId") Long commentId, @Param("userId") Long userId);
 
     @Modifying
     @Query("DELETE FROM RetrospectiveCommentLikeJpaEntity l WHERE l.commentId IN " +
