@@ -46,8 +46,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
@@ -55,9 +53,6 @@ import java.util.stream.Collectors;
 public class RetrospectiveService {
 
     private static final int SUMMARY_MAX_LENGTH = 150;
-    private static final int THUMBNAIL_URL_MAX_LENGTH = 500;
-    private static final Pattern CODE = Pattern.compile("(?s)```.*?(```|$)|`[^`\\n]*`");
-    private static final Pattern MARKDOWN_IMAGE = Pattern.compile("!\\[[^\\]]*]\\(\\s*<?([^\\s)>]+)>?(?:\\s+[^)]*)?\\)");
 
     private final RetrospectiveRepository retrospectiveRepository;
     private final RetrospectiveBookmarkRepository retrospectiveBookmarkRepository;
@@ -78,7 +73,7 @@ public class RetrospectiveService {
                 .title(request.title())
                 .content(request.content())
                 .summary(summarize(request.content()))
-                .thumbnailUrl(thumbnailOf(request.content()))
+                .thumbnailUrl(validThumbnailUrl(request.thumbnailUrl()))
                 .category(request.category())
                 .visibility(request.visibility())
                 .isDraft(false)
@@ -109,8 +104,8 @@ public class RetrospectiveService {
                 request.content() != null ? summarize(request.content()) : null,
                 normalizeTags(request.tags())
         );
-        if (request.content() != null) {
-            retrospective.changeThumbnailUrl(thumbnailOf(request.content()));
+        if (request.thumbnailUrl() != null) {
+            retrospective.changeThumbnailUrl(validThumbnailUrl(request.thumbnailUrl()));
         }
     }
 
@@ -228,7 +223,7 @@ public class RetrospectiveService {
                 .title(request.title())
                 .content(request.content())
                 .summary(request.content() != null ? summarize(request.content()) : null)
-                .thumbnailUrl(thumbnailOf(request.content()))
+                .thumbnailUrl(validThumbnailUrl(request.thumbnailUrl()))
                 .category(request.category())
                 .visibility(request.visibility() != null ? request.visibility() : RetrospectiveVisibility.PRIVATE)
                 .isDraft(true)
@@ -252,8 +247,8 @@ public class RetrospectiveService {
                 request.content() != null ? summarize(request.content()) : null,
                 normalizeTags(request.tags())
         );
-        if (request.content() != null) {
-            draft.changeThumbnailUrl(thumbnailOf(request.content()));
+        if (request.thumbnailUrl() != null) {
+            draft.changeThumbnailUrl(validThumbnailUrl(request.thumbnailUrl()));
         }
     }
 
@@ -356,19 +351,15 @@ public class RetrospectiveService {
         return plain.substring(0, SUMMARY_MAX_LENGTH).trim() + "…";
     }
 
-    private String thumbnailOf(String content) {
-        if (content == null) {
+    private String validThumbnailUrl(String thumbnailUrl) {
+        if (thumbnailUrl == null || thumbnailUrl.isBlank()) {
             return null;
         }
-        Matcher matcher = MARKDOWN_IMAGE.matcher(CODE.matcher(content).replaceAll(""));
-        while (matcher.find()) {
-            String url = matcher.group(1);
-            if (url.length() <= THUMBNAIL_URL_MAX_LENGTH
-                    && fileStorageService.isStoredFileUrl(url) && ImageFileExtensions.isImage(url)) {
-                return url;
-            }
+        String url = thumbnailUrl.strip();
+        if (!fileStorageService.isStoredFileUrl(url) || !ImageFileExtensions.isImage(url)) {
+            throw RetrospectiveException.invalidThumbnailUrl();
         }
-        return null;
+        return url;
     }
 
     private List<Long> authorIds(List<Retrospective> retrospectives) {
