@@ -31,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -56,6 +57,7 @@ public class AwardResultService {
     private final TeacherRankVoteService teacherRankVoteService;
     private final JudgingWinnerService judgingWinnerService;
     private final ScoreNoticeRepository scoreNoticeRepository;
+    private final Clock clock;
 
     @Transactional(readOnly = true)
     public GetAwardResultResponse getResult(AuthenticatedUser user, AwardType type, Integer grade) {
@@ -90,6 +92,23 @@ public class AwardResultService {
     @Transactional(readOnly = true)
     public AwardSettingJpaEntity loadSettingOrDefault() {
         return settingRepository.findById(AwardSettingJpaEntity.SINGLETON_ID).orElseGet(AwardSettingJpaEntity::defaults);
+    }
+
+    /**
+     * 인기상 결과는 성적 공지를 발행했고 결과를 공개했을 때 보이므로(getPublicWinners), 첫 공지와 공개 중 나중 시각을 공지 시각으로 본다.
+     * 다른 설정을 저장하거나 성적 공지를 다시 발행해도 이 시각은 바뀌지 않는다.
+     */
+    @Transactional(readOnly = true)
+    public AwardVotingStatus getVotingStatus(AwardSettingJpaEntity setting) {
+        if (!setting.isPublished(AwardType.POPULAR)) {
+            return new AwardVotingStatus(setting, null);
+        }
+        LocalDateTime publishedAt = setting.getPopularPublishedAt();
+        LocalDateTime announcedAt = scoreNoticeRepository.findTopByPublishedAtIsNotNullOrderByPublishedAtAsc()
+                .map(notice -> LocalDateTime.ofInstant(notice.getPublishedAt(), clock.getZone()))
+                .map(noticedAt -> publishedAt != null && publishedAt.isAfter(noticedAt) ? publishedAt : noticedAt)
+                .orElse(null);
+        return new AwardVotingStatus(setting, announcedAt);
     }
 
     /**
