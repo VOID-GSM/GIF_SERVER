@@ -1,9 +1,11 @@
 package com.example.gifserverv2.domain.retrospective.service;
 
+import com.example.gifserverv2.global.file.FileStorageService;
 import com.example.gifserverv2.domain.project.entity.Project;
 import com.example.gifserverv2.domain.project.entity.ProjectMember;
 import com.example.gifserverv2.domain.project.repository.ProjectMemberRepository;
 import com.example.gifserverv2.domain.project.repository.ProjectRepository;
+import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveRepository;
 import com.example.gifserverv2.domain.retrospective.dto.request.CreateRetrospectiveRequest;
 import com.example.gifserverv2.domain.retrospective.dto.request.RelatedWorkRequest;
 import com.example.gifserverv2.domain.retrospective.dto.request.RetrospectivePatchRequest;
@@ -23,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.data.domain.PageRequest;
 import com.example.gifserverv2.domain.user.service.PublicProfileGuard;
 import org.springframework.http.HttpStatus;
@@ -34,6 +37,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.BDDMockito.given;
 
 @DataJpaTest(properties = {
         "spring.jpa.hibernate.ddl-auto=create-drop",
@@ -43,9 +48,11 @@ import static org.assertj.core.api.Assertions.tuple;
 class RetrospectiveServiceTest {
 
     @Autowired RetrospectiveService service;
+    @MockitoBean FileStorageService fileStorageService;
     @Autowired ProjectRepository projectRepository;
     @Autowired ProjectMemberRepository projectMemberRepository;
     @Autowired UserRepository userRepository;
+    @Autowired RetrospectiveRepository retrospectiveRepository;
 
     Long projectId;
     Long authorId;
@@ -59,6 +66,86 @@ class RetrospectiveServiceTest {
         readerId = userRepository.save(new UserEntity("b@gsm.hs.kr", "김철수", "2102", Role.USER)).getId();
         projectMemberRepository.save(ProjectMember.builder()
                 .project(project).userId(authorId).role(ClientRole.LEADER).part("BE").build());
+    }
+
+    private static final String FILES = "https://api.gif.io.kr/files/retrospective/";
+
+    private void givenStoredFiles() {
+        given(fileStorageService.isStoredFileUrl(anyString()))
+                .willAnswer(invocation -> invocation.<String>getArgument(0).startsWith("https://api.gif.io.kr/files/"));
+    }
+
+    private Long createWithThumbnail(String thumbnailUrl) {
+        return service.create(authorId, new CreateRetrospectiveRequest(
+                RetrospectiveCategory.RETROSPECTIVE, RetrospectiveVisibility.PUBLIC, "회고", "내용", null, null, thumbnailUrl));
+    }
+
+    private RetrospectivePatchRequest thumbnailPatch(String thumbnailUrl) {
+        return new RetrospectivePatchRequest(null, null, null, null, null, null, thumbnailUrl);
+    }
+
+    private String thumbnailOfOnlyItem() {
+        return service.getList(authorId, null, null, null, false, true, PageRequest.of(0, 10))
+                .getContent().get(0).thumbnailUrl();
+    }
+
+    @Test
+    void 작성할_때_지정한_썸네일이_목록과_상세에_담긴다() {
+        givenStoredFiles();
+        Long id = createWithThumbnail(" " + FILES + "a.PNG ");
+
+        assertThat(thumbnailOfOnlyItem()).isEqualTo(FILES + "a.PNG");
+        assertThat(service.getDetail(readerId, id).thumbnailUrl()).isEqualTo(FILES + "a.PNG");
+    }
+
+    @Test
+    void 썸네일을_지정하지_않으면_본문에_이미지가_있어도_null이다() {
+        givenStoredFiles();
+        service.create(authorId, new CreateRetrospectiveRequest(RetrospectiveCategory.RETROSPECTIVE,
+                RetrospectiveVisibility.PUBLIC, "회고", "![a](" + FILES + "a.png)", null, null));
+
+        assertThat(thumbnailOfOnlyItem()).isNull();
+    }
+
+    @Test
+    void 업로드한_이미지가_아닌_썸네일은_400이고_저장하지_않는다() {
+        givenStoredFiles();
+        for (String url : List.of("https://example.com/a.png", "https://api.gif.io.kr/files/form/b.pdf", FILES + "c")) {
+            assertThatThrownBy(() -> createWithThumbnail(url))
+                    .isInstanceOf(RetrospectiveException.class)
+                    .hasMessageContaining("썸네일은 활동 기록 이미지 업로드로 받은 이미지 URL만");
+        }
+        assertThat(retrospectiveRepository.count()).isZero();
+    }
+
+    @Test
+    void 수정할_때_썸네일을_생략하면_유지하고_빈_문자열이면_지운다() {
+        givenStoredFiles();
+        Long id = createWithThumbnail(FILES + "a.png");
+
+        service.update(authorId, id, new RetrospectivePatchRequest(null, null, "새 제목", "새 본문", null, null));
+        assertThat(thumbnailOfOnlyItem()).isEqualTo(FILES + "a.png");
+
+        service.update(authorId, id, thumbnailPatch(FILES + "b.webp"));
+        assertThat(thumbnailOfOnlyItem()).isEqualTo(FILES + "b.webp");
+
+        assertThatThrownBy(() -> service.update(authorId, id, thumbnailPatch("https://example.com/x.png")))
+                .isInstanceOf(RetrospectiveException.class);
+        assertThat(thumbnailOfOnlyItem()).isEqualTo(FILES + "b.webp");
+
+        service.update(authorId, id, thumbnailPatch(""));
+        assertThat(thumbnailOfOnlyItem()).isNull();
+    }
+
+    @Test
+    void 임시_저장도_썸네일을_지정하고_바꿀_수_있다() {
+        givenStoredFiles();
+        Long id = service.createDraft(authorId,
+                new RetrospectivePatchRequest(null, null, "임시", "본문", null, null, FILES + "a.png"));
+        service.updateDraft(authorId, id, thumbnailPatch(FILES + "b.gif"));
+
+        assertThat(service.getMyDrafts(authorId)).extracting(DetailRetrospectiveResponse::thumbnailUrl)
+                .containsExactly(FILES + "b.gif");
     }
 
     private Long createPublic(String title, List<String> tags) {
@@ -118,6 +205,20 @@ class RetrospectiveServiceTest {
         assertThat(detail.tags()).containsExactly("React", "성능 개선");
         assertThat(detail.projectId()).isEqualTo(projectId);
         assertThat(detail.teamName()).isEqualTo("더모먼트");
+    }
+
+    @Test
+    void 목록과_상세와_다른_사용자_기록과_임시_저장에_조회한_사람이_아닌_작성자의_id가_담긴다() {
+        Long id = createPublic("회고", List.of());
+        service.createDraft(authorId, new RetrospectivePatchRequest(null, null, "임시", "본문", null, null));
+
+        assertThat(service.getList(readerId, null, null, null, false, false, PageRequest.of(0, 10)).getContent())
+                .extracting(ListRetrospectiveResponse::authorId).containsExactly(authorId);
+        assertThat(service.getUserList(readerId, authorId, PageRequest.of(0, 10)).getContent())
+                .extracting(ListRetrospectiveResponse::authorId).containsExactly(authorId);
+        assertThat(service.getDetail(readerId, id).authorId()).isEqualTo(authorId);
+        assertThat(service.getMyDrafts(authorId))
+                .extracting(DetailRetrospectiveResponse::authorId).containsExactly(authorId);
     }
 
     @Test
@@ -195,7 +296,7 @@ class RetrospectiveServiceTest {
     }
 
     @Test
-    void 북마크_수가_같은_글은_id_내림차순이라_페이지를_나눠도_겹치거나_빠지지_않는다() {
+    void 좋아요_수가_같은_글은_id_내림차순이라_페이지를_나눠도_겹치거나_빠지지_않는다() {
         List<Long> ids = new java.util.ArrayList<>();
         for (int i = 0; i < 12; i++) {
             ids.add(createPublic("글" + i, null));
@@ -204,11 +305,13 @@ class RetrospectiveServiceTest {
 
         List<Long> paged = new java.util.ArrayList<>();
         for (int page = 0; page < 3; page++) {
-            service.getList(readerId, null, null, RetrospectiveSort.BOOKMARK, false, false, PageRequest.of(page, 5))
+            service.getList(readerId, null, null, RetrospectiveSort.LIKE, false, false, PageRequest.of(page, 5))
                     .getContent().forEach(item -> paged.add(item.id()));
         }
 
         assertThat(paged).containsExactlyElementsOf(expected);
+        assertThat(service.getList(readerId, null, null, RetrospectiveSort.BOOKMARK, false, false, PageRequest.of(0, 20))
+                .getContent()).extracting(ListRetrospectiveResponse::id).containsExactlyElementsOf(expected);
     }
 
     @Test

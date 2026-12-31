@@ -92,6 +92,14 @@ public class SchemaPatchRunner implements ApplicationRunner {
                             "teacher_id BIGINT NOT NULL, " +
                             "PRIMARY KEY (notice_id, teacher_id), " +
                             "CONSTRAINT fk_notice_tagged_teacher_notice FOREIGN KEY (notice_id) REFERENCES notice (id))"),
+            // 공지 첨부 이미지 (#503)
+            new TableSpec("notice_image",
+                    "CREATE TABLE IF NOT EXISTS notice_image (" +
+                            "notice_id BIGINT NOT NULL, " +
+                            "image_url VARCHAR(500) NOT NULL, " +
+                            "sort_order INT NOT NULL, " +
+                            "PRIMARY KEY (notice_id, sort_order), " +
+                            "CONSTRAINT fk_notice_image_notice FOREIGN KEY (notice_id) REFERENCES notice (id))"),
             // 외부 사용자 이름·전화번호. 2027-01-08 파기 (#351)
             new TableSpec("external_profile",
                     "CREATE TABLE IF NOT EXISTS external_profile (" +
@@ -146,6 +154,7 @@ public class SchemaPatchRunner implements ApplicationRunner {
                             "start_at DATETIME(6) NULL, " +
                             "end_at DATETIME(6) NULL, " +
                             "popular_published TINYINT(1) NOT NULL DEFAULT 0, " +
+                            "popular_published_at DATETIME(6) NULL, " +
                             "worst_published TINYINT(1) NOT NULL DEFAULT 0, " +
                             "show_vote_count TINYINT(1) NOT NULL DEFAULT 0, " +
                             "popular_finalized_at DATETIME(6) NULL, " +
@@ -353,6 +362,56 @@ public class SchemaPatchRunner implements ApplicationRunner {
                             "retrospective_id bigint not null, " +
                             "tag varchar(30), " +
                             "constraint FK9kq7uxcgm61rcg6m82b05835w foreign key (retrospective_id) references retrospective_post (id))"),
+            // 활동 기록 댓글·좋아요·댓글 신고 (#506)
+            new TableSpec("retrospective_like",
+                    "CREATE TABLE IF NOT EXISTS retrospective_like (" +
+                            "id BIGINT NOT NULL AUTO_INCREMENT, " +
+                            "retrospective_id BIGINT NOT NULL, " +
+                            "user_id BIGINT NOT NULL, " +
+                            "created_at DATETIME(6) NOT NULL, " +
+                            "PRIMARY KEY (id), " +
+                            "CONSTRAINT uk_retrospective_like_retrospective_user UNIQUE (retrospective_id, user_id))"),
+            new TableSpec("retrospective_comment",
+                    "CREATE TABLE IF NOT EXISTS retrospective_comment (" +
+                            "id BIGINT NOT NULL AUTO_INCREMENT, " +
+                            "retrospective_id BIGINT NOT NULL, " +
+                            "user_id BIGINT NOT NULL, " +
+                            "author_name VARCHAR(50) NOT NULL, " +
+                            "content VARCHAR(500) NOT NULL, " +
+                            "hidden TINYINT(1) NOT NULL DEFAULT 0, " +
+                            "deleted_at DATETIME(6) NULL, " +
+                            "created_at DATETIME(6) NOT NULL, " +
+                            "PRIMARY KEY (id))",
+                    new IndexSpec("idx_retrospective_comment_retrospective", "retrospective_id"),
+                    new IndexSpec("idx_retrospective_comment_user", "user_id, created_at")),
+            new TableSpec("retrospective_comment_like",
+                    "CREATE TABLE IF NOT EXISTS retrospective_comment_like (" +
+                            "id BIGINT NOT NULL AUTO_INCREMENT, " +
+                            "comment_id BIGINT NOT NULL, " +
+                            "user_id BIGINT NOT NULL, " +
+                            "created_at DATETIME(6) NOT NULL, " +
+                            "PRIMARY KEY (id), " +
+                            "CONSTRAINT uk_retrospective_comment_like_comment_user UNIQUE (comment_id, user_id))"),
+            new TableSpec("retrospective_comment_report",
+                    "CREATE TABLE IF NOT EXISTS retrospective_comment_report (" +
+                            "id BIGINT NOT NULL AUTO_INCREMENT, " +
+                            "comment_id BIGINT NOT NULL, " +
+                            "reporter_id BIGINT NOT NULL, " +
+                            "reason VARCHAR(20) NOT NULL, " +
+                            "detail VARCHAR(200) NULL, " +
+                            "created_at DATETIME(6) NOT NULL, " +
+                            "PRIMARY KEY (id), " +
+                            "CONSTRAINT uk_retrospective_comment_report_comment_reporter UNIQUE (comment_id, reporter_id))"),
+            new TableSpec("retrospective_report",
+                    "CREATE TABLE IF NOT EXISTS retrospective_report (" +
+                            "id BIGINT NOT NULL AUTO_INCREMENT, " +
+                            "retrospective_id BIGINT NOT NULL, " +
+                            "reporter_id BIGINT NOT NULL, " +
+                            "reason VARCHAR(20) NOT NULL, " +
+                            "detail VARCHAR(200) NULL, " +
+                            "created_at DATETIME(6) NOT NULL, " +
+                            "PRIMARY KEY (id), " +
+                            "CONSTRAINT uk_retrospective_report_retrospective_reporter UNIQUE (retrospective_id, reporter_id))"),
             new TableSpec("road_making_round",
                     "CREATE TABLE IF NOT EXISTS road_making_round (" +
                             "coin_rewarded boolean default false not null, " +
@@ -462,6 +521,9 @@ public class SchemaPatchRunner implements ApplicationRunner {
             new ColumnSpec("form_field", "allowed_extensions", "VARCHAR(200) NULL"),
             new ColumnSpec("user_item", "created_at", "DATETIME(6) NULL"),
             new ColumnSpec("form_submit", "deadline_complied_override", "TINYINT(1) NULL"),
+            // #497 전에는 제출을 수정하면 submitted_at 을 덮어써서, 기존 행의 submitted_at 이 마지막 수정 시각이다
+            new ColumnSpec("form_submit", "last_modified_at", "DATETIME(6) NULL",
+                    "UPDATE form_submit SET last_modified_at = submitted_at WHERE last_modified_at IS NULL"),
             new ColumnSpec("form_field_answer", "project_id", "BIGINT NULL",
                     "UPDATE form_field_answer ffa " +
                             "JOIN form_submit fs ON ffa.form_submit_id = fs.id " +
@@ -476,8 +538,14 @@ public class SchemaPatchRunner implements ApplicationRunner {
             new ColumnSpec("notice", "tagged_all_teachers", "TINYINT(1) NOT NULL DEFAULT 0"),
             new ColumnSpec("notice", "teacher_only", "TINYINT(1) NOT NULL DEFAULT 0"),
             new ColumnSpec("project_comment", "deleted_at", "DATETIME(6) NULL"),
+            // 인기순 정렬용 좋아요 수 (#528). 매번 좋아요 테이블 기준으로 다시 맞춘다
+            new ColumnSpec("retrospective_post", "like_count", "BIGINT NOT NULL DEFAULT 0",
+                    "UPDATE retrospective_post SET like_count = " +
+                            "(SELECT COUNT(*) FROM retrospective_like l WHERE l.retrospective_id = retrospective_post.id)"),
             new ColumnSpec("users", "major", "VARCHAR(50) NULL"),
             new ColumnSpec("users", "profile_image_url", "VARCHAR(500) NULL"),
+            new ColumnSpec("retrospective_post", "thumbnail_url", "VARCHAR(500) NULL"),
+            new ColumnSpec("retrospective_post", "hidden", "TINYINT(1) NOT NULL DEFAULT 0"),
             // #372: 도입 뒤 기존 테이블에 Entity 로만 추가된 컬럼
             new ColumnSpec("users", "github_username", "VARCHAR(255) NULL"),
             new ColumnSpec("users", "github_avatar_url", "VARCHAR(255) NULL"),
@@ -535,6 +603,7 @@ public class SchemaPatchRunner implements ApplicationRunner {
             new ColumnSpec("users", "teacher_code_linked", "TINYINT(1) NOT NULL DEFAULT 0"),
             // 재학생 약관 동의 시각. null 이면 첫 로그인 때 약관 화면을 보여준다
             new ColumnSpec("users", "terms_agreed_at", "DATETIME(6) NULL"),
+            new ColumnSpec("award_setting", "popular_published_at", "DATETIME(6) NULL"),
             // 수상팀 확정 시각 (#472). 확정 여부는 이 값으로만 판단하므로, 확정 시각 없이 수상팀을 저장한 #472 배포 전 행은
             // 그 상의 수상팀을 처음 저장한 시각으로 채운다 (#485)
             new ColumnSpec("award_setting", "popular_finalized_at", "DATETIME(6) NULL",

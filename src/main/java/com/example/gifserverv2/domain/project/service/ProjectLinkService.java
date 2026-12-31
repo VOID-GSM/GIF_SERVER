@@ -24,6 +24,7 @@ public class ProjectLinkService {
 
     @Transactional(readOnly = true)
     public List<ProjectLinkResponse> getLinks(Long projectId) {
+        projectQueryService.getProjectOrThrow(projectId);
         return projectLinkRepository.findAllByProjectIdOrderByCreatedAtAsc(projectId).stream()
                 .map(ProjectLinkResponse::from)
                 .toList();

@@ -13,6 +13,8 @@ public interface AwardWinnerSnapshotJpaRepository extends JpaRepository<AwardWin
 
     List<AwardWinnerSnapshotJpaEntity> findByTypeOrderByGradeAscProjectIdAsc(AwardType type);
 
+    List<AwardWinnerSnapshotJpaEntity> findByTypeAndGradeOrderByProjectIdAsc(AwardType type, int grade);
+
     @Modifying(flushAutomatically = true)
     @Query("DELETE FROM AwardWinnerSnapshotJpaEntity s WHERE s.type = :type")
     int deleteByType(@Param("type") AwardType type);

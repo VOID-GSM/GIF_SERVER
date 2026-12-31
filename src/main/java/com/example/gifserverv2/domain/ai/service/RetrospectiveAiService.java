@@ -3,6 +3,7 @@ package com.example.gifserverv2.domain.ai.service;
 import com.example.gifserverv2.domain.ai.dto.request.RetrospectiveAiRequest;
 import com.example.gifserverv2.domain.ai.dto.response.RetrospectiveAiResponse;
 import com.example.gifserverv2.domain.ai.dto.response.RetrospectiveStructureResponse;
+import com.example.gifserverv2.domain.ai.service.RetrospectiveAiResultCache.Action;
 import com.example.gifserverv2.global.ai.OpenAiService;
 import com.example.gifserverv2.global.ai.OpenAiService.ChatResult;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -13,7 +14,12 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.List;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -61,23 +67,62 @@ public class RetrospectiveAiService {
     private final OpenAiService openAiService;
     private final AiUsageLimiter usageLimiter;
     private final ObjectMapper objectMapper;
+    private final RetrospectiveAiResultCache resultCache;
 
     private record StructureResult(List<String> sections, String content) {}
 
     public RetrospectiveAiResponse polish(Long userId, RetrospectiveAiRequest request) {
         requireContent(request.content());
-        return new RetrospectiveAiResponse(stripWrappingCodeFence(generate(userId, POLISH_PROMPT, request, false)));
+        return rewrite(userId, Action.POLISH, POLISH_PROMPT, request);
     }
 
     public RetrospectiveStructureResponse recommendStructure(Long userId, RetrospectiveAiRequest request) {
+        String inputHash = hashInput(request);
+        Optional<RetrospectiveStructureResponse> cached =
+                findCached(userId, Action.STRUCTURE, inputHash, request, RetrospectiveStructureResponse.class);
+        if (cached.isPresent()) {
+            return new RetrospectiveStructureResponse(cached.get().sections(), cached.get().content(), true);
+        }
+
         String json = generate(userId, STRUCTURE_PROMPT, request, true);
-        StructureResult result = parseStructure(json);
-        return new RetrospectiveStructureResponse(result.sections(), result.content());
+        StructureResult result;
+        try {
+            result = parseStructure(json);
+        } catch (ResponseStatusException e) {
+            usageLimiter.release(userId);
+            throw e;
+        }
+        RetrospectiveStructureResponse response =
+                new RetrospectiveStructureResponse(result.sections(), result.content(), false);
+        resultCache.put(userId, Action.STRUCTURE, inputHash, response);
+        return response;
     }
 
     public RetrospectiveAiResponse toPortfolio(Long userId, RetrospectiveAiRequest request) {
         requireContent(request.content());
-        return new RetrospectiveAiResponse(stripWrappingCodeFence(generate(userId, PORTFOLIO_PROMPT, request, false)));
+        return rewrite(userId, Action.PORTFOLIO, PORTFOLIO_PROMPT, request);
+    }
+
+    private RetrospectiveAiResponse rewrite(Long userId, Action action, String systemPrompt, RetrospectiveAiRequest request) {
+        String inputHash = hashInput(request);
+        Optional<RetrospectiveAiResponse> cached =
+                findCached(userId, action, inputHash, request, RetrospectiveAiResponse.class);
+        if (cached.isPresent()) {
+            return new RetrospectiveAiResponse(cached.get().content(), true);
+        }
+
+        RetrospectiveAiResponse response =
+                new RetrospectiveAiResponse(stripWrappingCodeFence(generate(userId, systemPrompt, request, false)), false);
+        resultCache.put(userId, action, inputHash, response);
+        return response;
+    }
+
+    private <T> Optional<T> findCached(Long userId, Action action, String inputHash,
+                                       RetrospectiveAiRequest request, Class<T> type) {
+        if (request.shouldRegenerate()) {
+            return Optional.empty();
+        }
+        return resultCache.find(userId, action, inputHash, type);
     }
 
     private void requireContent(String content) {
@@ -139,6 +184,15 @@ public class RetrospectiveAiService {
         return "카테고리: " + request.category().getDescription() + "\n"
                 + "제목: " + title + "\n"
                 + "<retrospective>\n" + content + "\n</retrospective>";
+    }
+
+    private static String hashInput(RetrospectiveAiRequest request) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(buildUserPrompt(request).getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is not available", e);
+        }
     }
 
     private static String stripWrappingCodeFence(String content) {

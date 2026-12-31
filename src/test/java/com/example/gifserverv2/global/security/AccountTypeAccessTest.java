@@ -1,5 +1,6 @@
 package com.example.gifserverv2.global.security;
 
+import com.example.gifserverv2.domain.engagement.service.ProjectLikeUserService;
 import com.example.gifserverv2.domain.ai.service.AiSummaryService;
 import com.example.gifserverv2.domain.assessment.catchase.controller.CatChaseController;
 import com.example.gifserverv2.domain.assessment.catchase.service.CatChaseService;
@@ -79,6 +80,7 @@ class AccountTypeAccessTest {
     @MockitoBean ProjectNoteService projectNoteService;
     @MockitoBean ProjectLinkService projectLinkService;
     @MockitoBean ProjectEngagementService engagementService;
+    @MockitoBean ProjectLikeUserService projectLikeUserService;
     @MockitoBean AdminFormService adminFormService;
     @MockitoBean ClientFormService clientFormService;
     @MockitoBean FormFileService formFileService;
@@ -217,6 +219,18 @@ class AccountTypeAccessTest {
     }
 
     @Test
+    void 외부_사용자는_프로젝트_링크를_추가_수정_삭제할_수_없다() throws Exception {
+        String body = "{\"title\":\"GitHub\",\"url\":\"https://github.com\"}";
+        mockMvc.perform(post("/api/project/1/links").with(as(Role.EXTERNAL))
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(patch("/api/project/1/links/3").with(as(Role.EXTERNAL))
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(delete("/api/project/1/links/3").with(as(Role.EXTERNAL))).andExpect(status().isForbidden());
+    }
+
+    @Test
     void 외부_사용자는_양식을_제출할_수_없다() throws Exception {
         mockMvc.perform(post("/api/form/submit").with(as(Role.EXTERNAL))
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
@@ -237,6 +251,7 @@ class AccountTypeAccessTest {
         mockMvc.perform(get("/api/project/search").param("keyword", "gif").with(as(Role.EXTERNAL)))
                 .andExpect(status().isOk());
         mockMvc.perform(get("/api/project/1/comments").with(as(Role.EXTERNAL))).andExpect(status().isOk());
+        mockMvc.perform(get("/api/project/1/links").with(as(Role.EXTERNAL))).andExpect(status().isOk());
         mockMvc.perform(get("/api/project/1/summary").with(as(Role.EXTERNAL))).andExpect(status().isOk());
     }
 

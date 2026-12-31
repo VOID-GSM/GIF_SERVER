@@ -52,6 +52,10 @@ public class AwardSettingJpaEntity {
     @Column(name = "popular_published", nullable = false)
     private boolean popularPublished;
 
+    // 비공개에서 공개로 바꾼 시각. 비공개이거나 이 컬럼이 생기기 전에 공개했으면 null
+    @Column(name = "popular_published_at")
+    private LocalDateTime popularPublishedAt;
+
     @Column(name = "worst_published", nullable = false)
     private boolean worstPublished;
 
@@ -131,11 +135,8 @@ public class AwardSettingJpaEntity {
         }
     }
 
-    /** 유예가 지났고 공개했지만 아직 확정하지 않은 상이 있으면 true */
-    public boolean hasWinnerToFinalize(LocalDateTime now) {
-        if (!isWinnerFinalizable(now)) {
-            return false;
-        }
+    /** 공개했지만 아직 확정하지 않은 상이 있으면 true. 확정할 수 있는 때인지는 보지 않는다 */
+    public boolean hasUnfinalizedPublishedWinner() {
         for (AwardType type : AwardType.values()) {
             if (isPublished(type) && !isWinnerFinalized(type)) {
                 return true;
@@ -178,7 +179,11 @@ public class AwardSettingJpaEntity {
         this.worstEnabled = valueOr(worstEnabled, this.worstEnabled);
         this.startAt = startAt != null ? startAt : this.startAt;
         this.endAt = endAt != null ? endAt : this.endAt;
+        boolean popularWasPublished = this.popularPublished;
         this.popularPublished = valueOr(popularPublished, this.popularPublished);
+        if (this.popularPublished != popularWasPublished) {
+            this.popularPublishedAt = this.popularPublished ? now : null;
+        }
         this.worstPublished = valueOr(worstPublished, this.worstPublished);
         this.showVoteCount = valueOr(showVoteCount, this.showVoteCount);
         this.updatedBy = updatedBy;

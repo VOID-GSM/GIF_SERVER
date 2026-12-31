@@ -1,5 +1,6 @@
 package com.example.gifserverv2.global.security;
 
+import com.example.gifserverv2.domain.engagement.service.ProjectLikeUserService;
 import com.example.gifserverv2.domain.ai.service.AiSummaryService;
 import com.example.gifserverv2.domain.engagement.controller.ProjectEngagementController;
 import com.example.gifserverv2.domain.engagement.service.AnonymousViewService;
@@ -19,6 +20,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -30,6 +32,7 @@ class SecurityConfigTest {
     @Autowired MockMvc mockMvc;
     @MockitoBean JwtTokenProvider jwtTokenProvider;
     @MockitoBean ProjectEngagementService engagementService;
+    @MockitoBean ProjectLikeUserService projectLikeUserService;
     @MockitoBean AnonymousViewService anonymousViewService;
     @MockitoBean QueryProjectService queryProjectService;
     @MockitoBean CommandProjectService commandProjectService;
@@ -89,6 +92,18 @@ class SecurityConfigTest {
     @Test
     void 비로그인_댓글_목록_조회는_허용된다() throws Exception {
         mockMvc.perform(get("/api/project/1/comments")).andExpect(status().isOk());
+    }
+
+    @Test
+    void 비로그인_링크_목록_조회는_허용된다() throws Exception {
+        mockMvc.perform(get("/api/project/1/links")).andExpect(status().isOk());
+    }
+
+    @Test
+    void 비로그인_링크_추가_수정_삭제는_401을_반환한다() throws Exception {
+        mockMvc.perform(post("/api/project/1/links")).andExpect(status().isUnauthorized());
+        mockMvc.perform(patch("/api/project/1/links/3")).andExpect(status().isUnauthorized());
+        mockMvc.perform(delete("/api/project/1/links/3")).andExpect(status().isUnauthorized());
     }
 
     @Test

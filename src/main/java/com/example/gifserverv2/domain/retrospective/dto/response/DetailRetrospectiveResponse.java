@@ -17,6 +17,8 @@ public record DetailRetrospectiveResponse(
         String title,
         @Schema(description = "본문 요약 (마크다운 제거, 최대 150자)", example = "조회수가 새로고침마다 올라가는 문제를...")
         String summary,
+        @Schema(description = "썸네일 이미지 URL. 없으면 null", example = "https://api.gif.io.kr/files/retrospective/uuid.png")
+        String thumbnailUrl,
         @Schema(description = "카테고리. FEATURE_DEV(기능 개발) / FEATURE_IMPROVEMENT(기능 개선) / REFACTORING(리팩토링) / TROUBLESHOOTING(트러블슈팅) / RETROSPECTIVE(회고) / PORTFOLIO(포트폴리오)", example = "TROUBLESHOOTING")
         RetrospectiveCategory category,
         @Schema(description = "공개 범위. PUBLIC(전체 공개) / PRIVATE(나만 보기)", example = "PUBLIC")
@@ -29,6 +31,8 @@ public record DetailRetrospectiveResponse(
         Integer teamNo,
         @Schema(description = "작성자의 팀 내 파트", example = "백엔드")
         String part,
+        @Schema(description = "VOID 권한 계정이 숨긴 기록인지. 숨긴 기록은 작성자 본인만 상세를 볼 수 있다", example = "false")
+        boolean hidden,
         @Schema(description = "북마크 수", example = "3")
         long bookmarkCount,
         @Schema(description = "내가 북마크했는지", example = "false")
@@ -50,25 +54,36 @@ public record DetailRetrospectiveResponse(
         @Schema(description = "작성자 소속 프로젝트 ID", example = "1")
         Long projectId,
         @Schema(description = "작성자 소속 팀 이름", example = "VOID")
-        String teamName
+        String teamName,
+        @Schema(description = "좋아요 수", example = "12")
+        long likeCount,
+        @Schema(description = "내가 좋아요를 눌렀는지", example = "false")
+        boolean liked,
+        @Schema(description = "댓글 수 (숨김·삭제 제외)", example = "5")
+        long commentCount,
+        @Schema(description = "작성자 사용자 ID (프로필 조회용)", example = "34")
+        Long authorId
 ) {
     public static DetailRetrospectiveResponse from(
             Retrospective retrospective,
             AuthorAffiliation affiliation,
             String authorName,
             boolean isBookmarked,
-            boolean isMine
+            boolean isMine,
+            RetrospectiveReaction reaction
     ) {
         return new DetailRetrospectiveResponse(
                 retrospective.getId(),
                 retrospective.getTitle(),
                 retrospective.getSummary(),
+                retrospective.getThumbnailUrl(),
                 retrospective.getCategory(),
                 retrospective.getVisibility(),
                 affiliation.grade(),
                 affiliation.classNo(),
                 affiliation.teamNo(),
                 affiliation.part(),
+                retrospective.isHidden(),
                 retrospective.getBookmarkCount(),
                 isBookmarked,
                 authorName,
@@ -79,7 +94,11 @@ public record DetailRetrospectiveResponse(
                 isMine,
                 List.copyOf(retrospective.getTags()),
                 affiliation.projectId(),
-                affiliation.teamName()
+                affiliation.teamName(),
+                reaction.likeCount(),
+                reaction.liked(),
+                reaction.commentCount(),
+                retrospective.getUserId()
         );
     }
 }

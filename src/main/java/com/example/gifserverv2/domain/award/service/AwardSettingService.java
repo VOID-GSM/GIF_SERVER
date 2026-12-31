@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.Optional;
 
 @Service
@@ -34,7 +35,9 @@ public class AwardSettingService {
     @Transactional(readOnly = true)
     public GetAwardSettingResponse getSettings(AuthenticatedUser user) {
         requireMaster(user);
-        return GetAwardSettingResponse.from(loadOrDefault(), LocalDateTime.now(clock));
+        AwardSettingJpaEntity setting = loadOrDefault();
+        LocalDateTime now = LocalDateTime.now(clock);
+        return GetAwardSettingResponse.from(setting, now, resultService.getVotingStatus(setting).isOpen(now));
     }
 
     /**
@@ -74,52 +77,91 @@ public class AwardSettingService {
             } else {
                 setting = settingRepository.saveAndFlush(setting);
             }
+            AwardVotingStatus votingStatus = resultService.getVotingStatus(setting);
             for (AwardType type : AwardType.values()) {
-                syncWinnerSnapshot(setting, type, now);
+                syncWinnerSnapshot(votingStatus, type, now);
+                // 투표를 다시 열면 동점이 달라질 수 있어 정해 둔 수상팀을 지운다
+                if (!votingStatus.isEnded(type, now)) {
+                    tieDecisionService.clear(type);
+                }
             }
-            // 투표를 다시 열면 동점이 달라질 수 있어 정해 둔 수상팀을 지운다
-            if (!setting.isVotingEnded(now)) {
-                tieDecisionService.clearAll();
-            }
-            return GetAwardSettingResponse.from(setting, now);
+            return GetAwardSettingResponse.from(setting, now, votingStatus.isOpen(now));
         } catch (DataIntegrityViolationException | PessimisticLockingFailureException e) {
             throw AwardException.settingsConflict(e);
         }
     }
 
     /**
-     * 투표가 끝나기 전이나 종료 직후에 공개한 상의 수상팀을 종료 뒤 유예가 지나면 확정한다. 이미 확정했으면 아무것도 하지 않는다.
+     * 투표가 끝나기 전이나 종료 직후에 공개한 상의 수상팀을 투표가 닫히고 유예가 지나면 확정한다. 이미 확정했으면 아무것도 하지 않는다.
      * 매분 돌므로 잠그지 않고 먼저 거르고, 확정할 상이 있을 때만 설정 행을 잠근다. 공개하지 않은 상의 수상팀은 PATCH 가 지운다.
      */
     @Transactional
     public void finalizePublishedWinners() {
         LocalDateTime now = LocalDateTime.now(clock);
         AwardSettingJpaEntity setting = settingRepository.findById(AwardSettingJpaEntity.SINGLETON_ID).orElse(null);
-        if (setting == null || !setting.hasWinnerToFinalize(now)) {
+        if (setting == null || !hasWinnerToFinalize(setting, now)) {
             return;
         }
         // 이미 읽은 엔티티는 잠금 조회가 다시 읽지 않아 그 사이 커밋된 PATCH 를 옛 값으로 덮어쓰므로, 잠그면서 다시 읽는다
         entityManager.refresh(setting, LockModeType.PESSIMISTIC_WRITE);
-        if (!setting.hasWinnerToFinalize(now)) {
+        if (!hasWinnerToFinalize(setting, now)) {
             return;
         }
+        AwardVotingStatus votingStatus = resultService.getVotingStatus(setting);
         for (AwardType type : AwardType.values()) {
-            if (setting.isPublished(type)) {
+            if (setting.isPublished(type) && votingStatus.isWinnerFinalizable(type, now)) {
                 resultService.snapshotWinnersIfAbsent(setting, type, now);
             }
         }
     }
 
+    /**
+     * 성적 공지로 심사 1·2·3등이 바뀔 수 있어, 심사를 반영하는 상의 수상팀을 새 공지 기준으로 다시 확정한다 (#500).
+     * 확정하기 전이라도 확정할 수 있으면 여기서 확정해, 동시에 도는 스케줄러가 이전 공지로 확정하지 않게 한다.
+     */
+    @Transactional
+    public void refinalizeJudgingAwards() {
+        LocalDateTime now = LocalDateTime.now(clock);
+        try {
+            AwardSettingJpaEntity setting = settingRepository.findByIdForUpdate(AwardSettingJpaEntity.SINGLETON_ID).orElse(null);
+            if (setting == null) {
+                return;
+            }
+            AwardVotingStatus votingStatus = resultService.getVotingStatus(setting);
+            for (AwardType type : AwardType.values()) {
+                boolean finalizable = setting.isPublished(type) && votingStatus.isWinnerFinalizable(type, now);
+                if (type.reflectsJudging() && (setting.isWinnerFinalized(type) || finalizable)) {
+                    resultService.clearWinnerSnapshot(setting, type);
+                    resultService.snapshotWinnersIfAbsent(setting, type, now);
+                }
+            }
+        } catch (PessimisticLockingFailureException e) {
+            throw AwardException.settingsConflict(e);
+        }
+    }
+
     // 투표가 끝난 뒤에는 순위 투표·팀 구성 변경으로 공개한 수상팀이 바뀌지 않도록 저장한다 (#449)
     // 투표가 끝나기 전이나 종료 직후 유예 동안 저장하면 중간 순위·늦게 커밋된 표가 빠진 순위가 최종 결과로 굳으므로,
-    // 그동안은 저장하지 않고 실시간 순위를 보여 준다. 확정한 수상팀은 공개를 끄거나 투표를 다시 열 때만 지운다
+    // 그동안은 저장하지 않고 실시간 순위를 보여 준다. 확정한 수상팀은 공개를 끄거나 투표를 다시 열 때만 지우고, 인기상은 성적 공지를 발행하면 다시 확정한다
     // (종료 시각을 유예 안쪽 과거로 고쳐도 확정한 수상팀은 그대로 두고, 확정하기 전이면 유예 뒤 스케줄러가 확정한다)
-    private void syncWinnerSnapshot(AwardSettingJpaEntity setting, AwardType type, LocalDateTime now) {
-        if (!setting.isPublished(type) || !setting.isVotingEnded(now)) {
+    private void syncWinnerSnapshot(AwardVotingStatus votingStatus, AwardType type, LocalDateTime now) {
+        AwardSettingJpaEntity setting = votingStatus.setting();
+        if (!setting.isPublished(type) || !votingStatus.isEnded(type, now)) {
             resultService.clearWinnerSnapshot(setting, type);
-        } else if (setting.isWinnerFinalizable(now)) {
+        } else if (votingStatus.isWinnerFinalizable(type, now)) {
             resultService.snapshotWinnersIfAbsent(setting, type, now);
         }
+    }
+
+    // 확정할 것이 없을 때는 성적 공지를 읽지 않는다
+    private boolean hasWinnerToFinalize(AwardSettingJpaEntity setting, LocalDateTime now) {
+        if (!setting.hasUnfinalizedPublishedWinner()) {
+            return false;
+        }
+        AwardVotingStatus votingStatus = resultService.getVotingStatus(setting);
+        return Arrays.stream(AwardType.values())
+                .anyMatch(type -> setting.isPublished(type) && !setting.isWinnerFinalized(type)
+                        && votingStatus.isWinnerFinalizable(type, now));
     }
 
     private static void requireMaster(AuthenticatedUser user) {

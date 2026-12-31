@@ -16,6 +16,11 @@ import com.example.gifserverv2.domain.project.repository.ProjectMemberRepository
 import com.example.gifserverv2.domain.project.repository.ProjectRepository;
 import com.example.gifserverv2.domain.score.dto.response.GetScoreNoticeResponse;
 import com.example.gifserverv2.domain.score.entity.ScoreNotice;
+import com.example.gifserverv2.domain.award.repository.AwardWinnerSnapshotJpaRepository;
+import com.example.gifserverv2.domain.score.entity.TeacherRankVoteJpaEntity;
+import com.example.gifserverv2.domain.score.repository.TeacherRankVoteJpaRepository;
+import com.example.gifserverv2.domain.user.entity.AdminRole;
+import com.example.gifserverv2.global.security.AuthenticatedUser;
 import com.example.gifserverv2.domain.score.repository.ScoreNoticeRepository;
 import com.example.gifserverv2.domain.user.entity.AccountType;
 import com.example.gifserverv2.domain.user.entity.ClientRole;
@@ -44,12 +49,16 @@ import static org.assertj.core.api.Assertions.tuple;
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
-@Import({ScoreNoticeService.class, TeacherRankVoteService.class, EvaluationPeriodService.class, ScoreSupport.class,
+@Import({ScoreNoticeService.class, JudgingWinnerService.class, ScoreNoticeSnapshotReader.class,
+        TeacherRankVoteService.class, EvaluationPeriodService.class, ScoreSupport.class,
         AwardResultService.class, AwardSettingService.class, AwardTieDecisionService.class, ClockConfig.class, JacksonAutoConfiguration.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class ScoreNoticeServiceAwardTest {
 
     @Autowired ScoreNoticeService service;
+    @Autowired AwardSettingService awardSettingService;
+    @Autowired AwardWinnerSnapshotJpaRepository snapshotRepository;
+    @Autowired TeacherRankVoteJpaRepository teacherVoteRepository;
     @Autowired AwardVoteJpaRepository awardVoteRepository;
     @Autowired AwardSettingJpaRepository settingRepository;
     @Autowired ScoreNoticeRepository noticeRepository;
@@ -57,6 +66,8 @@ class ScoreNoticeServiceAwardTest {
     @Autowired ProjectMemberRepository memberRepository;
     @Autowired UserRepository userRepository;
 
+    private final AuthenticatedUser master =
+            new AuthenticatedUser(1L, "master@gsm.hs.kr", "선생님", null, Role.ADMIN, AdminRole.MASTER, null, false, null);
     private final AtomicInteger studentSeq = new AtomicInteger();
     private final AtomicLong voterSeq = new AtomicLong(10_000);
 
@@ -82,6 +93,8 @@ class ScoreNoticeServiceAwardTest {
     void tearDown() {
         awardVoteRepository.deleteAll();
         settingRepository.deleteAll();
+        snapshotRepository.deleteAll();
+        teacherVoteRepository.deleteAll();
         noticeRepository.deleteAll();
         memberRepository.deleteAll();
         projectRepository.deleteAll();
@@ -135,6 +148,39 @@ class ScoreNoticeServiceAwardTest {
         assertThat(service.getCurrentNotice().popular())
                 .extracting(GetAwardWinnerResponse::projectId, GetAwardWinnerResponse::voteCount, GetAwardWinnerResponse::voteRate)
                 .containsExactly(tuple(a1, 3, 75.0), tuple(a2, 2, 100.0));
+    }
+
+    @Test
+    void 공지를_발행하면_확정한_인기상을_새_공지의_심사_수상팀을_빼고_다시_확정하고_워스트상은_그대로_둔다() {
+        saveSetting(true, true, true);
+        awardSettingService.finalizePublishedWinners();
+        teacherVote(1L, 1, 2, a1);
+        votes(AwardType.WORST, 1, a1, 3);
+
+        service.publish(master);
+
+        GetScoreNoticeResponse notice = service.getCurrentNotice();
+        assertThat(notice.popular())
+                .extracting(GetAwardWinnerResponse::grade, GetAwardWinnerResponse::projectId, GetAwardWinnerResponse::isTied)
+                .containsExactly(tuple(1, b1, false), tuple(2, a2, false));
+        assertThat(notice.worst())
+                .extracting(GetAwardWinnerResponse::projectId, GetAwardWinnerResponse::voteCount)
+                .containsExactly(tuple(a1, 2), tuple(b1, 2));
+        assertThat(snapshotRepository.findByTypeOrderByGradeAscProjectIdAsc(AwardType.POPULAR)).hasSize(2);
+    }
+
+    @Test
+    void 인기상을_공개하지_않았으면_공지를_발행해도_확정하지_않는다() {
+        saveSetting(false, false, false);
+
+        service.publish(master);
+
+        assertThat(service.getCurrentNotice().popular()).isNull();
+        assertThat(snapshotRepository.count()).isZero();
+    }
+
+    private void teacherVote(Long evaluatorId, int grade, int voteRank, Long projectId) {
+        teacherVoteRepository.save(TeacherRankVoteJpaEntity.of(evaluatorId, grade, voteRank, projectId, LocalDateTime.now()));
     }
 
     private void publishNotice() {

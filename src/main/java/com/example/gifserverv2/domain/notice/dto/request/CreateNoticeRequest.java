@@ -32,5 +32,11 @@ public record CreateNoticeRequest(
         Boolean tagAllTeachers,
 
         @Schema(description = "선생님 전용 공지 (선택). true면 학생에게 보이지 않고 디스코드로 보내지 않는다. targetGrades·targetProjectIds와 함께 지정하면 400", example = "false")
-        Boolean teacherOnly
+        Boolean teacherOnly,
+
+        @Schema(description = "첨부 이미지 URL (선택, 최대 10개). POST /api/notice/image 응답의 url을 보여줄 순서대로 넣는다. 생략·null·빈 배열이면 이미지 없음. 이 서버에 업로드한 이미지가 아니거나 중복이면 400",
+                example = "[\"https://api.gif.io.kr/files/notice/3f2a...-....png\"]")
+        @Size(max = 10, message = "이미지는 최대 10개까지 첨부할 수 있습니다.")
+        List<@NotBlank(message = "이미지 URL에 빈 값이 있습니다.")
+             @Size(max = 500, message = "이미지 URL은 500자를 초과할 수 없습니다.") String> imageUrls
 ) {}

@@ -33,6 +33,9 @@ public class Retrospective {
     @Column(length = 20000)
     private String content;
 
+    @Column(name = "thumbnail_url", length = 500)
+    private String thumbnailUrl;
+
     @Enumerated(EnumType.STRING)
     @Column(length = 30)
     private RetrospectiveCategory category;
@@ -43,6 +46,10 @@ public class Retrospective {
 
     @Column(name = "is_draft", nullable = false)
     private boolean isDraft;
+
+    @Column(nullable = false)
+    @Builder.Default
+    private boolean hidden = false;
 
     @Column(name = "bookmark_count", nullable = false)
     @Builder.Default
@@ -60,6 +67,10 @@ public class Retrospective {
     @BatchSize(size = 100)
     @Builder.Default
     private List<String> tags = new ArrayList<>();
+
+    @Column(name = "like_count", nullable = false)
+    @Builder.Default
+    private long likeCount = 0L;
 
     @Column(nullable = false)
     private LocalDateTime createdAt;
@@ -98,6 +109,18 @@ public class Retrospective {
         this.updatedAt = LocalDateTime.now();
     }
 
+    public void changeThumbnailUrl(String thumbnailUrl) {
+        this.thumbnailUrl = thumbnailUrl;
+    }
+
+    public void hide() {
+        this.hidden = true;
+    }
+
+    public void unhide() {
+        this.hidden = false;
+    }
+
     public boolean isOwnedBy(Long userId) {
         return this.userId.equals(userId);
     }
@@ -113,6 +136,16 @@ public class Retrospective {
     public void decreaseBookmarkCount() {
         if (this.bookmarkCount > 0) {
             this.bookmarkCount--;
+        }
+    }
+
+    public void increaseLikeCount() {
+        this.likeCount++;
+    }
+
+    public void decreaseLikeCount() {
+        if (this.likeCount > 0) {
+            this.likeCount--;
         }
     }
 }

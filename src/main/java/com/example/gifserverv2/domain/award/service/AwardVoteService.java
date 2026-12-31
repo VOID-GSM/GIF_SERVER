@@ -43,6 +43,7 @@ public class AwardVoteService {
 
     private final AwardVoteJpaRepository voteRepository;
     private final AwardSettingService settingService;
+    private final AwardResultService resultService;
     private final ProjectRepository projectRepository;
     private final ProjectMemberRepository projectMemberRepository;
     private final UserRepository userRepository;
@@ -61,11 +62,11 @@ public class AwardVoteService {
 
     @Transactional(readOnly = true)
     public GetAwardVoteResponse getMyVote(AuthenticatedUser user) {
-        return buildVoteResponse(user, settingService.loadOrDefault(), LocalDateTime.now(clock));
+        return buildVoteResponse(user, resultService.getVotingStatus(settingService.loadOrDefault()), LocalDateTime.now(clock));
     }
 
     /**
-     * 검사 순서: 투표 가능한 계정 → 계정 유형 허용 → 기간 → 상 사용 → 프로젝트 존재·학년 → 자기 팀 → 다른 상에 고른 팀 → 외부 사용자 프로필.
+     * 검사 순서: 투표 가능한 계정 → 계정 유형 허용 → 기간 → 상 사용·결과 공지 → 프로젝트 존재·학년 → 자기 팀 → 다른 상에 고른 팀 → 외부 사용자 프로필.
      */
     @Transactional
     public GetAwardVoteResponse saveMyVote(AuthenticatedUser user, CreateAwardVoteRequest request) {
@@ -88,7 +89,8 @@ public class AwardVoteService {
         if (!setting.isVotingOpen(now)) {
             throw AwardException.outOfVotingPeriod();
         }
-        if (!setting.isTypeEnabled(type)) {
+        AwardVotingStatus votingStatus = resultService.getVotingStatus(setting);
+        if (!votingStatus.acceptsVotes(type)) {
             throw AwardException.awardTypeDisabled();
         }
         if (!projectRepository.existsById(projectId)) {
@@ -102,7 +104,7 @@ public class AwardVoteService {
         if (projectMemberRepository.existsByProjectIdAndUserId(projectId, user.userId())) {
             throw AwardException.ownTeamVote();
         }
-        if (votedForOtherAward(user.userId(), type, projectId, setting)) {
+        if (votedForOtherAward(user.userId(), type, projectId, votingStatus)) {
             throw AwardException.sameTeamVote();
         }
         externalProfileGuard.requireCompletedProfile(user);
@@ -120,17 +122,18 @@ public class AwardVoteService {
             throw AwardException.voteConflict(e);
         }
 
-        return buildVoteResponse(user, setting, now);
+        return buildVoteResponse(user, votingStatus, now);
     }
 
-    // 꺼진 상의 표는 사용자가 바꿀 수 없어서, 그 표 때문에 투표가 막히지 않게 뺀다
-    private boolean votedForOtherAward(Long userId, AwardType type, Long projectId, AwardSettingJpaEntity setting) {
+    // 꺼졌거나 결과가 공지된 상의 표는 사용자가 바꿀 수 없어서, 그 표 때문에 투표가 막히지 않게 뺀다
+    private boolean votedForOtherAward(Long userId, AwardType type, Long projectId, AwardVotingStatus votingStatus) {
         return voteRepository.findByUserId(userId).stream()
-                .filter(vote -> vote.getType() != type && setting.isTypeEnabled(vote.getType()))
+                .filter(vote -> vote.getType() != type && votingStatus.acceptsVotes(vote.getType()))
                 .anyMatch(vote -> vote.getProjectId().equals(projectId));
     }
 
-    private GetAwardVoteResponse buildVoteResponse(AuthenticatedUser user, AwardSettingJpaEntity setting, LocalDateTime now) {
+    private GetAwardVoteResponse buildVoteResponse(AuthenticatedUser user, AwardVotingStatus votingStatus, LocalDateTime now) {
+        AwardSettingJpaEntity setting = votingStatus.setting();
         Map<AwardType, Map<Integer, Long>> votes = new EnumMap<>(AwardType.class);
         for (AwardType type : AwardType.values()) {
             votes.put(type, new TreeMap<>());
@@ -140,11 +143,12 @@ public class AwardVoteService {
         }
 
         List<AwardType> enabledTypes = Arrays.stream(AwardType.values())
-                .filter(setting::isTypeEnabled)
+                .filter(votingStatus::acceptsVotes)
                 .toList();
         AccountType accountType = voterTypeOf(user);
         boolean voterEnabled = isAllowedVoter(user) && setting.isVoterEnabled(accountType);
-        return GetAwardVoteResponse.of(new LinkedHashMap<>(votes), enabledTypes, setting, now, accountType, voterEnabled);
+        return GetAwardVoteResponse.of(new LinkedHashMap<>(votes), enabledTypes, setting.getEffectiveStartAt(now),
+                votingStatus.closesAt(now), votingStatus.isOpen(now), accountType, voterEnabled);
     }
 
     private static AccountType voterTypeOf(AuthenticatedUser user) {
