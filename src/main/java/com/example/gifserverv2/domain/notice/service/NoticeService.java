@@ -14,16 +14,19 @@ import com.example.gifserverv2.domain.user.entity.Role;
 import com.example.gifserverv2.domain.user.entity.UserEntity;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
 import com.example.gifserverv2.global.discord.DiscordMentionRoles;
+import com.example.gifserverv2.global.file.FileStorageService;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -37,6 +40,8 @@ public class NoticeService {
     private static final int TITLE_MAX_LENGTH = 100;
     private static final int CONTENT_MAX_LENGTH = 2000;
     private static final List<Integer> ALL_STUDENT_GRADES = List.of(1, 2);
+    private static final String IMAGE_DIR = "notice";
+    private static final Set<String> IMAGE_EXTENSIONS = Set.of("png", "jpg", "jpeg", "gif", "webp");
     private static final Comparator<GetNoticeTeacherResponse> TEACHER_ORDER =
             Comparator.comparing(GetNoticeTeacherResponse::name).thenComparing(GetNoticeTeacherResponse::userId);
 
@@ -45,6 +50,21 @@ public class NoticeService {
     private final UserRepository userRepository;
     private final NoticeNotifier noticeNotifier;
     private final DiscordMentionRoles discordMentionRoles;
+    private final FileStorageService fileStorageService;
+
+    public String uploadImage(MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw NoticeException.emptyImage();
+        }
+        String extension = extensionOf(file.getOriginalFilename());
+        if (extension.isEmpty()) {
+            throw NoticeException.missingImageExtension();
+        }
+        if (!IMAGE_EXTENSIONS.contains(extension.toLowerCase(Locale.ROOT))) {
+            throw NoticeException.unsupportedImageType();
+        }
+        return fileStorageService.save(file, IMAGE_DIR);
+    }
 
     @Transactional
     public Long createNotice(AuthenticatedUser user, CreateNoticeRequest request) {
@@ -60,6 +80,7 @@ public class NoticeService {
         List<UserEntity> taggedTeachers = tagAllTeachers
                 ? findTaggableTeachers(user.userId())
                 : loadTaggedTeachers(user.userId(), taggedTeacherIds);
+        List<String> imageUrls = validateImageUrls(request.imageUrls());
 
         Notice notice = Notice.builder()
                 .title(request.title())
@@ -70,6 +91,7 @@ public class NoticeService {
                 .taggedTeacherIds(new LinkedHashSet<>(taggedTeacherIds))
                 .taggedAllTeachers(tagAllTeachers)
                 .teacherOnly(teacherOnly)
+                .imageUrls(new ArrayList<>(imageUrls))
                 .build();
 
         Notice saved = noticeRepository.save(notice);
@@ -134,6 +156,30 @@ public class NoticeService {
 
     private static boolean isEmpty(List<?> values) {
         return values == null || values.isEmpty();
+    }
+
+    private List<String> validateImageUrls(List<String> imageUrls) {
+        if (imageUrls == null) {
+            return List.of();
+        }
+        for (String url : imageUrls) {
+            if (!fileStorageService.isStoredFileUrl(url)
+                    || !IMAGE_EXTENSIONS.contains(extensionOf(url).toLowerCase(Locale.ROOT))) {
+                throw NoticeException.invalidImageUrl();
+            }
+        }
+        if (new HashSet<>(imageUrls).size() != imageUrls.size()) {
+            throw NoticeException.duplicateImageUrl();
+        }
+        return imageUrls;
+    }
+
+    private static String extensionOf(String filename) {
+        if (filename == null) {
+            return "";
+        }
+        int dot = filename.lastIndexOf('.');
+        return dot < 0 ? "" : filename.substring(dot + 1);
     }
 
     private List<UserEntity> findTaggableTeachers(Long requesterId) {

@@ -13,6 +13,7 @@ import com.example.gifserverv2.domain.user.entity.UserEntity;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
 import com.example.gifserverv2.global.discord.DiscordBotService;
 import com.example.gifserverv2.global.discord.DiscordMentionRoles;
+import com.example.gifserverv2.global.file.FileStorageService;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -55,6 +56,7 @@ class NoticeTeacherTagTest {
     @Autowired PlatformTransactionManager transactionManager;
     @MockitoBean PushSenderService pushSenderService;
     @MockitoBean DiscordBotService discordBotService;
+    @MockitoBean FileStorageService fileStorageService;
 
     private UserEntity author;
     private UserEntity park;
@@ -165,12 +167,12 @@ class NoticeTeacherTagTest {
 
     @Test
     void 커밋_후_디스코드_전송이_실패해도_공지는_저장되고_예외가_나지_않는다() {
-        doThrow(new RuntimeException("discord down")).when(discordBotService).sendNotice(any(), any(), any(), any());
+        doThrow(new RuntimeException("discord down")).when(discordBotService).sendNotice(any(), any(), any(), any(), any(), any());
 
         Long noticeId = create(List.of(park.getId()));
 
         assertThat(noticeRepository.findById(noticeId)).isPresent();
-        verify(discordBotService).sendNotice(any(), any(), any(), any());
+        verify(discordBotService).sendNotice(any(), any(), any(), any(), any(), any());
         verify(pushSenderService).sendBulkNotificationsAsync(eq(List.of(park.getId())), any(), any(), any(), any());
     }
 
@@ -240,55 +242,56 @@ class NoticeTeacherTagTest {
                 });
         assertThat(noticeRepository.findAll()).isEmpty();
         verifyNoInteractions(pushSenderService);
-        verify(discordBotService, never()).sendNotice(any(), any(), any(), any());
+        verify(discordBotService, never()).sendNotice(any(), any(), any(), any(), any(), any());
     }
 
     @Test
     void 대상_학년과_태그된_선생님에_맞는_디스코드_역할을_멘션한다() {
         Long noticeId = noticeService.createNotice(auth(author),
-                new CreateNoticeRequest("공지 제목", "공지 내용", List.of(2, 1, 3), null, List.of(park.getId()), null, null));
+                new CreateNoticeRequest("공지 제목", "공지 내용", List.of(2, 1, 3), null, List.of(park.getId()), null, null, null));
 
         verify(discordBotService).sendNotice(eq("공지 제목"), eq("공지 내용"), eq("https://gif.io.kr/notice/" + noticeId),
-                eq(List.of("1079992043805360170", "1334466986419163187", "758630530261581834")));
+                eq(DiscordBotService.DEFAULT_LINK_LABEL),
+                eq(List.of("1079992043805360170", "1334466986419163187", "758630530261581834")), eq(List.of()));
     }
 
     @Test
     void 선생님_전체_태그도_선생님_역할을_멘션한다() {
         noticeService.createNotice(auth(author),
-                new CreateNoticeRequest("공지 제목", "공지 내용", List.of(1), null, null, true, null));
+                new CreateNoticeRequest("공지 제목", "공지 내용", List.of(1), null, null, true, null, null));
 
-        verify(discordBotService).sendNotice(any(), any(), any(),
-                eq(List.of("1079992043805360170", "758630530261581834")));
+        verify(discordBotService).sendNotice(any(), any(), any(), any(),
+                eq(List.of("1079992043805360170", "758630530261581834")), any());
     }
 
     @Test
     void 대상_학년_없이_선생님_전체만_태그하면_선생님_역할만_멘션한다() {
         create(null, true);
 
-        verify(discordBotService).sendNotice(any(), any(), any(), eq(List.of("758630530261581834")));
+        verify(discordBotService).sendNotice(any(), any(), any(), any(), eq(List.of("758630530261581834")), any());
     }
 
     @Test
     void 대상_학년_없이_선생님을_개별_태그하면_선생님_역할만_멘션한다() {
         create(List.of(park.getId()));
 
-        verify(discordBotService).sendNotice(any(), any(), any(), eq(List.of("758630530261581834")));
+        verify(discordBotService).sendNotice(any(), any(), any(), any(), eq(List.of("758630530261581834")), any());
     }
 
     @Test
     void 대상_학년과_태그가_없으면_1_2학년_역할을_멘션한다() {
         create(null);
 
-        verify(discordBotService).sendNotice(any(), any(), any(),
-                eq(List.of("1079992043805360170", "1334466986419163187")));
+        verify(discordBotService).sendNotice(any(), any(), any(), any(),
+                eq(List.of("1079992043805360170", "1334466986419163187")), any());
     }
 
     @Test
     void 대상_팀을_지정한_공지는_디스코드로_보내지_않는다() {
         noticeService.createNotice(auth(author),
-                new CreateNoticeRequest("공지 제목", "공지 내용", List.of(1), List.of(1L), null, null, null));
+                new CreateNoticeRequest("공지 제목", "공지 내용", List.of(1), List.of(1L), null, null, null, null));
 
-        verify(discordBotService, never()).sendNotice(any(), any(), any(), any());
+        verify(discordBotService, never()).sendNotice(any(), any(), any(), any(), any(), any());
     }
 
     private void assertRejected(List<Long> taggedTeacherIds, String message) {
@@ -301,7 +304,7 @@ class NoticeTeacherTagTest {
                 });
         assertThat(noticeRepository.findAll()).isEmpty();
         verifyNoInteractions(pushSenderService);
-        verify(discordBotService, never()).sendNotice(any(), any(), any(), any());
+        verify(discordBotService, never()).sendNotice(any(), any(), any(), any(), any(), any());
     }
 
     private Long create(List<Long> taggedTeacherIds) {
@@ -310,7 +313,7 @@ class NoticeTeacherTagTest {
 
     private Long create(List<Long> taggedTeacherIds, Boolean tagAllTeachers) {
         return noticeService.createNotice(auth(author),
-                new CreateNoticeRequest("공지 제목", "공지 내용", null, null, taggedTeacherIds, tagAllTeachers, null));
+                new CreateNoticeRequest("공지 제목", "공지 내용", null, null, taggedTeacherIds, tagAllTeachers, null, null));
     }
 
     private DetailNoticeResponse detail(Long noticeId) {
