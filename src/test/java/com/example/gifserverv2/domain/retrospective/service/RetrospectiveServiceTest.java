@@ -121,6 +121,20 @@ class RetrospectiveServiceTest {
     }
 
     @Test
+    void 목록과_상세와_다른_사용자_기록과_임시_저장에_조회한_사람이_아닌_작성자의_id가_담긴다() {
+        Long id = createPublic("회고", List.of());
+        service.createDraft(authorId, new RetrospectivePatchRequest(null, null, "임시", "본문", null, null));
+
+        assertThat(service.getList(readerId, null, null, null, false, false, PageRequest.of(0, 10)).getContent())
+                .extracting(ListRetrospectiveResponse::authorId).containsExactly(authorId);
+        assertThat(service.getUserList(readerId, authorId, PageRequest.of(0, 10)).getContent())
+                .extracting(ListRetrospectiveResponse::authorId).containsExactly(authorId);
+        assertThat(service.getDetail(readerId, id).authorId()).isEqualTo(authorId);
+        assertThat(service.getMyDrafts(authorId))
+                .extracting(DetailRetrospectiveResponse::authorId).containsExactly(authorId);
+    }
+
+    @Test
     void 수정_시_tags를_보내면_교체되고_생략하면_유지된다() {
         Long id = createPublic("회고", List.of("React"));
 
