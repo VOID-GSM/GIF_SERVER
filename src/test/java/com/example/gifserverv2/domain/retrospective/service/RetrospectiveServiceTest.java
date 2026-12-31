@@ -75,9 +75,13 @@ class RetrospectiveServiceTest {
                 .willAnswer(invocation -> invocation.<String>getArgument(0).startsWith("https://api.gif.io.kr/files/"));
     }
 
-    private Long createWithContent(String content) {
+    private Long createWithThumbnail(String thumbnailUrl) {
         return service.create(authorId, new CreateRetrospectiveRequest(
-                RetrospectiveCategory.RETROSPECTIVE, RetrospectiveVisibility.PUBLIC, "회고", content, null, null));
+                RetrospectiveCategory.RETROSPECTIVE, RetrospectiveVisibility.PUBLIC, "회고", "내용", null, null, thumbnailUrl));
+    }
+
+    private RetrospectivePatchRequest thumbnailPatch(String thumbnailUrl) {
+        return new RetrospectivePatchRequest(null, null, null, null, null, null, thumbnailUrl);
     }
 
     private String thumbnailOfOnlyItem() {
@@ -86,53 +90,62 @@ class RetrospectiveServiceTest {
     }
 
     @Test
-    void 본문의_첫_업로드_이미지가_목록_썸네일이_된다() {
+    void 작성할_때_지정한_썸네일이_목록과_상세에_담긴다() {
         givenStoredFiles();
-        createWithContent("""
-                외부 이미지 ![a](https://example.com/a.png)
-                업로드한 pdf ![b](https://api.gif.io.kr/files/form/b.pdf)
-                ```
-                ![c](https://api.gif.io.kr/files/retrospective/code.png)
-                ```
-                인라인 `![d](https://api.gif.io.kr/files/retrospective/inline.png)`
-                ![첫 이미지](https://api.gif.io.kr/files/retrospective/first.png "제목")
-                ![둘째](https://api.gif.io.kr/files/retrospective/second.jpg)
-                """);
+        Long id = createWithThumbnail(" " + FILES + "a.PNG ");
 
-        assertThat(thumbnailOfOnlyItem()).isEqualTo(FILES + "first.png");
+        assertThat(thumbnailOfOnlyItem()).isEqualTo(FILES + "a.PNG");
+        assertThat(service.getDetail(readerId, id).thumbnailUrl()).isEqualTo(FILES + "a.PNG");
     }
 
     @Test
-    void 업로드_이미지가_없으면_썸네일은_null이다() {
+    void 썸네일을_지정하지_않으면_본문에_이미지가_있어도_null이다() {
         givenStoredFiles();
-        createWithContent("이미지 없는 본문 [링크](https://api.gif.io.kr/files/retrospective/a.png)");
+        service.create(authorId, new CreateRetrospectiveRequest(RetrospectiveCategory.RETROSPECTIVE,
+                RetrospectiveVisibility.PUBLIC, "회고", "![a](" + FILES + "a.png)", null, null));
 
         assertThat(thumbnailOfOnlyItem()).isNull();
     }
 
     @Test
-    void 본문을_수정하면_썸네일을_다시_정하고_본문을_생략하면_유지한다() {
+    void 업로드한_이미지가_아닌_썸네일은_400이고_저장하지_않는다() {
         givenStoredFiles();
-        Long id = createWithContent("![a](" + FILES + "a.png)");
+        for (String url : List.of("https://example.com/a.png", "https://api.gif.io.kr/files/form/b.pdf", FILES + "c")) {
+            assertThatThrownBy(() -> createWithThumbnail(url))
+                    .isInstanceOf(RetrospectiveException.class)
+                    .hasMessageContaining("썸네일은 활동 기록 이미지 업로드로 받은 이미지 URL만");
+        }
+        assertThat(retrospectiveRepository.count()).isZero();
+    }
 
-        service.update(authorId, id, new RetrospectivePatchRequest(null, null, "새 제목", null, null, null));
+    @Test
+    void 수정할_때_썸네일을_생략하면_유지하고_빈_문자열이면_지운다() {
+        givenStoredFiles();
+        Long id = createWithThumbnail(FILES + "a.png");
+
+        service.update(authorId, id, new RetrospectivePatchRequest(null, null, "새 제목", "새 본문", null, null));
         assertThat(thumbnailOfOnlyItem()).isEqualTo(FILES + "a.png");
 
-        service.update(authorId, id, new RetrospectivePatchRequest(null, null, null, "![b](<" + FILES + "b.webp>)", null, null));
+        service.update(authorId, id, thumbnailPatch(FILES + "b.webp"));
         assertThat(thumbnailOfOnlyItem()).isEqualTo(FILES + "b.webp");
 
-        service.update(authorId, id, new RetrospectivePatchRequest(null, null, null, "이미지를 지운 본문", null, null));
+        assertThatThrownBy(() -> service.update(authorId, id, thumbnailPatch("https://example.com/x.png")))
+                .isInstanceOf(RetrospectiveException.class);
+        assertThat(thumbnailOfOnlyItem()).isEqualTo(FILES + "b.webp");
+
+        service.update(authorId, id, thumbnailPatch(""));
         assertThat(thumbnailOfOnlyItem()).isNull();
     }
 
     @Test
-    void 임시_저장도_본문으로_썸네일을_정한다() {
+    void 임시_저장도_썸네일을_지정하고_바꿀_수_있다() {
         givenStoredFiles();
-        Long id = service.createDraft(authorId, new RetrospectivePatchRequest(null, null, "임시", "![a](" + FILES + "a.png)", null, null));
-        service.updateDraft(authorId, id, new RetrospectivePatchRequest(null, null, null, "![b](" + FILES + "b.gif)", null, null));
+        Long id = service.createDraft(authorId,
+                new RetrospectivePatchRequest(null, null, "임시", "본문", null, null, FILES + "a.png"));
+        service.updateDraft(authorId, id, thumbnailPatch(FILES + "b.gif"));
 
-        assertThat(service.getMyDrafts(authorId)).hasSize(1);
-        assertThat(retrospectiveRepository.findById(id).orElseThrow().getThumbnailUrl()).isEqualTo(FILES + "b.gif");
+        assertThat(service.getMyDrafts(authorId)).extracting(DetailRetrospectiveResponse::thumbnailUrl)
+                .containsExactly(FILES + "b.gif");
     }
 
     private Long createPublic(String title, List<String> tags) {
