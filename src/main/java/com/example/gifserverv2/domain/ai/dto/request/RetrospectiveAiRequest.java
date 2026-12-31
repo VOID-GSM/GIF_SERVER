@@ -18,7 +18,14 @@ public record RetrospectiveAiRequest(
         @Size(max = RetrospectiveAiRequest.MAX_CONTENT_LENGTH,
                 message = "AI 도움받기는 본문 " + RetrospectiveAiRequest.MAX_CONTENT_LENGTH + "자까지 사용할 수 있습니다.")
         @Schema(description = "본문 마크다운 (최대 5000자). 다듬기·포트폴리오 변환은 20자 이상 필요", example = "## 문제\n새로고침마다 조회수가 올라갔다.")
-        String content
+        String content,
+
+        @Schema(description = "true면 저장된 이전 결과를 무시하고 새로 생성한다(사용 횟수 차감, 저장된 결과 교체). 생략하거나 false면 같은 입력의 오늘 결과가 있을 때 그것을 돌려준다(차감 없음)", example = "false")
+        Boolean regenerate
 ) {
     public static final int MAX_CONTENT_LENGTH = 5000;
+
+    public boolean shouldRegenerate() {
+        return Boolean.TRUE.equals(regenerate);
+    }
 }
