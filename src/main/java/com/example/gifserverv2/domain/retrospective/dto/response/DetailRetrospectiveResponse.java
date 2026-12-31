@@ -56,7 +56,9 @@ public record DetailRetrospectiveResponse(
         @Schema(description = "내가 좋아요를 눌렀는지", example = "false")
         boolean liked,
         @Schema(description = "댓글 수 (숨김·삭제 제외)", example = "5")
-        long commentCount
+        long commentCount,
+        @Schema(description = "작성자 사용자 ID (프로필 조회용)", example = "34")
+        Long authorId
 ) {
     public static DetailRetrospectiveResponse from(
             Retrospective retrospective,
@@ -89,7 +91,8 @@ public record DetailRetrospectiveResponse(
                 affiliation.teamName(),
                 reaction.likeCount(),
                 reaction.liked(),
-                reaction.commentCount()
+                reaction.commentCount(),
+                retrospective.getUserId()
         );
     }
 }
