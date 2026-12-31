@@ -10,13 +10,14 @@ import com.example.gifserverv2.domain.user.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -106,7 +107,22 @@ public class RetrospectiveReactionNotifier {
         if (previous != null && previous.plus(LIKE_NOTIFY_INTERVAL).isAfter(now)) {
             return false;
         }
-        return Objects.equals(lastLikeNotifiedAt.put(key, now), previous);
+        // 롤백된 좋아요는 알림이 가지 않으므로, 커밋된 뒤에만 보낸 것으로 기록한다
+        afterCommit(() -> lastLikeNotifiedAt.put(key, now));
+        return true;
+    }
+
+    private static void afterCommit(Runnable action) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                action.run();
+            }
+        });
     }
 
     private String nameOf(Long userId) {

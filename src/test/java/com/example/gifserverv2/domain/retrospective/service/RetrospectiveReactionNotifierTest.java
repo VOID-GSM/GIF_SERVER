@@ -10,6 +10,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -54,6 +55,19 @@ class RetrospectiveReactionNotifierTest {
         clock.advanceBy(RetrospectiveReactionNotifier.LIKE_NOTIFY_INTERVAL);
         notifier.notifyLiked(retrospective, 2L);
         verify(eventPublisher, times(3)).publishEvent(any(PushAfterCommitEvent.class));
+    }
+
+    @Test
+    void 좋아요_트랜잭션이_롤백되면_기록하지_않아_다시_누를_때_알린다() {
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            notifier.notifyLiked(retrospective, 2L);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        notifier.notifyLiked(retrospective, 2L);
+        verify(eventPublisher, times(2)).publishEvent(any(PushAfterCommitEvent.class));
     }
 
     private static final class MutableClock extends Clock {
