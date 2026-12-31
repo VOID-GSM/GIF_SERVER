@@ -7,4 +7,6 @@ import java.util.Optional;
 
 public interface ScoreNoticeRepository extends JpaRepository<ScoreNotice, Long> {
     Optional<ScoreNotice> findTopByOrderByPublishedAtDesc();
+
+    Optional<ScoreNotice> findTopByPublishedAtIsNotNullOrderByPublishedAtAsc();
 }

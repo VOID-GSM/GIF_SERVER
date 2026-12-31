@@ -5,6 +5,7 @@ import com.example.gifserverv2.domain.award.dto.request.CreateAwardWinnerRequest
 import com.example.gifserverv2.domain.award.dto.request.PatchAwardSettingRequest;
 import com.example.gifserverv2.domain.award.dto.response.GetAwardVoteResponse;
 import com.example.gifserverv2.domain.award.dto.response.GetAwardWinnerResponse;
+import com.example.gifserverv2.domain.award.entity.AwardSettingJpaEntity;
 import com.example.gifserverv2.domain.award.entity.AwardType;
 import com.example.gifserverv2.domain.award.entity.AwardVoteJpaEntity;
 import com.example.gifserverv2.domain.award.repository.AwardSettingJpaRepository;
@@ -34,6 +35,7 @@ import org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -221,6 +223,56 @@ class AwardVotingCloseOnNoticeTest {
         clock.set(NOTICED.plusSeconds(31));
         settingService.finalizePublishedWinners();
         assertThat(isFinalized(AwardType.POPULAR)).isTrue();
+    }
+
+    @Test
+    void 공지로_닫힌_뒤_다른_설정을_저장하거나_공지를_다시_발행해도_닫힌_시각이_그대로다() {
+        saveSetting(false, true, false);
+        ballot(AwardType.POPULAR, 100L, a);
+        ballot(AwardType.POPULAR, 101L, b);
+        publishNotice(NOTICED);
+
+        LocalDateTime later = NOTICED.plusHours(1);
+        clock.set(later);
+        publishNotice(later);
+        settingService.patchSettings(master, new PatchAwardSettingRequest(null, null, null, null,
+                null, null, true, null, true));
+
+        assertThat(isFinalized(AwardType.POPULAR)).isTrue();
+        assertThat(voteService.getMyVote(voter).endAt()).isEqualTo(NOTICED);
+        tieDecisionService.decideWinner(master, new CreateAwardWinnerRequest(AwardType.POPULAR, 1, b.projectId()));
+        assertThat(publishedPopular()).containsExactly(b.projectId());
+    }
+
+    @Test
+    void 공개_시각이_없는_기존_설정은_성적_공지_시각에_닫힌_것으로_본다() {
+        saveSetting(false, true, false);
+        AwardSettingJpaEntity setting = resultService.loadSettingOrDefault();
+        ReflectionTestUtils.setField(setting, "popularPublishedAt", null);
+        settingRepository.save(setting);
+        publishNotice(NOTICED);
+
+        GetAwardVoteResponse response = voteService.getMyVote(voter);
+
+        assertThat(response.isOpen()).isFalse();
+        assertThat(response.endAt()).isEqualTo(NOTICED);
+    }
+
+    @Test
+    void 지난_공지와_공개_상태가_남아_있으면_새_기간에도_닫혀_있고_비공개로_함께_바꾸면_열린다() {
+        saveSetting(false, true, false);
+        publishNotice(NOTICED);
+        LocalDateTime newStart = START.plusYears(1);
+        LocalDateTime newEnd = END.plusYears(1);
+        clock.set(newStart.plusHours(1));
+
+        assertThat(settingService.patchSettings(master, new PatchAwardSettingRequest(null, null, null, null,
+                newStart, newEnd, null, null, null)).isOpen()).isFalse();
+        assertAwardError(() -> vote(AwardType.POPULAR, a), HttpStatus.BAD_REQUEST, "AWARD_TYPE_DISABLED");
+
+        assertThat(settingService.patchSettings(master, new PatchAwardSettingRequest(null, null, null, null,
+                newStart, newEnd, false, null, null)).isOpen()).isTrue();
+        assertThat(vote(AwardType.POPULAR, a).isOpen()).isTrue();
     }
 
     @Test

@@ -95,17 +95,18 @@ public class AwardResultService {
     }
 
     /**
-     * 인기상 결과는 성적 공지를 발행했고 결과를 공개했을 때 보이므로(getPublicWinners), 둘 중 나중 시각을 공지 시각으로 본다.
-     * 결과를 공개한 시각은 따로 저장하지 않아, 그보다 이르지 않은 설정 저장 시각을 쓴다.
+     * 인기상 결과는 성적 공지를 발행했고 결과를 공개했을 때 보이므로(getPublicWinners), 첫 공지와 공개 중 나중 시각을 공지 시각으로 본다.
+     * 다른 설정을 저장하거나 성적 공지를 다시 발행해도 이 시각은 바뀌지 않는다.
      */
     @Transactional(readOnly = true)
     public AwardVotingStatus getVotingStatus(AwardSettingJpaEntity setting) {
         if (!setting.isPublished(AwardType.POPULAR)) {
             return new AwardVotingStatus(setting, null);
         }
-        LocalDateTime announcedAt = scoreNoticeRepository.findTopByOrderByPublishedAtDesc()
+        LocalDateTime publishedAt = setting.getPopularPublishedAt();
+        LocalDateTime announcedAt = scoreNoticeRepository.findTopByPublishedAtIsNotNullOrderByPublishedAtAsc()
                 .map(notice -> LocalDateTime.ofInstant(notice.getPublishedAt(), clock.getZone()))
-                .map(noticedAt -> noticedAt.isAfter(setting.getUpdatedAt()) ? noticedAt : setting.getUpdatedAt())
+                .map(noticedAt -> publishedAt != null && publishedAt.isAfter(noticedAt) ? publishedAt : noticedAt)
                 .orElse(null);
         return new AwardVotingStatus(setting, announcedAt);
     }
