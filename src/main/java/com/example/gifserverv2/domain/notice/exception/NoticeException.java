@@ -44,4 +44,24 @@ public class NoticeException extends ResponseStatusException {
     public static NoticeException taggedUserNotTeacher() {
         return new NoticeException(HttpStatus.BAD_REQUEST, "선생님만 태그할 수 있습니다.");
     }
+
+    public static NoticeException emptyImage() {
+        return new NoticeException(HttpStatus.BAD_REQUEST, "이미지 파일이 비어 있습니다.");
+    }
+
+    public static NoticeException missingImageExtension() {
+        return new NoticeException(HttpStatus.BAD_REQUEST, "이미지 파일 확장자가 없습니다.");
+    }
+
+    public static NoticeException unsupportedImageType() {
+        return new NoticeException(HttpStatus.BAD_REQUEST, "이미지는 png, jpg, jpeg, gif, webp 파일만 업로드할 수 있습니다.");
+    }
+
+    public static NoticeException invalidImageUrl() {
+        return new NoticeException(HttpStatus.BAD_REQUEST, "이 서버에 업로드한 이미지만 첨부할 수 있습니다.");
+    }
+
+    public static NoticeException duplicateImageUrl() {
+        return new NoticeException(HttpStatus.BAD_REQUEST, "같은 이미지를 중복으로 첨부할 수 없습니다.");
+    }
 }
