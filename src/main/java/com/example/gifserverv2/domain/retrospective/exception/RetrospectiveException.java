@@ -57,6 +57,10 @@ public class RetrospectiveException extends ResponseStatusException {
         return new RetrospectiveException(HttpStatus.CONFLICT, "이미 신고한 댓글입니다.");
     }
 
+    public static RetrospectiveException invalidThumbnailUrl() {
+        return new RetrospectiveException(HttpStatus.BAD_REQUEST, "썸네일은 활동 기록 이미지 업로드로 받은 이미지 URL만 지정할 수 있습니다.");
+    }
+
     public static RetrospectiveException cannotBookmarkOwn() {
         return new RetrospectiveException(HttpStatus.BAD_REQUEST, "본인이 작성한 활동 기록은 저장할 수 없습니다.");
     }
