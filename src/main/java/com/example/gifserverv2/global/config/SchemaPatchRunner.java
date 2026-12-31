@@ -353,6 +353,46 @@ public class SchemaPatchRunner implements ApplicationRunner {
                             "retrospective_id bigint not null, " +
                             "tag varchar(30), " +
                             "constraint FK9kq7uxcgm61rcg6m82b05835w foreign key (retrospective_id) references retrospective_post (id))"),
+            // 활동 기록 댓글·좋아요·댓글 신고 (#506)
+            new TableSpec("retrospective_like",
+                    "CREATE TABLE IF NOT EXISTS retrospective_like (" +
+                            "id BIGINT NOT NULL AUTO_INCREMENT, " +
+                            "retrospective_id BIGINT NOT NULL, " +
+                            "user_id BIGINT NOT NULL, " +
+                            "created_at DATETIME(6) NOT NULL, " +
+                            "PRIMARY KEY (id), " +
+                            "CONSTRAINT uk_retrospective_like_retrospective_user UNIQUE (retrospective_id, user_id))"),
+            new TableSpec("retrospective_comment",
+                    "CREATE TABLE IF NOT EXISTS retrospective_comment (" +
+                            "id BIGINT NOT NULL AUTO_INCREMENT, " +
+                            "retrospective_id BIGINT NOT NULL, " +
+                            "user_id BIGINT NOT NULL, " +
+                            "author_name VARCHAR(50) NOT NULL, " +
+                            "content VARCHAR(500) NOT NULL, " +
+                            "hidden TINYINT(1) NOT NULL DEFAULT 0, " +
+                            "deleted_at DATETIME(6) NULL, " +
+                            "created_at DATETIME(6) NOT NULL, " +
+                            "PRIMARY KEY (id))",
+                    new IndexSpec("idx_retrospective_comment_retrospective", "retrospective_id"),
+                    new IndexSpec("idx_retrospective_comment_user", "user_id, created_at")),
+            new TableSpec("retrospective_comment_like",
+                    "CREATE TABLE IF NOT EXISTS retrospective_comment_like (" +
+                            "id BIGINT NOT NULL AUTO_INCREMENT, " +
+                            "comment_id BIGINT NOT NULL, " +
+                            "user_id BIGINT NOT NULL, " +
+                            "created_at DATETIME(6) NOT NULL, " +
+                            "PRIMARY KEY (id), " +
+                            "CONSTRAINT uk_retrospective_comment_like_comment_user UNIQUE (comment_id, user_id))"),
+            new TableSpec("retrospective_comment_report",
+                    "CREATE TABLE IF NOT EXISTS retrospective_comment_report (" +
+                            "id BIGINT NOT NULL AUTO_INCREMENT, " +
+                            "comment_id BIGINT NOT NULL, " +
+                            "reporter_id BIGINT NOT NULL, " +
+                            "reason VARCHAR(20) NOT NULL, " +
+                            "detail VARCHAR(200) NULL, " +
+                            "created_at DATETIME(6) NOT NULL, " +
+                            "PRIMARY KEY (id), " +
+                            "CONSTRAINT uk_retrospective_comment_report_comment_reporter UNIQUE (comment_id, reporter_id))"),
             new TableSpec("road_making_round",
                     "CREATE TABLE IF NOT EXISTS road_making_round (" +
                             "coin_rewarded boolean default false not null, " +

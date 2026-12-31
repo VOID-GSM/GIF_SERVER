@@ -42,6 +42,22 @@ class SchemaPatchRunnerTest {
     }
 
     @Test
+    void 활동_기록_댓글_좋아요_신고_테이블을_만들고_중복_좋아요와_신고를_막는다() {
+        runner.run(null);
+
+        jdbc.update("INSERT INTO retrospective_comment (retrospective_id, user_id, author_name, content, created_at) "
+                + "VALUES (1, 2, '홍길동', '댓글', CURRENT_TIMESTAMP)");
+        assertThat(jdbc.queryForObject("SELECT hidden FROM retrospective_comment", Boolean.class)).isFalse();
+        for (String insert : new String[]{
+                "INSERT INTO retrospective_like (retrospective_id, user_id, created_at) VALUES (1, 2, CURRENT_TIMESTAMP)",
+                "INSERT INTO retrospective_comment_like (comment_id, user_id, created_at) VALUES (1, 2, CURRENT_TIMESTAMP)",
+                "INSERT INTO retrospective_comment_report (comment_id, reporter_id, reason, created_at) VALUES (1, 2, 'SPAM', CURRENT_TIMESTAMP)"}) {
+            jdbc.update(insert);
+            assertThatThrownBy(() -> jdbc.update(insert)).isInstanceOf(Exception.class);
+        }
+    }
+
+    @Test
     void 학생_관리_테이블이_없으면_만든다() {
         runner.run(null);
 
