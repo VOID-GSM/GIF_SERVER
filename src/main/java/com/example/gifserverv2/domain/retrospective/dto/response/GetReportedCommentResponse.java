@@ -7,6 +7,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 @Schema(description = "신고된 활동 기록 댓글 (선생님)")
 public record GetReportedCommentResponse(
@@ -34,6 +35,8 @@ public record GetReportedCommentResponse(
     public record CommentReport(
             @Schema(description = "신고한 사용자 userId", example = "21")
             Long reporterId,
+            @Schema(description = "신고한 사용자 이름. 사용자를 찾을 수 없으면 null", example = "홍길동", nullable = true)
+            String reporterName,
             @Schema(description = "신고 사유. SPAM(광고·도배) / ABUSE(욕설·비방) / SEXUAL(음란물) / PRIVACY(개인정보 노출) / OTHER(기타)", example = "ABUSE")
             CommentReportReason reason,
             @Schema(description = "자세한 내용. 쓰지 않았으면 null", example = "특정 학생을 비방하는 댓글입니다.", nullable = true)
@@ -43,11 +46,13 @@ public record GetReportedCommentResponse(
     ) {}
 
     public static GetReportedCommentResponse from(RetrospectiveCommentJpaEntity comment,
-                                                  List<RetrospectiveCommentReportJpaEntity> reports) {
+                                                  List<RetrospectiveCommentReportJpaEntity> reports,
+                                                  Map<Long, String> reporterNames) {
         return new GetReportedCommentResponse(comment.getId(), comment.getRetrospectiveId(), comment.getUserId(),
                 comment.getAuthorName(), comment.getContent(), comment.getCreatedAt(), comment.isHidden(), reports.size(),
                 reports.stream()
-                        .map(r -> new CommentReport(r.getReporterId(), r.getReason(), r.getDetail(), r.getCreatedAt()))
+                        .map(r -> new CommentReport(r.getReporterId(), reporterNames.get(r.getReporterId()),
+                                r.getReason(), r.getDetail(), r.getCreatedAt()))
                         .toList());
     }
 }

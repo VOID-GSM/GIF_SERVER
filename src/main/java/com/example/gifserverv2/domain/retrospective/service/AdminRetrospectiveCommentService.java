@@ -7,6 +7,8 @@ import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveCommentR
 import com.example.gifserverv2.domain.retrospective.exception.RetrospectiveException;
 import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveCommentJpaRepository;
 import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveCommentReportJpaRepository;
+import com.example.gifserverv2.domain.user.entity.UserEntity;
+import com.example.gifserverv2.domain.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -25,6 +27,7 @@ public class AdminRetrospectiveCommentService {
 
     private final RetrospectiveCommentJpaRepository commentRepository;
     private final RetrospectiveCommentReportJpaRepository reportRepository;
+    private final UserRepository userRepository;
 
     @Transactional(readOnly = true)
     public GetReportedCommentPageResponse getReportedComments(int page, int size) {
@@ -38,8 +41,16 @@ public class AdminRetrospectiveCommentService {
                 reportRepository.findAllByCommentIdInOrderByIdDesc(commentIds.getContent()).stream()
                         .collect(Collectors.groupingBy(RetrospectiveCommentReportJpaEntity::getCommentId));
 
+        List<Long> reporterIds = reports.values().stream()
+                .flatMap(List::stream)
+                .map(RetrospectiveCommentReportJpaEntity::getReporterId)
+                .distinct()
+                .toList();
+        Map<Long, String> reporterNames = userRepository.findAllById(reporterIds).stream()
+                .collect(Collectors.toMap(UserEntity::getId, UserEntity::getName));
+
         List<GetReportedCommentResponse> content = commentIds.getContent().stream()
-                .map(id -> GetReportedCommentResponse.from(comments.get(id), reports.get(id)))
+                .map(id -> GetReportedCommentResponse.from(comments.get(id), reports.get(id), reporterNames))
                 .toList();
         return GetReportedCommentPageResponse.of(content, commentIds);
     }
