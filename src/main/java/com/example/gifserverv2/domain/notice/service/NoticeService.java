@@ -15,6 +15,7 @@ import com.example.gifserverv2.domain.user.entity.UserEntity;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
 import com.example.gifserverv2.global.discord.DiscordMentionRoles;
 import com.example.gifserverv2.global.file.FileStorageService;
+import com.example.gifserverv2.global.file.ImageFileExtensions;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -26,7 +27,6 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -41,7 +41,6 @@ public class NoticeService {
     private static final int CONTENT_MAX_LENGTH = 2000;
     private static final List<Integer> ALL_STUDENT_GRADES = List.of(1, 2);
     private static final String IMAGE_DIR = "notice";
-    private static final Set<String> IMAGE_EXTENSIONS = Set.of("png", "jpg", "jpeg", "gif", "webp");
     private static final Comparator<GetNoticeTeacherResponse> TEACHER_ORDER =
             Comparator.comparing(GetNoticeTeacherResponse::name).thenComparing(GetNoticeTeacherResponse::userId);
 
@@ -56,11 +55,11 @@ public class NoticeService {
         if (file == null || file.isEmpty()) {
             throw NoticeException.emptyImage();
         }
-        String extension = extensionOf(file.getOriginalFilename());
-        if (extension.isEmpty()) {
+        String filename = file.getOriginalFilename();
+        if (ImageFileExtensions.extensionOf(filename).isEmpty()) {
             throw NoticeException.missingImageExtension();
         }
-        if (!IMAGE_EXTENSIONS.contains(extension.toLowerCase(Locale.ROOT))) {
+        if (!ImageFileExtensions.isImage(filename)) {
             throw NoticeException.unsupportedImageType();
         }
         return fileStorageService.save(file, IMAGE_DIR);
@@ -163,8 +162,7 @@ public class NoticeService {
             return List.of();
         }
         for (String url : imageUrls) {
-            if (!fileStorageService.isStoredFileUrl(url)
-                    || !IMAGE_EXTENSIONS.contains(extensionOf(url).toLowerCase(Locale.ROOT))) {
+            if (!fileStorageService.isStoredFileUrl(url) || !ImageFileExtensions.isImage(url)) {
                 throw NoticeException.invalidImageUrl();
             }
         }
@@ -172,14 +170,6 @@ public class NoticeService {
             throw NoticeException.duplicateImageUrl();
         }
         return imageUrls;
-    }
-
-    private static String extensionOf(String filename) {
-        if (filename == null) {
-            return "";
-        }
-        int dot = filename.lastIndexOf('.');
-        return dot < 0 ? "" : filename.substring(dot + 1);
     }
 
     private List<UserEntity> findTaggableTeachers(Long requesterId) {
