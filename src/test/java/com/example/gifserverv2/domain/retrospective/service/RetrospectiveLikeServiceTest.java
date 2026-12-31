@@ -1,9 +1,11 @@
 package com.example.gifserverv2.domain.retrospective.service;
 
+import com.example.gifserverv2.domain.retrospective.entity.Retrospective;
 import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveCommentJpaEntity;
 import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveCommentJpaRepository;
 import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveCommentLikeJpaRepository;
 import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveLikeJpaRepository;
+import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -23,6 +25,7 @@ import static org.mockito.Mockito.when;
 class RetrospectiveLikeServiceTest {
 
     @Mock RetrospectiveAccessGuard accessGuard;
+    @Mock RetrospectiveRepository retrospectiveRepository;
     @Mock RetrospectiveLikeJpaRepository likeRepository;
     @Mock RetrospectiveCommentJpaRepository commentRepository;
     @Mock RetrospectiveCommentLikeJpaRepository commentLikeRepository;
@@ -30,7 +33,11 @@ class RetrospectiveLikeServiceTest {
 
     @Test
     void 좋아요가_없으면_DELETE_없이_추가한다() {
+        Retrospective retrospective = Retrospective.builder().id(15L).userId(2L).build();
+        when(retrospectiveRepository.findById(15L)).thenReturn(Optional.of(retrospective));
+
         assertThat(service.toggleLike(1L, 15L).liked()).isTrue();
+        assertThat(retrospective.getLikeCount()).isEqualTo(1);
 
         verify(likeRepository).save(any());
         verify(likeRepository, never()).deleteByRetrospectiveIdAndUserId(any(), any());
