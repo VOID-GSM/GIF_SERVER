@@ -64,6 +64,10 @@ public class Retrospective {
     @Builder.Default
     private List<String> tags = new ArrayList<>();
 
+    @Column(name = "like_count", nullable = false)
+    @Builder.Default
+    private long likeCount = 0L;
+
     @Column(nullable = false)
     private LocalDateTime createdAt;
 
@@ -120,6 +124,16 @@ public class Retrospective {
     public void decreaseBookmarkCount() {
         if (this.bookmarkCount > 0) {
             this.bookmarkCount--;
+        }
+    }
+
+    public void increaseLikeCount() {
+        this.likeCount++;
+    }
+
+    public void decreaseLikeCount() {
+        if (this.likeCount > 0) {
+            this.likeCount--;
         }
     }
 }
