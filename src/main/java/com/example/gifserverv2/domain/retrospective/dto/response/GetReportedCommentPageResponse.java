@@ -5,7 +5,7 @@ import org.springframework.data.domain.Page;
 
 import java.util.List;
 
-@Schema(description = "신고된 활동 기록 댓글 목록 (선생님)")
+@Schema(description = "신고된 활동 기록 댓글 목록 (VOID)")
 public record GetReportedCommentPageResponse(
         @Schema(description = "신고된 댓글 (최근 신고순, 숨김 포함, 삭제 제외)")
         List<GetReportedCommentResponse> content,

@@ -15,6 +15,7 @@ import com.example.gifserverv2.domain.retrospective.dto.response.GetRetrospectiv
 import com.example.gifserverv2.domain.retrospective.dto.response.ListRetrospectiveResponse;
 import com.example.gifserverv2.domain.retrospective.entity.CommentReportReason;
 import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveCategory;
+import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveCommentJpaEntity;
 import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveCommentReportJpaEntity;
 import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveVisibility;
 import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveCommentJpaRepository;
@@ -23,9 +24,11 @@ import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveComm
 import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveLikeJpaRepository;
 import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveRepository;
 import com.example.gifserverv2.domain.user.entity.AccountType;
+import com.example.gifserverv2.domain.user.entity.AdminRole;
 import com.example.gifserverv2.domain.user.entity.Role;
 import com.example.gifserverv2.domain.user.entity.UserEntity;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
+import com.example.gifserverv2.global.security.AuthenticatedUser;
 import com.example.gifserverv2.domain.user.service.PublicProfileGuard;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
@@ -48,6 +51,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -61,6 +66,8 @@ import static org.assertj.core.api.Assertions.tuple;
         AdminRetrospectiveCommentService.class, RetrospectiveAccessGuard.class, PublicProfileGuard.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class RetrospectiveEngagementTest {
+
+    private static final AuthenticatedUser VOID = caller(Role.ADMIN, AdminRole.VOID);
 
     @Autowired RetrospectiveService retrospectiveService;
     @MockitoBean FileStorageService fileStorageService;
@@ -158,7 +165,7 @@ class RetrospectiveEngagementTest {
         likeService.toggleLike(readerId, postId);
         likeService.toggleLike(otherId, postId);
         comment(readerId, "보이는 댓글");
-        adminService.hide(comment(readerId, "숨긴 댓글"));
+        adminService.hide(VOID, comment(readerId, "숨긴 댓글"));
         commentService.deleteComment(readerId, false, postId, comment(readerId, "지운 댓글"));
 
         DetailRetrospectiveResponse detail = retrospectiveService.getDetail(readerId, postId);
@@ -250,7 +257,7 @@ class RetrospectiveEngagementTest {
     @Test
     void 숨기거나_지운_댓글과_다른_기록의_댓글에는_좋아요와_신고를_할_수_없다() {
         Long hidden = comment(readerId, "숨김");
-        adminService.hide(hidden);
+        adminService.hide(VOID, hidden);
         Long deleted = comment(readerId, "삭제");
         commentService.deleteComment(readerId, false, postId, deleted);
         Long visible = comment(readerId, "보임");
@@ -303,9 +310,9 @@ class RetrospectiveEngagementTest {
         commentService.reportComment(authorId, postId, first, new CreateCommentReportRequest(CommentReportReason.OTHER, " 내용 "));
         report(authorId, second);
         report(otherId, first);
-        adminService.hide(first);
+        adminService.hide(VOID, first);
 
-        GetReportedCommentPageResponse page = adminService.getReportedComments(1, 1);
+        GetReportedCommentPageResponse page = adminService.getReportedComments(VOID, 1, 1);
         assertThat(page.totalElements()).isEqualTo(2);
         assertThat(page.hasNext()).isTrue();
         assertThat(page.content()).singleElement().satisfies(reported -> {
@@ -320,10 +327,10 @@ class RetrospectiveEngagementTest {
                             tuple(authorId, "글쓴이", CommentReportReason.OTHER, "내용"));
         });
 
-        adminService.delete(first);
-        assertThat(adminService.getReportedComments(1, 20).content())
+        adminService.delete(VOID, first);
+        assertThat(adminService.getReportedComments(VOID, 1, 20).content())
                 .extracting(GetReportedCommentResponse::id).containsExactly(second);
-        assertStatus(() -> adminService.unhide(first), HttpStatus.NOT_FOUND);
+        assertStatus(() -> adminService.unhide(VOID, first), HttpStatus.NOT_FOUND);
     }
 
     @Test
@@ -332,7 +339,7 @@ class RetrospectiveEngagementTest {
         report(otherId, commentId);
         reportRepository.save(new RetrospectiveCommentReportJpaEntity(commentId, 9999L, CommentReportReason.SPAM, null));
 
-        assertThat(adminService.getReportedComments(1, 20).content()).singleElement()
+        assertThat(adminService.getReportedComments(VOID, 1, 20).content()).singleElement()
                 .satisfies(reported -> assertThat(reported.reports())
                         .extracting(GetReportedCommentResponse.CommentReport::reporterId,
                                 GetReportedCommentResponse.CommentReport::reporterName)
@@ -342,10 +349,10 @@ class RetrospectiveEngagementTest {
     @Test
     void 숨김을_해제하면_댓글이_다시_보인다() {
         Long commentId = comment(readerId, "댓글");
-        adminService.hide(commentId);
+        adminService.hide(VOID, commentId);
         assertThat(commentService.getComments(readerId, postId, null, 20).content()).isEmpty();
 
-        adminService.unhide(commentId);
+        adminService.unhide(VOID, commentId);
         assertThat(commentService.getComments(readerId, postId, null, 20).content()).hasSize(1);
     }
 
@@ -382,6 +389,29 @@ class RetrospectiveEngagementTest {
 
     private Long user(String email, String name, String studentNumber) {
         return userRepository.save(new UserEntity(email + "@gsm.hs.kr", name, studentNumber, Role.USER)).getId();
+    }
+
+    @Test
+    void 신고_관리는_VOID만_할_수_있고_다른_선생님과_학생은_403이다() {
+        Long commentId = comment(readerId, "신고된 댓글");
+        List<AuthenticatedUser> others = Stream.of(AdminRole.MASTER, AdminRole.MAJOR_TEACHER, AdminRole.GENERAL_TEACHER, null)
+                .map(role -> caller(Role.ADMIN, role)).collect(Collectors.toCollection(ArrayList::new));
+        others.add(caller(Role.USER, null));
+        others.add(null);
+
+        for (AuthenticatedUser other : others) {
+            assertStatus(() -> adminService.getReportedComments(other, 1, 20), HttpStatus.FORBIDDEN);
+            assertStatus(() -> adminService.hide(other, commentId), HttpStatus.FORBIDDEN);
+            assertStatus(() -> adminService.unhide(other, commentId), HttpStatus.FORBIDDEN);
+            assertStatus(() -> adminService.delete(other, commentId), HttpStatus.FORBIDDEN);
+        }
+        RetrospectiveCommentJpaEntity comment = commentRepository.findById(commentId).orElseThrow();
+        assertThat(comment.isHidden()).isFalse();
+        assertThat(comment.isDeleted()).isFalse();
+    }
+
+    private static AuthenticatedUser caller(Role role, AdminRole adminRole) {
+        return new AuthenticatedUser(99L, "user@gsm.hs.kr", "사용자", null, role, adminRole, null, false, null);
     }
 
     private static void assertStatus(ThrowingCallable call, HttpStatus status) {

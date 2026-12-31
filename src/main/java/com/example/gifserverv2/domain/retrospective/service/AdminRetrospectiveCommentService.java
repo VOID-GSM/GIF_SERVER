@@ -7,8 +7,10 @@ import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveCommentR
 import com.example.gifserverv2.domain.retrospective.exception.RetrospectiveException;
 import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveCommentJpaRepository;
 import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveCommentReportJpaRepository;
+import com.example.gifserverv2.domain.user.entity.AdminRole;
 import com.example.gifserverv2.domain.user.entity.UserEntity;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
+import com.example.gifserverv2.global.security.AuthenticatedUser;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -30,7 +32,8 @@ public class AdminRetrospectiveCommentService {
     private final UserRepository userRepository;
 
     @Transactional(readOnly = true)
-    public GetReportedCommentPageResponse getReportedComments(int page, int size) {
+    public GetReportedCommentPageResponse getReportedComments(AuthenticatedUser caller, int page, int size) {
+        requireVoid(caller);
         int safePage = Math.max(page, 1) - 1;
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         Page<Long> commentIds = reportRepository.findReportedCommentIds(PageRequest.of(safePage, safeSize));
@@ -56,18 +59,27 @@ public class AdminRetrospectiveCommentService {
     }
 
     @Transactional
-    public void hide(Long commentId) {
+    public void hide(AuthenticatedUser caller, Long commentId) {
+        requireVoid(caller);
         findActive(commentId).hide();
     }
 
     @Transactional
-    public void unhide(Long commentId) {
+    public void unhide(AuthenticatedUser caller, Long commentId) {
+        requireVoid(caller);
         findActive(commentId).unhide();
     }
 
     @Transactional
-    public void delete(Long commentId) {
+    public void delete(AuthenticatedUser caller, Long commentId) {
+        requireVoid(caller);
         findActive(commentId).softDelete();
+    }
+
+    private static void requireVoid(AuthenticatedUser caller) {
+        if (caller == null || caller.adminRole() != AdminRole.VOID) {
+            throw RetrospectiveException.commentManageForbidden();
+        }
     }
 
     private RetrospectiveCommentJpaEntity findActive(Long commentId) {

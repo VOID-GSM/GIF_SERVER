@@ -67,7 +67,7 @@ class RetrospectiveEngagementAccessTest {
     }
 
     @Test
-    void 신고_관리는_선생님만_쓸_수_있다() throws Exception {
+    void 신고_관리는_학생과_외부_사용자를_막고_호출한_계정을_서비스에_넘긴다() throws Exception {
         for (MockHttpServletRequestBuilder request : adminRequests()) {
             mockMvc.perform(request).andExpect(status().isUnauthorized());
         }
@@ -78,8 +78,13 @@ class RetrospectiveEngagementAccessTest {
         }
         verifyNoInteractions(adminService);
         for (MockHttpServletRequestBuilder request : adminRequests()) {
-            mockMvc.perform(request.with(as(Role.ADMIN, AdminRole.MASTER))).andExpect(status().is2xxSuccessful());
+            mockMvc.perform(request.with(as(Role.ADMIN, AdminRole.VOID))).andExpect(status().is2xxSuccessful());
         }
+        AuthenticatedUser voidUser = user(Role.ADMIN, AdminRole.VOID);
+        verify(adminService).getReportedComments(voidUser, 1, 20);
+        verify(adminService).hide(voidUser, 10L);
+        verify(adminService).unhide(voidUser, 10L);
+        verify(adminService).delete(voidUser, 10L);
     }
 
     @Test
@@ -120,8 +125,11 @@ class RetrospectiveEngagementAccessTest {
     }
 
     private static RequestPostProcessor as(Role role, AdminRole adminRole) {
-        AuthenticatedUser user = new AuthenticatedUser(1L, "user@gsm.hs.kr", "사용자", null, role, adminRole, null, false, null);
-        return authentication(new UsernamePasswordAuthenticationToken(user, null,
+        return authentication(new UsernamePasswordAuthenticationToken(user(role, adminRole), null,
                 List.of(new SimpleGrantedAuthority("ROLE_" + role.name()))));
+    }
+
+    private static AuthenticatedUser user(Role role, AdminRole adminRole) {
+        return new AuthenticatedUser(1L, "user@gsm.hs.kr", "사용자", null, role, adminRole, null, false, null);
     }
 }

@@ -45,6 +45,10 @@ public class RetrospectiveException extends ResponseStatusException {
         return new RetrospectiveException(HttpStatus.FORBIDDEN, "댓글을 삭제할 권한이 없습니다.");
     }
 
+    public static RetrospectiveException commentManageForbidden() {
+        return new RetrospectiveException(HttpStatus.FORBIDDEN, "신고된 댓글은 VOID 권한 계정만 관리할 수 있습니다.");
+    }
+
     public static RetrospectiveException tooManyComments() {
         return new RetrospectiveException(HttpStatus.TOO_MANY_REQUESTS, "댓글을 너무 자주 작성하고 있습니다. 잠시 후 다시 시도해주세요.");
     }

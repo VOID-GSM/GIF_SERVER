@@ -39,7 +39,7 @@ public class RetrospectiveCommentJpaEntity {
     @Column(nullable = false, length = 500)
     private String content;
 
-    /** 선생님이 숨긴 댓글 여부 */
+    /** VOID 권한 계정이 숨긴 댓글 여부 */
     @Column(nullable = false)
     private boolean hidden;
 
