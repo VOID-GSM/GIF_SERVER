@@ -50,14 +50,21 @@ public record DetailRetrospectiveResponse(
         @Schema(description = "작성자 소속 프로젝트 ID", example = "1")
         Long projectId,
         @Schema(description = "작성자 소속 팀 이름", example = "VOID")
-        String teamName
+        String teamName,
+        @Schema(description = "좋아요 수", example = "12")
+        long likeCount,
+        @Schema(description = "내가 좋아요를 눌렀는지", example = "false")
+        boolean liked,
+        @Schema(description = "댓글 수 (숨김·삭제 제외)", example = "5")
+        long commentCount
 ) {
     public static DetailRetrospectiveResponse from(
             Retrospective retrospective,
             AuthorAffiliation affiliation,
             String authorName,
             boolean isBookmarked,
-            boolean isMine
+            boolean isMine,
+            RetrospectiveReaction reaction
     ) {
         return new DetailRetrospectiveResponse(
                 retrospective.getId(),
@@ -79,7 +86,10 @@ public record DetailRetrospectiveResponse(
                 isMine,
                 List.copyOf(retrospective.getTags()),
                 affiliation.projectId(),
-                affiliation.teamName()
+                affiliation.teamName(),
+                reaction.likeCount(),
+                reaction.liked(),
+                reaction.commentCount()
         );
     }
 }

@@ -19,6 +19,12 @@ import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveRelatedW
 import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveVisibility;
 import com.example.gifserverv2.domain.retrospective.exception.RetrospectiveException;
 import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveBookmarkRepository;
+import com.example.gifserverv2.domain.retrospective.dto.response.RetrospectiveReaction;
+import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveLikeJpaRepository;
+import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveCommentJpaRepository;
+import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveCommentLikeJpaRepository;
+import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveCommentReportJpaRepository;
+import com.example.gifserverv2.domain.retrospective.repository.TargetCount;
 import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveRepository;
 import com.example.gifserverv2.domain.user.entity.UserEntity;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
@@ -33,6 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -47,6 +54,10 @@ public class RetrospectiveService {
 
     private final RetrospectiveRepository retrospectiveRepository;
     private final RetrospectiveBookmarkRepository retrospectiveBookmarkRepository;
+    private final RetrospectiveLikeJpaRepository likeRepository;
+    private final RetrospectiveCommentJpaRepository commentRepository;
+    private final RetrospectiveCommentLikeJpaRepository commentLikeRepository;
+    private final RetrospectiveCommentReportJpaRepository commentReportRepository;
     private final ProjectMemberRepository projectMemberRepository;
     private final ProjectRepository projectRepository;
     private final UserRepository userRepository;
@@ -93,8 +104,13 @@ public class RetrospectiveService {
 
     @Transactional
     public void delete(Long userId, Long id) {
-        Retrospective retrospective = getOwnedOrThrow(id, userId, false);
+        // 삭제하는 동안 새 댓글·좋아요가 들어와 남지 않도록 글 행을 먼저 잠근다
+        Retrospective retrospective = requireOwned(retrospectiveRepository.findByIdForUpdate(id), userId, false);
         retrospectiveBookmarkRepository.deleteAllByRetrospectiveId(id);
+        likeRepository.deleteAllByRetrospectiveId(id);
+        commentLikeRepository.deleteAllByRetrospectiveId(id);
+        commentReportRepository.deleteAllByRetrospectiveId(id);
+        commentRepository.deleteAllByRetrospectiveId(id);
         retrospectiveRepository.delete(retrospective);
     }
 
@@ -136,13 +152,15 @@ public class RetrospectiveService {
         Map<Long, AuthorAffiliation> affiliationMap = getAuthorAffiliationMap(authorIds);
         Map<Long, String> userNameMap = getUserNameMap(authorIds);
         Set<Long> bookmarkedIds = getBookmarkedIds(userId, ids(content));
+        Map<Long, RetrospectiveReaction> reactions = getReactions(userId, ids(content));
 
         return retrospectives.map(r -> ListRetrospectiveResponse.from(
                 r,
                 affiliationMap.getOrDefault(r.getUserId(), AuthorAffiliation.empty()),
                 userNameMap.get(r.getUserId()),
                 bookmarkedIds.contains(r.getId()),
-                r.isOwnedBy(userId)
+                r.isOwnedBy(userId),
+                reactions.get(r.getId())
         ));
     }
 
@@ -230,7 +248,7 @@ public class RetrospectiveService {
         String userName = getUserName(userId);
 
         return drafts.stream()
-                .map(r -> DetailRetrospectiveResponse.from(r, affiliation, userName, false, true))
+                .map(r -> DetailRetrospectiveResponse.from(r, affiliation, userName, false, true, RetrospectiveReaction.empty()))
                 .toList();
     }
 
@@ -241,7 +259,11 @@ public class RetrospectiveService {
     }
 
     private Retrospective getOwnedOrThrow(Long id, Long userId, boolean expectDraft) {
-        Retrospective retrospective = retrospectiveRepository.findById(id)
+        return requireOwned(retrospectiveRepository.findById(id), userId, expectDraft);
+    }
+
+    private static Retrospective requireOwned(Optional<Retrospective> found, Long userId, boolean expectDraft) {
+        Retrospective retrospective = found
                 .filter(r -> r.isDraft() == expectDraft)
                 .orElseThrow(expectDraft ? RetrospectiveException::draftNotFound : RetrospectiveException::notFound);
 
@@ -257,7 +279,8 @@ public class RetrospectiveService {
         boolean isBookmarked = retrospectiveBookmarkRepository.existsByRetrospectiveIdAndUserId(retrospective.getId(), viewerId);
         boolean isMine = retrospective.isOwnedBy(viewerId);
 
-        return DetailRetrospectiveResponse.from(retrospective, affiliation, authorName, isBookmarked, isMine);
+        return DetailRetrospectiveResponse.from(retrospective, affiliation, authorName, isBookmarked, isMine,
+                getReactions(viewerId, List.of(retrospective.getId())).get(retrospective.getId()));
     }
 
     private Sort resolveSort(RetrospectiveSort sort) {
@@ -376,6 +399,21 @@ public class RetrospectiveService {
         }
         return userRepository.findAllById(userIds).stream()
                 .collect(Collectors.toMap(UserEntity::getId, UserEntity::getName));
+    }
+
+    private Map<Long, RetrospectiveReaction> getReactions(Long userId, List<Long> retrospectiveIds) {
+        if (retrospectiveIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, Long> likeCounts = toCountMap(likeRepository.countByRetrospectiveIdIn(retrospectiveIds));
+        Map<Long, Long> commentCounts = toCountMap(commentRepository.countVisibleByRetrospectiveIdIn(retrospectiveIds));
+        Set<Long> likedIds = new HashSet<>(likeRepository.findLikedRetrospectiveIds(userId, retrospectiveIds));
+        return retrospectiveIds.stream().collect(Collectors.toMap(id -> id, id -> new RetrospectiveReaction(
+                likeCounts.getOrDefault(id, 0L), likedIds.contains(id), commentCounts.getOrDefault(id, 0L))));
+    }
+
+    private static Map<Long, Long> toCountMap(List<TargetCount> counts) {
+        return counts.stream().collect(Collectors.toMap(TargetCount::getTargetId, TargetCount::getTotal));
     }
 
     private Set<Long> getBookmarkedIds(Long userId, List<Long> retrospectiveIds) {
