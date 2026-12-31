@@ -1,9 +1,11 @@
 package com.example.gifserverv2.domain.retrospective.service;
 
+import com.example.gifserverv2.global.file.FileStorageService;
 import com.example.gifserverv2.domain.project.entity.Project;
 import com.example.gifserverv2.domain.project.entity.ProjectMember;
 import com.example.gifserverv2.domain.project.repository.ProjectMemberRepository;
 import com.example.gifserverv2.domain.project.repository.ProjectRepository;
+import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveRepository;
 import com.example.gifserverv2.domain.retrospective.dto.request.CreateRetrospectiveRequest;
 import com.example.gifserverv2.domain.retrospective.dto.request.RelatedWorkRequest;
 import com.example.gifserverv2.domain.retrospective.dto.request.RetrospectivePatchRequest;
@@ -23,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.data.domain.PageRequest;
 import com.example.gifserverv2.domain.user.service.PublicProfileGuard;
 import org.springframework.http.HttpStatus;
@@ -34,6 +37,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.BDDMockito.given;
 
 @DataJpaTest(properties = {
         "spring.jpa.hibernate.ddl-auto=create-drop",
@@ -43,9 +48,11 @@ import static org.assertj.core.api.Assertions.tuple;
 class RetrospectiveServiceTest {
 
     @Autowired RetrospectiveService service;
+    @MockitoBean FileStorageService fileStorageService;
     @Autowired ProjectRepository projectRepository;
     @Autowired ProjectMemberRepository projectMemberRepository;
     @Autowired UserRepository userRepository;
+    @Autowired RetrospectiveRepository retrospectiveRepository;
 
     Long projectId;
     Long authorId;
@@ -59,6 +66,73 @@ class RetrospectiveServiceTest {
         readerId = userRepository.save(new UserEntity("b@gsm.hs.kr", "김철수", "2102", Role.USER)).getId();
         projectMemberRepository.save(ProjectMember.builder()
                 .project(project).userId(authorId).role(ClientRole.LEADER).part("BE").build());
+    }
+
+    private static final String FILES = "https://api.gif.io.kr/files/retrospective/";
+
+    private void givenStoredFiles() {
+        given(fileStorageService.isStoredFileUrl(anyString()))
+                .willAnswer(invocation -> invocation.<String>getArgument(0).startsWith("https://api.gif.io.kr/files/"));
+    }
+
+    private Long createWithContent(String content) {
+        return service.create(authorId, new CreateRetrospectiveRequest(
+                RetrospectiveCategory.RETROSPECTIVE, RetrospectiveVisibility.PUBLIC, "회고", content, null, null));
+    }
+
+    private String thumbnailOfOnlyItem() {
+        return service.getList(authorId, null, null, null, false, true, PageRequest.of(0, 10))
+                .getContent().get(0).thumbnailUrl();
+    }
+
+    @Test
+    void 본문의_첫_업로드_이미지가_목록_썸네일이_된다() {
+        givenStoredFiles();
+        createWithContent("""
+                외부 이미지 ![a](https://example.com/a.png)
+                업로드한 pdf ![b](https://api.gif.io.kr/files/form/b.pdf)
+                ```
+                ![c](https://api.gif.io.kr/files/retrospective/code.png)
+                ```
+                인라인 `![d](https://api.gif.io.kr/files/retrospective/inline.png)`
+                ![첫 이미지](https://api.gif.io.kr/files/retrospective/first.png "제목")
+                ![둘째](https://api.gif.io.kr/files/retrospective/second.jpg)
+                """);
+
+        assertThat(thumbnailOfOnlyItem()).isEqualTo(FILES + "first.png");
+    }
+
+    @Test
+    void 업로드_이미지가_없으면_썸네일은_null이다() {
+        givenStoredFiles();
+        createWithContent("이미지 없는 본문 [링크](https://api.gif.io.kr/files/retrospective/a.png)");
+
+        assertThat(thumbnailOfOnlyItem()).isNull();
+    }
+
+    @Test
+    void 본문을_수정하면_썸네일을_다시_정하고_본문을_생략하면_유지한다() {
+        givenStoredFiles();
+        Long id = createWithContent("![a](" + FILES + "a.png)");
+
+        service.update(authorId, id, new RetrospectivePatchRequest(null, null, "새 제목", null, null, null));
+        assertThat(thumbnailOfOnlyItem()).isEqualTo(FILES + "a.png");
+
+        service.update(authorId, id, new RetrospectivePatchRequest(null, null, null, "![b](<" + FILES + "b.webp>)", null, null));
+        assertThat(thumbnailOfOnlyItem()).isEqualTo(FILES + "b.webp");
+
+        service.update(authorId, id, new RetrospectivePatchRequest(null, null, null, "이미지를 지운 본문", null, null));
+        assertThat(thumbnailOfOnlyItem()).isNull();
+    }
+
+    @Test
+    void 임시_저장도_본문으로_썸네일을_정한다() {
+        givenStoredFiles();
+        Long id = service.createDraft(authorId, new RetrospectivePatchRequest(null, null, "임시", "![a](" + FILES + "a.png)", null, null));
+        service.updateDraft(authorId, id, new RetrospectivePatchRequest(null, null, null, "![b](" + FILES + "b.gif)", null, null));
+
+        assertThat(service.getMyDrafts(authorId)).hasSize(1);
+        assertThat(retrospectiveRepository.findById(id).orElseThrow().getThumbnailUrl()).isEqualTo(FILES + "b.gif");
     }
 
     private Long createPublic(String title, List<String> tags) {
