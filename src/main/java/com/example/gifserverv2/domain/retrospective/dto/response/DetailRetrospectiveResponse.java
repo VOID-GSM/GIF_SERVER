@@ -17,6 +17,8 @@ public record DetailRetrospectiveResponse(
         String title,
         @Schema(description = "본문 요약 (마크다운 제거, 최대 150자)", example = "조회수가 새로고침마다 올라가는 문제를...")
         String summary,
+        @Schema(description = "썸네일 이미지 URL. 없으면 null", example = "https://api.gif.io.kr/files/retrospective/uuid.png")
+        String thumbnailUrl,
         @Schema(description = "카테고리. FEATURE_DEV(기능 개발) / FEATURE_IMPROVEMENT(기능 개선) / REFACTORING(리팩토링) / TROUBLESHOOTING(트러블슈팅) / RETROSPECTIVE(회고) / PORTFOLIO(포트폴리오)", example = "TROUBLESHOOTING")
         RetrospectiveCategory category,
         @Schema(description = "공개 범위. PUBLIC(전체 공개) / PRIVATE(나만 보기)", example = "PUBLIC")
@@ -70,6 +72,7 @@ public record DetailRetrospectiveResponse(
                 retrospective.getId(),
                 retrospective.getTitle(),
                 retrospective.getSummary(),
+                retrospective.getThumbnailUrl(),
                 retrospective.getCategory(),
                 retrospective.getVisibility(),
                 affiliation.grade(),
