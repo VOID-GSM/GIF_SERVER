@@ -49,9 +49,11 @@ class NoticeNotifier {
         String title = notice.getTitle();
         String content = notice.getContent();
         String linkUrl = noticeUrl(notice.getId());
+        List<String> imageUrls = List.copyOf(notice.getImageUrls());
         afterCommit(() -> {
             try {
-                discordBotService.sendNotice(title, content, linkUrl, mentionRoleIds);
+                discordBotService.sendNotice(title, content, linkUrl, DiscordBotService.DEFAULT_LINK_LABEL,
+                        mentionRoleIds, imageUrls);
             } catch (RuntimeException e) {
                 log.error("Failed to send notice to Discord after commit", e);
             }
