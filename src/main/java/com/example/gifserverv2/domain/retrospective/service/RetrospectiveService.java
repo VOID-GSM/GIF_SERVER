@@ -29,6 +29,8 @@ import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveRepo
 import com.example.gifserverv2.domain.user.entity.UserEntity;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
 import com.example.gifserverv2.domain.user.service.PublicProfileGuard;
+import com.example.gifserverv2.global.file.FileStorageService;
+import com.example.gifserverv2.global.file.ImageFileExtensions;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -44,6 +46,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
@@ -51,6 +55,9 @@ import java.util.stream.Collectors;
 public class RetrospectiveService {
 
     private static final int SUMMARY_MAX_LENGTH = 150;
+    private static final int THUMBNAIL_URL_MAX_LENGTH = 500;
+    private static final Pattern CODE = Pattern.compile("(?s)```.*?(```|$)|`[^`\\n]*`");
+    private static final Pattern MARKDOWN_IMAGE = Pattern.compile("!\\[[^\\]]*]\\(\\s*<?([^\\s)>]+)>?(?:\\s+[^)]*)?\\)");
 
     private final RetrospectiveRepository retrospectiveRepository;
     private final RetrospectiveBookmarkRepository retrospectiveBookmarkRepository;
@@ -62,6 +69,7 @@ public class RetrospectiveService {
     private final ProjectRepository projectRepository;
     private final UserRepository userRepository;
     private final PublicProfileGuard publicProfileGuard;
+    private final FileStorageService fileStorageService;
 
     @Transactional
     public Long create(Long userId, CreateRetrospectiveRequest request) {
@@ -70,6 +78,7 @@ public class RetrospectiveService {
                 .title(request.title())
                 .content(request.content())
                 .summary(summarize(request.content()))
+                .thumbnailUrl(thumbnailOf(request.content()))
                 .category(request.category())
                 .visibility(request.visibility())
                 .isDraft(false)
@@ -100,6 +109,9 @@ public class RetrospectiveService {
                 request.content() != null ? summarize(request.content()) : null,
                 normalizeTags(request.tags())
         );
+        if (request.content() != null) {
+            retrospective.changeThumbnailUrl(thumbnailOf(request.content()));
+        }
     }
 
     @Transactional
@@ -216,6 +228,7 @@ public class RetrospectiveService {
                 .title(request.title())
                 .content(request.content())
                 .summary(request.content() != null ? summarize(request.content()) : null)
+                .thumbnailUrl(thumbnailOf(request.content()))
                 .category(request.category())
                 .visibility(request.visibility() != null ? request.visibility() : RetrospectiveVisibility.PRIVATE)
                 .isDraft(true)
@@ -239,6 +252,9 @@ public class RetrospectiveService {
                 request.content() != null ? summarize(request.content()) : null,
                 normalizeTags(request.tags())
         );
+        if (request.content() != null) {
+            draft.changeThumbnailUrl(thumbnailOf(request.content()));
+        }
     }
 
     @Transactional(readOnly = true)
@@ -338,6 +354,21 @@ public class RetrospectiveService {
             return plain;
         }
         return plain.substring(0, SUMMARY_MAX_LENGTH).trim() + "…";
+    }
+
+    private String thumbnailOf(String content) {
+        if (content == null) {
+            return null;
+        }
+        Matcher matcher = MARKDOWN_IMAGE.matcher(CODE.matcher(content).replaceAll(""));
+        while (matcher.find()) {
+            String url = matcher.group(1);
+            if (url.length() <= THUMBNAIL_URL_MAX_LENGTH
+                    && fileStorageService.isStoredFileUrl(url) && ImageFileExtensions.isImage(url)) {
+                return url;
+            }
+        }
+        return null;
     }
 
     private List<Long> authorIds(List<Retrospective> retrospectives) {
