@@ -402,6 +402,16 @@ public class SchemaPatchRunner implements ApplicationRunner {
                             "created_at DATETIME(6) NOT NULL, " +
                             "PRIMARY KEY (id), " +
                             "CONSTRAINT uk_retrospective_comment_report_comment_reporter UNIQUE (comment_id, reporter_id))"),
+            new TableSpec("retrospective_report",
+                    "CREATE TABLE IF NOT EXISTS retrospective_report (" +
+                            "id BIGINT NOT NULL AUTO_INCREMENT, " +
+                            "retrospective_id BIGINT NOT NULL, " +
+                            "reporter_id BIGINT NOT NULL, " +
+                            "reason VARCHAR(20) NOT NULL, " +
+                            "detail VARCHAR(200) NULL, " +
+                            "created_at DATETIME(6) NOT NULL, " +
+                            "PRIMARY KEY (id), " +
+                            "CONSTRAINT uk_retrospective_report_retrospective_reporter UNIQUE (retrospective_id, reporter_id))"),
             new TableSpec("road_making_round",
                     "CREATE TABLE IF NOT EXISTS road_making_round (" +
                             "coin_rewarded boolean default false not null, " +
@@ -531,6 +541,7 @@ public class SchemaPatchRunner implements ApplicationRunner {
             new ColumnSpec("users", "major", "VARCHAR(50) NULL"),
             new ColumnSpec("users", "profile_image_url", "VARCHAR(500) NULL"),
             new ColumnSpec("retrospective_post", "thumbnail_url", "VARCHAR(500) NULL"),
+            new ColumnSpec("retrospective_post", "hidden", "TINYINT(1) NOT NULL DEFAULT 0"),
             // #372: 도입 뒤 기존 테이블에 Entity 로만 추가된 컬럼
             new ColumnSpec("users", "github_username", "VARCHAR(255) NULL"),
             new ColumnSpec("users", "github_avatar_url", "VARCHAR(255) NULL"),

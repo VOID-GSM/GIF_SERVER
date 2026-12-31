@@ -26,7 +26,7 @@ public class RetrospectiveAccessGuard {
 
     private static void validate(Long userId, Optional<Retrospective> found) {
         Retrospective retrospective = found
-                .filter(r -> !r.isDraft())
+                .filter(r -> !r.isDraft() && !r.isHidden())
                 .orElseThrow(RetrospectiveException::notFound);
         if (!retrospective.isPublicPost() && !retrospective.isOwnedBy(userId)) {
             throw RetrospectiveException.accessDenied();

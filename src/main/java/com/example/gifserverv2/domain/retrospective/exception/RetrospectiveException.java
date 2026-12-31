@@ -57,6 +57,18 @@ public class RetrospectiveException extends ResponseStatusException {
         return new RetrospectiveException(HttpStatus.BAD_REQUEST, "본인이 작성한 댓글은 신고할 수 없습니다.");
     }
 
+    public static RetrospectiveException cannotReportOwnRetrospective() {
+        return new RetrospectiveException(HttpStatus.BAD_REQUEST, "본인이 작성한 활동 기록은 신고할 수 없습니다.");
+    }
+
+    public static RetrospectiveException alreadyReportedRetrospective() {
+        return new RetrospectiveException(HttpStatus.CONFLICT, "이미 신고한 활동 기록입니다.");
+    }
+
+    public static RetrospectiveException reportManageForbidden() {
+        return new RetrospectiveException(HttpStatus.FORBIDDEN, "신고된 활동 기록은 VOID 권한 계정만 관리할 수 있습니다.");
+    }
+
     public static RetrospectiveException alreadyReported() {
         return new RetrospectiveException(HttpStatus.CONFLICT, "이미 신고한 댓글입니다.");
     }

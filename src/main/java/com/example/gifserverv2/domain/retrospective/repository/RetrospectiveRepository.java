@@ -22,7 +22,7 @@ public interface RetrospectiveRepository extends JpaRepository<Retrospective, Lo
 
     List<Retrospective> findAllByIsDraftTrueAndUserIdOrderByUpdatedAtDesc(Long userId);
 
-    Page<Retrospective> findAllByUserIdAndIsDraftFalseAndVisibility(Long userId, RetrospectiveVisibility visibility, Pageable pageable);
+    Page<Retrospective> findAllByUserIdAndIsDraftFalseAndHiddenFalseAndVisibility(Long userId, RetrospectiveVisibility visibility, Pageable pageable);
 
     Page<Retrospective> findAllByUserIdAndIsDraftFalse(Long userId, Pageable pageable);
 
@@ -30,6 +30,7 @@ public interface RetrospectiveRepository extends JpaRepository<Retrospective, Lo
             SELECT r FROM Retrospective r
             WHERE r.isDraft = false
               AND (r.visibility = :publicVisibility OR r.userId = :userId)
+              AND (r.hidden = false OR r.userId = :userId)
               AND (:category IS NULL OR r.category = :category)
               AND (:keyword IS NULL OR r.title LIKE CONCAT('%', :keyword, '%') OR r.content LIKE CONCAT('%', :keyword, '%'))
               AND (:bookmarkedOnly = false OR EXISTS (

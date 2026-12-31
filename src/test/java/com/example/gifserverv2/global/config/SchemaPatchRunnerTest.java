@@ -245,7 +245,7 @@ class SchemaPatchRunnerTest {
                 "cat_chase_question_mouse_position", "cat_chase_judgment", "coin_account", "item", "user_item",
                 "project_comment", "project_like", "project_view", "project_view_count", "score_area", "score_item",
                 "score_item_option", "project_item_score", "retrospective_post", "retrospective_bookmark",
-                "retrospective_related_work", "retrospective_tag", "road_making_round", "road_making_problem", "inquiry")) {
+                "retrospective_related_work", "retrospective_tag", "retrospective_report", "road_making_round", "road_making_problem", "inquiry")) {
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE UPPER(TABLE_NAME) = ?",
                     Integer.class, table.toUpperCase())).as(table).isEqualTo(1);
         }

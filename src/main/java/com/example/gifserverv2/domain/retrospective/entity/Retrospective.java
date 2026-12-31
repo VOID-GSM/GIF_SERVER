@@ -47,6 +47,10 @@ public class Retrospective {
     @Column(name = "is_draft", nullable = false)
     private boolean isDraft;
 
+    @Column(nullable = false)
+    @Builder.Default
+    private boolean hidden = false;
+
     @Column(name = "bookmark_count", nullable = false)
     @Builder.Default
     private long bookmarkCount = 0L;
@@ -103,6 +107,14 @@ public class Retrospective {
 
     public void changeThumbnailUrl(String thumbnailUrl) {
         this.thumbnailUrl = thumbnailUrl;
+    }
+
+    public void hide() {
+        this.hidden = true;
+    }
+
+    public void unhide() {
+        this.hidden = false;
     }
 
     public boolean isOwnedBy(Long userId) {

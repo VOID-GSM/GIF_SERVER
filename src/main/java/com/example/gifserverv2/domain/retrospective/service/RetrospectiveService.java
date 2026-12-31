@@ -1,5 +1,8 @@
 package com.example.gifserverv2.domain.retrospective.service;
 
+import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveReportJpaRepository;
+import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveReportJpaEntity;
+import com.example.gifserverv2.domain.retrospective.dto.request.CreateRetrospectiveReportRequest;
 import com.example.gifserverv2.domain.project.entity.Project;
 import com.example.gifserverv2.domain.project.entity.ProjectMember;
 import com.example.gifserverv2.domain.project.repository.ProjectMemberRepository;
@@ -60,6 +63,7 @@ public class RetrospectiveService {
     private final RetrospectiveCommentJpaRepository commentRepository;
     private final RetrospectiveCommentLikeJpaRepository commentLikeRepository;
     private final RetrospectiveCommentReportJpaRepository commentReportRepository;
+    private final RetrospectiveReportJpaRepository reportRepository;
     private final ProjectMemberRepository projectMemberRepository;
     private final ProjectRepository projectRepository;
     private final UserRepository userRepository;
@@ -113,12 +117,35 @@ public class RetrospectiveService {
     public void delete(Long userId, Long id) {
         // 삭제하는 동안 새 댓글·좋아요가 들어와 남지 않도록 글 행을 먼저 잠근다
         Retrospective retrospective = requireOwned(retrospectiveRepository.findByIdForUpdate(id), userId, false);
+        deleteWithRelations(retrospective);
+    }
+
+    /** 기록과 기록에 달린 북마크·좋아요·댓글·신고를 함께 지운다. 기록 행을 잠근 트랜잭션 안에서 부른다. */
+    @Transactional
+    public void deleteWithRelations(Retrospective retrospective) {
+        Long id = retrospective.getId();
         retrospectiveBookmarkRepository.deleteAllByRetrospectiveId(id);
         likeRepository.deleteAllByRetrospectiveId(id);
         commentLikeRepository.deleteAllByRetrospectiveId(id);
         commentReportRepository.deleteAllByRetrospectiveId(id);
         commentRepository.deleteAllByRetrospectiveId(id);
+        reportRepository.deleteAllByRetrospectiveId(id);
         retrospectiveRepository.delete(retrospective);
+    }
+
+    @Transactional
+    public void report(Long userId, Long id, CreateRetrospectiveReportRequest request) {
+        Retrospective retrospective = retrospectiveRepository.findByIdForUpdate(id)
+                .filter(r -> !r.isDraft() && !r.isHidden() && r.isPublicPost())
+                .orElseThrow(RetrospectiveException::notFound);
+        if (retrospective.isOwnedBy(userId)) {
+            throw RetrospectiveException.cannotReportOwnRetrospective();
+        }
+        if (reportRepository.existsByRetrospectiveIdAndReporterId(id, userId)) {
+            throw RetrospectiveException.alreadyReportedRetrospective();
+        }
+        String detail = request.detail() == null || request.detail().isBlank() ? null : request.detail().trim();
+        reportRepository.save(new RetrospectiveReportJpaEntity(id, userId, request.reason(), detail));
     }
 
     @Transactional(readOnly = true)
@@ -149,7 +176,7 @@ public class RetrospectiveService {
         Pageable sorted = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), resolveSort(null));
         Page<Retrospective> retrospectives = authorId.equals(viewerId)
                 ? retrospectiveRepository.findAllByUserIdAndIsDraftFalse(authorId, sorted)
-                : retrospectiveRepository.findAllByUserIdAndIsDraftFalseAndVisibility(authorId, RetrospectiveVisibility.PUBLIC, sorted);
+                : retrospectiveRepository.findAllByUserIdAndIsDraftFalseAndHiddenFalseAndVisibility(authorId, RetrospectiveVisibility.PUBLIC, sorted);
         return toListPage(viewerId, retrospectives);
     }
 
@@ -175,6 +202,7 @@ public class RetrospectiveService {
     public DetailRetrospectiveResponse getDetail(Long userId, Long id) {
         Retrospective retrospective = retrospectiveRepository.findById(id)
                 .filter(r -> !r.isDraft())
+                .filter(r -> !r.isHidden() || r.isOwnedBy(userId))
                 .orElseThrow(RetrospectiveException::notFound);
 
         if (!retrospective.isPublicPost() && !retrospective.isOwnedBy(userId)) {
@@ -188,7 +216,7 @@ public class RetrospectiveService {
     public BookmarkToggleResponse toggleBookmark(Long userId, Long id) {
         // 북마크 수를 동시에 바꾸지 않도록, 같은 사용자의 연타가 앞선 토글 결과를 읽도록 글 행을 잠근다
         Retrospective retrospective = retrospectiveRepository.findByIdForUpdate(id)
-                .filter(r -> !r.isDraft())
+                .filter(r -> !r.isDraft() && !r.isHidden())
                 .orElseThrow(RetrospectiveException::notFound);
 
         if (!retrospective.isPublicPost()) {

@@ -31,6 +31,8 @@ public record DetailRetrospectiveResponse(
         Integer teamNo,
         @Schema(description = "작성자의 팀 내 파트", example = "백엔드")
         String part,
+        @Schema(description = "VOID 권한 계정이 숨긴 기록인지. 숨긴 기록은 작성자 본인만 상세를 볼 수 있다", example = "false")
+        boolean hidden,
         @Schema(description = "북마크 수", example = "3")
         long bookmarkCount,
         @Schema(description = "내가 북마크했는지", example = "false")
@@ -81,6 +83,7 @@ public record DetailRetrospectiveResponse(
                 affiliation.classNo(),
                 affiliation.teamNo(),
                 affiliation.part(),
+                retrospective.isHidden(),
                 retrospective.getBookmarkCount(),
                 isBookmarked,
                 authorName,
