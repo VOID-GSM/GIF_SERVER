@@ -208,8 +208,8 @@ public class AwardResultService {
     }
 
     /**
-     * 득표 desc 로 순위를 매기고, 상이 심사 결과로 동점을 가르면(tieBreakByJudging) 선생님 순위 투표 결과를 이어서 비교한다.
-     * 상이 심사 1·2·3등을 빼면(excludesJudgingWinners) 순위는 그대로 두고 수상팀만 남은 팀에서 정한다 (#500).
+     * 득표 desc 로 순위를 매기고, 상이 심사를 반영하면(reflectsJudging) 선생님 순위 투표 결과를 이어서 비교한다.
+     * 이때 심사 1·2·3등 팀은 순위는 그대로 두고 수상 대상에서만 빼며, 수상팀은 남은 팀에서 정한다 (#500).
      * 학년 대상에 없는 팀의 표는 세지 않는다. 투표자 유형 on/off 는 투표 가능 여부만 정하고 이미 받은 표는 센다.
      */
     @Transactional(readOnly = true)
@@ -226,17 +226,17 @@ public class AwardResultService {
             }
         }
 
-        Map<Long, VoteTally> judging = type.tieBreakByJudging()
+        Map<Long, VoteTally> judging = type.reflectsJudging()
                 ? teacherRankVoteService.tallyByProject(grade)
                 : Map.of();
         Function<Project, VoteTally> tallyOf = p -> judging.getOrDefault(p.getId(), VoteTally.empty());
         Comparator<Project> byVotes = Comparator.comparingInt((Project p) -> voteCounts.getOrDefault(p.getId(), 0)).reversed();
-        Comparator<Project> ranking = type.tieBreakByJudging()
+        Comparator<Project> ranking = type.reflectsJudging()
                 ? byVotes.thenComparing(tallyOf, VoteRanking.ORDER)
                 : byVotes;
         List<RankedEntry<Project>> entries = VoteRanking.rankBy(projects, tallyOf, ranking, TIE_DISPLAY_ORDER);
 
-        Set<Long> excluded = type.excludesJudgingWinners() ? judgingWinnerService.findWinnerProjectIds(grade) : Set.of();
+        Set<Long> excluded = type.reflectsJudging() ? judgingWinnerService.findWinnerProjectIds(grade) : Set.of();
         List<RankedEntry<Project>> eligible = entries.stream()
                 .filter(entry -> !excluded.contains(entry.item().getId()))
                 .filter(entry -> voteCounts.getOrDefault(entry.item().getId(), 0) > 0)
@@ -260,7 +260,7 @@ public class AwardResultService {
     private static GetAwardResultEntryResponse toResultEntry(AwardRanking ranking, RankedEntry<Project> entry, boolean winner) {
         Project project = entry.item();
         int voteCount = ranking.voteCountOf(project.getId());
-        boolean judged = ranking.type().tieBreakByJudging();
+        boolean judged = ranking.type().reflectsJudging();
         VoteTally tally = entry.tally();
         return new GetAwardResultEntryResponse(
                 entry.rank(),
