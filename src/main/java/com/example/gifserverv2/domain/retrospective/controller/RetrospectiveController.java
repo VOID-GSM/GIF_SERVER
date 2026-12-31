@@ -54,7 +54,7 @@ public class RetrospectiveController {
             @AuthenticationPrincipal AuthenticatedUser user,
             @Parameter(description = "카테고리로 거르기 (선택)", example = "TROUBLESHOOTING") @RequestParam(required = false) RetrospectiveCategory category,
             @Parameter(description = "제목·본문 검색어 (선택)", example = "Redis") @RequestParam(required = false) String keyword,
-            @Parameter(description = "정렬. LATEST(최신순, 기본) / OLDEST(오래된순) / BOOKMARK(북마크 많은 순). 값이 같으면 id 순(OLDEST는 오름차순, 나머지는 내림차순)", example = "LATEST") @RequestParam(required = false) RetrospectiveSort sort,
+            @Parameter(description = "정렬. LATEST(최신순, 기본) / OLDEST(오래된순) / LIKE(좋아요 많은 순). 값이 같으면 id 순(OLDEST는 오름차순, 나머지는 내림차순). BOOKMARK는 지원 중단 예정이며 LIKE와 같다", example = "LATEST") @RequestParam(required = false) RetrospectiveSort sort,
             @Parameter(description = "내가 북마크한 기록만", example = "false") @RequestParam(defaultValue = "false") boolean bookmarkedOnly,
             @Parameter(description = "내가 쓴 기록만", example = "false") @RequestParam(defaultValue = "false") boolean mine,
             @ParameterObject Pageable pageable
