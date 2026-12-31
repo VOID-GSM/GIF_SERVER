@@ -92,6 +92,14 @@ public class SchemaPatchRunner implements ApplicationRunner {
                             "teacher_id BIGINT NOT NULL, " +
                             "PRIMARY KEY (notice_id, teacher_id), " +
                             "CONSTRAINT fk_notice_tagged_teacher_notice FOREIGN KEY (notice_id) REFERENCES notice (id))"),
+            // 공지 첨부 이미지 (#503)
+            new TableSpec("notice_image",
+                    "CREATE TABLE IF NOT EXISTS notice_image (" +
+                            "notice_id BIGINT NOT NULL, " +
+                            "image_url VARCHAR(500) NOT NULL, " +
+                            "sort_order INT NOT NULL, " +
+                            "PRIMARY KEY (notice_id, sort_order), " +
+                            "CONSTRAINT fk_notice_image_notice FOREIGN KEY (notice_id) REFERENCES notice (id))"),
             // 외부 사용자 이름·전화번호. 2027-01-08 파기 (#351)
             new TableSpec("external_profile",
                     "CREATE TABLE IF NOT EXISTS external_profile (" +

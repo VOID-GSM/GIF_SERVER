@@ -24,6 +24,8 @@ public record DetailNoticeResponse(
         boolean taggedAllTeachers,
         @Schema(description = "선생님 전용 공지 여부. 학생회가 아닌 학생에게는 true인 공지가 내려가지 않는다", example = "false")
         boolean teacherOnly,
+        @Schema(description = "첨부 이미지 URL (올린 순서). 없으면 null이 아니라 빈 배열", example = "[\"https://api.gif.io.kr/files/notice/3f2a9c1e-7b4d-4e2a-9f10-2c8d5e6a7b90.png\"]")
+        List<String> imageUrls,
         @Schema(description = "작성 일시", example = "2026-11-09T10:00:00")
         LocalDateTime createdAt
 ) {
@@ -38,6 +40,7 @@ public record DetailNoticeResponse(
                 taggedTeachers,
                 notice.isTaggedAllTeachers(),
                 notice.isTeacherOnly(),
+                List.copyOf(notice.getImageUrls()),
                 notice.getCreatedAt()
         );
     }

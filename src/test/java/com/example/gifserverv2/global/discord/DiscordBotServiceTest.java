@@ -5,6 +5,7 @@ import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.Message;
+import net.dv8tion.jda.api.entities.MessageEmbed;
 import net.dv8tion.jda.api.entities.Role;
 import net.dv8tion.jda.api.entities.channel.concrete.ThreadChannel;
 import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel;
@@ -18,15 +19,20 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -208,6 +214,90 @@ class DiscordBotServiceTest {
 
         assertThat(sentMessage()).isEqualTo("<@&111>\n# 제목\n내용");
         assertThat(output).doesNotContain("Roles are not mentionable");
+    }
+
+    @Test
+    void 이미지가_있으면_텍스트는_그대로_두고_이미지마다_임베드를_순서대로_붙인다() {
+        grantEmbedLinks();
+        List<String> urls = List.of("https://api.gif.io.kr/files/notice/c.png", "https://api.gif.io.kr/files/notice/a.jpg");
+
+        discordBotService.sendNotice("제목", "내용", "https://gif.io.kr/notice/1", "공지 보러 가기", List.of(GSM_ROLE), urls);
+
+        assertThat(sentMessage()).isEqualTo("<@&111>\n# 제목\n내용\n\n[공지 보러 가기](<https://gif.io.kr/notice/1>)");
+        assertThat(sentEmbedImageUrls()).containsExactlyElementsOf(urls);
+        verify(action).mentionRoles(List.of(GSM_ROLE));
+        verify(action).queue(any(), any());
+    }
+
+    @Test
+    void 이미지가_최대_임베드_수를_넘으면_앞에서부터_최대_수만_붙인다() {
+        grantEmbedLinks();
+        List<String> urls = IntStream.rangeClosed(1, Message.MAX_EMBED_COUNT + 2)
+                .mapToObj(i -> "https://api.gif.io.kr/files/notice/" + i + ".png")
+                .toList();
+
+        discordBotService.sendNotice("제목", "내용", null, "공지 보러 가기", List.of(), urls);
+
+        assertThat(sentEmbedImageUrls()).containsExactlyElementsOf(urls.subList(0, Message.MAX_EMBED_COUNT));
+    }
+
+    @Test
+    void 이미지가_없거나_null이면_임베드를_붙이지_않는다() {
+        discordBotService.sendNotice("제목", "내용", null, "공지 보러 가기", List.of(), List.of());
+        discordBotService.sendNotice("제목", "내용", null, "공지 보러 가기", List.of(), null);
+
+        assertNoEmbedsSet();
+    }
+
+    @Test
+    void 기존_오버로드는_임베드를_붙이지_않는다() {
+        discordBotService.sendNotice("제목", "내용", null, List.of());
+        discordBotService.sendNotice("제목", "내용", null, "순위 확인하러 가기", List.of());
+
+        assertNoEmbedsSet();
+    }
+
+    @Test
+    void 임베드로_만들_수_없는_이미지_URL은_빼고_나머지로_보낸다() {
+        grantEmbedLinks();
+        discordBotService.sendNotice("제목", "내용", null, "공지 보러 가기", List.of(),
+                Arrays.asList("ftp://bad/a.png", null, " ", "https://api.gif.io.kr/files/notice/ok.png"));
+
+        assertThat(sentMessage()).isEqualTo("# 제목\n내용");
+        assertThat(sentEmbedImageUrls()).containsExactly("https://api.gif.io.kr/files/notice/ok.png");
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void 링크_임베드_권한이_없으면_경고를_남기고_이미지_없이_글만_보낸다(CapturedOutput output) {
+        discordBotService.sendNotice("제목", "내용", null, "공지 보러 가기", List.of(),
+                List.of("https://api.gif.io.kr/files/notice/a.png"));
+
+        assertThat(sentMessage()).isEqualTo("# 제목\n내용");
+        assertThat(mockingDetails(action).getInvocations())
+                .noneMatch(invocation -> invocation.getMethod().getName().equals("setEmbeds"));
+        verify(action).queue(any(), any());
+        assertThat(output).contains("Bot lacks MESSAGE_EMBED_LINKS; sending notice without images", "imageCount=1");
+    }
+
+    private void grantEmbedLinks() {
+        when(selfMember.getPermissions(channel))
+                .thenReturn(EnumSet.of(Permission.VIEW_CHANNEL, Permission.MESSAGE_SEND, Permission.MESSAGE_EMBED_LINKS));
+    }
+
+    private void assertNoEmbedsSet() {
+        assertThat(mockingDetails(action).getInvocations())
+                .noneMatch(invocation -> invocation.getMethod().getName().equals("setEmbeds"));
+        verify(action, times(2)).queue(any(), any());
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<String> sentEmbedImageUrls() {
+        ArgumentCaptor<Collection<MessageEmbed>> captor = ArgumentCaptor.forClass(Collection.class);
+        verify(action).setEmbeds(captor.capture());
+        return captor.getValue().stream()
+                .map(embed -> embed.getImage().getUrl())
+                .toList();
     }
 
     private String sentMessage() {

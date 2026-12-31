@@ -11,6 +11,7 @@ import com.example.gifserverv2.domain.user.entity.UserEntity;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
 import com.example.gifserverv2.global.discord.DiscordBotService;
 import com.example.gifserverv2.global.discord.DiscordMentionRoles;
+import com.example.gifserverv2.global.file.FileStorageService;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,6 +48,7 @@ class NoticeTeacherOnlyTest {
     @Autowired UserRepository userRepository;
     @MockitoBean PushSenderService pushSenderService;
     @MockitoBean DiscordBotService discordBotService;
+    @MockitoBean FileStorageService fileStorageService;
 
     private UserEntity author;
     private UserEntity park;
@@ -116,7 +118,7 @@ class NoticeTeacherOnlyTest {
     void 선생님_전용_공지는_디스코드로_보내지_않고_태그한_선생님에게는_알린다() {
         Long noticeId = create(null, null, List.of(park.getId()), true);
 
-        verify(discordBotService, never()).sendNotice(any(), any(), any(), any());
+        verify(discordBotService, never()).sendNotice(any(), any(), any(), any(), any(), any());
         verify(pushSenderService).sendBulkNotificationsAsync(eq(List.of(park.getId())), any(), any(),
                 eq("/notice/" + noticeId), any());
     }
@@ -148,12 +150,12 @@ class NoticeTeacherOnlyTest {
                 });
         assertThat(noticeRepository.findAll()).isEmpty();
         verifyNoInteractions(pushSenderService);
-        verify(discordBotService, never()).sendNotice(any(), any(), any(), any());
+        verify(discordBotService, never()).sendNotice(any(), any(), any(), any(), any(), any());
     }
 
     private Long create(List<Integer> grades, List<Long> projectIds, List<Long> taggedTeacherIds, Boolean teacherOnly) {
         return noticeService.createNotice(auth(author),
-                new CreateNoticeRequest("공지 제목", "공지 내용", grades, projectIds, taggedTeacherIds, null, teacherOnly));
+                new CreateNoticeRequest("공지 제목", "공지 내용", grades, projectIds, taggedTeacherIds, null, teacherOnly, null));
     }
 
     private UserEntity saveTeacher(String id, String name, AdminRole adminRole) {
