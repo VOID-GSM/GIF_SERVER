@@ -14,7 +14,7 @@ public record ListRetrospectiveResponse(
         Long id,
         @Schema(description = "제목", example = "Redis로 조회수 중복 막기")
         String title,
-        @Schema(description = "본문 요약 (마크다운 제거, 최대 150자)", example = "조회수가 새로고침마다 올라가는 문제를...")
+        @Schema(description = "본문 요약 (마크다운 제거, 최대 300자. 넘으면 300자에서 잘라 `…`를 붙임)", example = "조회수가 새로고침마다 올라가는 문제를...")
         String summary,
         @Schema(description = "썸네일 이미지 URL. 작성자가 지정하지 않았으면 null", example = "https://api.gif.io.kr/files/retrospective/uuid.png")
         String thumbnailUrl,
