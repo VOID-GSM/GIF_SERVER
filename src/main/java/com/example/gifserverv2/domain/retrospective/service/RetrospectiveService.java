@@ -7,6 +7,7 @@ import com.example.gifserverv2.domain.project.entity.Project;
 import com.example.gifserverv2.domain.project.entity.ProjectMember;
 import com.example.gifserverv2.domain.project.repository.ProjectMemberRepository;
 import com.example.gifserverv2.domain.project.repository.ProjectRepository;
+import com.example.gifserverv2.domain.engagement.service.LikeUserReader;
 import com.example.gifserverv2.domain.retrospective.dto.request.CreateRetrospectiveRequest;
 import com.example.gifserverv2.domain.retrospective.dto.request.RelatedWorkRequest;
 import com.example.gifserverv2.domain.retrospective.dto.request.RetrospectivePatchRequest;
@@ -14,10 +15,13 @@ import com.example.gifserverv2.domain.retrospective.dto.request.RetrospectiveSor
 import com.example.gifserverv2.domain.retrospective.dto.response.AuthorAffiliation;
 import com.example.gifserverv2.domain.retrospective.dto.response.BookmarkToggleResponse;
 import com.example.gifserverv2.domain.retrospective.dto.response.DetailRetrospectiveResponse;
+import com.example.gifserverv2.domain.retrospective.dto.response.GetMyLikedRetrospectivePageResponse;
+import com.example.gifserverv2.domain.retrospective.dto.response.GetMyLikedRetrospectiveResponse;
 import com.example.gifserverv2.domain.retrospective.dto.response.ListRetrospectiveResponse;
 import com.example.gifserverv2.domain.retrospective.entity.Retrospective;
 import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveBookmark;
 import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveCategory;
+import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveLikeJpaEntity;
 import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveRelatedWork;
 import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveVisibility;
 import com.example.gifserverv2.domain.retrospective.exception.RetrospectiveException;
@@ -180,22 +184,37 @@ public class RetrospectiveService {
         return toListPage(viewerId, retrospectives);
     }
 
+    /** 마이페이지의 좋아요한 기록. 좋아요 누른 최신순이고, 지금 볼 수 없는 기록은 목록과 같은 기준으로 뺀다. */
+    @Transactional(readOnly = true)
+    public GetMyLikedRetrospectivePageResponse getMyLikedList(Long userId, int page, int size) {
+        Page<RetrospectiveLikeJpaEntity> likes = likeRepository.findMine(
+                userId, RetrospectiveVisibility.PUBLIC, LikeUserReader.pageOf(page, size));
+        Map<Long, ListRetrospectiveResponse> responses = toListResponses(userId,
+                retrospectiveRepository.findAllById(likes.map(RetrospectiveLikeJpaEntity::getRetrospectiveId).toList()));
+        return GetMyLikedRetrospectivePageResponse.from(likes.map(l -> new GetMyLikedRetrospectiveResponse(
+                responses.get(l.getRetrospectiveId()), l.getCreatedAt())));
+    }
+
     private Page<ListRetrospectiveResponse> toListPage(Long userId, Page<Retrospective> retrospectives) {
-        List<Retrospective> content = retrospectives.getContent();
-        List<Long> authorIds = authorIds(content);
+        Map<Long, ListRetrospectiveResponse> responses = toListResponses(userId, retrospectives.getContent());
+        return retrospectives.map(r -> responses.get(r.getId()));
+    }
+
+    private Map<Long, ListRetrospectiveResponse> toListResponses(Long userId, List<Retrospective> retrospectives) {
+        List<Long> authorIds = authorIds(retrospectives);
         Map<Long, AuthorAffiliation> affiliationMap = getAuthorAffiliationMap(authorIds);
         Map<Long, String> userNameMap = getUserNameMap(authorIds);
-        Set<Long> bookmarkedIds = getBookmarkedIds(userId, ids(content));
-        Map<Long, RetrospectiveReaction> reactions = getReactions(userId, ids(content));
+        Set<Long> bookmarkedIds = getBookmarkedIds(userId, ids(retrospectives));
+        Map<Long, RetrospectiveReaction> reactions = getReactions(userId, ids(retrospectives));
 
-        return retrospectives.map(r -> ListRetrospectiveResponse.from(
+        return retrospectives.stream().collect(Collectors.toMap(Retrospective::getId, r -> ListRetrospectiveResponse.from(
                 r,
                 affiliationMap.getOrDefault(r.getUserId(), AuthorAffiliation.empty()),
                 userNameMap.get(r.getUserId()),
                 bookmarkedIds.contains(r.getId()),
                 r.isOwnedBy(userId),
                 reactions.get(r.getId())
-        ));
+        )));
     }
 
     @Transactional(readOnly = true)
