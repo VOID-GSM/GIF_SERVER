@@ -5,13 +5,11 @@ import com.example.gifserverv2.domain.retrospective.dto.response.GetMyLikedRetro
 import com.example.gifserverv2.domain.retrospective.dto.response.GetMyLikedRetrospectiveCommentResponse;
 import com.example.gifserverv2.domain.retrospective.dto.response.GetMyRetrospectiveCommentPageResponse;
 import com.example.gifserverv2.domain.retrospective.dto.response.GetMyRetrospectiveCommentResponse;
-import com.example.gifserverv2.domain.retrospective.entity.Retrospective;
-import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveCommentJpaEntity;
-import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveCommentLikeJpaEntity;
 import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveVisibility;
 import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveCommentJpaRepository;
 import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveCommentLikeJpaRepository;
-import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveRepository;
+import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveCommentLikeWithComment;
+import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveCommentWithPost;
 import com.example.gifserverv2.domain.retrospective.repository.TargetCount;
 import com.example.gifserverv2.domain.user.entity.UserEntity;
 import com.example.gifserverv2.domain.user.repository.UserRepository;
@@ -20,7 +18,6 @@ import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Collection;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
@@ -31,45 +28,29 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class MyRetrospectiveService {
 
-    private final RetrospectiveRepository retrospectiveRepository;
     private final RetrospectiveCommentJpaRepository commentRepository;
     private final RetrospectiveCommentLikeJpaRepository commentLikeRepository;
     private final UserRepository userRepository;
 
     @Transactional(readOnly = true)
     public GetMyRetrospectiveCommentPageResponse getMyComments(Long userId, int page, int size) {
-        Page<RetrospectiveCommentJpaEntity> comments = commentRepository.findMine(
+        Page<RetrospectiveCommentWithPost> rows = commentRepository.findMine(
                 userId, RetrospectiveVisibility.PUBLIC, LikeUserReader.pageOf(page, size));
-        Map<Long, Retrospective> retrospectives = findRetrospectives(
-                comments.map(RetrospectiveCommentJpaEntity::getRetrospectiveId).toSet());
-        Map<Long, Long> likeCounts = countCommentLikes(comments.map(RetrospectiveCommentJpaEntity::getId).toSet());
-        return GetMyRetrospectiveCommentPageResponse.from(comments.map(c -> GetMyRetrospectiveCommentResponse.from(
-                c, retrospectives.get(c.getRetrospectiveId()), likeCounts.getOrDefault(c.getId(), 0L))));
+        Map<Long, Long> likeCounts = countCommentLikes(rows.map(row -> row.comment().getId()).toSet());
+        return GetMyRetrospectiveCommentPageResponse.from(rows.map(row -> GetMyRetrospectiveCommentResponse.from(
+                row.comment(), row.retrospective(), likeCounts.getOrDefault(row.comment().getId(), 0L))));
     }
 
     @Transactional(readOnly = true)
     public GetMyLikedRetrospectiveCommentPageResponse getMyLikedComments(Long userId, int page, int size) {
-        Page<RetrospectiveCommentLikeJpaEntity> likes = commentLikeRepository.findMine(
+        Page<RetrospectiveCommentLikeWithComment> rows = commentLikeRepository.findMine(
                 userId, RetrospectiveVisibility.PUBLIC, LikeUserReader.pageOf(page, size));
-        Set<Long> commentIds = likes.map(RetrospectiveCommentLikeJpaEntity::getCommentId).toSet();
-        Map<Long, RetrospectiveCommentJpaEntity> comments = commentRepository.findAllById(commentIds).stream()
-                .collect(Collectors.toMap(RetrospectiveCommentJpaEntity::getId, Function.identity()));
-        Map<Long, Retrospective> retrospectives = findRetrospectives(comments.values().stream()
-                .map(RetrospectiveCommentJpaEntity::getRetrospectiveId).collect(Collectors.toSet()));
-        Map<Long, UserEntity> authors = userRepository.findAllById(comments.values().stream()
-                        .map(RetrospectiveCommentJpaEntity::getUserId).collect(Collectors.toSet())).stream()
+        Map<Long, UserEntity> authors = userRepository.findAllById(rows.map(row -> row.comment().getUserId()).toSet()).stream()
                 .collect(Collectors.toMap(UserEntity::getId, Function.identity()));
-        Map<Long, Long> likeCounts = countCommentLikes(commentIds);
-        return GetMyLikedRetrospectiveCommentPageResponse.from(likes.map(l -> {
-            RetrospectiveCommentJpaEntity comment = comments.get(l.getCommentId());
-            return GetMyLikedRetrospectiveCommentResponse.from(l, comment, authors.get(comment.getUserId()),
-                    retrospectives.get(comment.getRetrospectiveId()), likeCounts.getOrDefault(l.getCommentId(), 0L));
-        }));
-    }
-
-    private Map<Long, Retrospective> findRetrospectives(Collection<Long> retrospectiveIds) {
-        return retrospectiveRepository.findAllById(retrospectiveIds).stream()
-                .collect(Collectors.toMap(Retrospective::getId, Function.identity()));
+        Map<Long, Long> likeCounts = countCommentLikes(rows.map(row -> row.comment().getId()).toSet());
+        return GetMyLikedRetrospectiveCommentPageResponse.from(rows.map(row -> GetMyLikedRetrospectiveCommentResponse.from(
+                row.like(), row.comment(), authors.get(row.comment().getUserId()), row.retrospective(),
+                likeCounts.getOrDefault(row.comment().getId(), 0L))));
     }
 
     private Map<Long, Long> countCommentLikes(Set<Long> commentIds) {

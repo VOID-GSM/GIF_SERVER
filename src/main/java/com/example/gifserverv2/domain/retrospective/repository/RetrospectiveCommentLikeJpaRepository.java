@@ -26,7 +26,8 @@ public interface RetrospectiveCommentLikeJpaRepository extends JpaRepository<Ret
 
     // 마이페이지: 숨기거나 지운 댓글과 댓글을 볼 수 없는 기록(임시 저장, 숨긴 기록, 남의 비공개 기록)의 댓글은 뺀다.
     // 기준은 댓글 목록(RetrospectiveAccessGuard)과 같아, 숨긴 기록은 작성자 본인에게도 뺀다
-    @Query(value = "SELECT l FROM RetrospectiveCommentLikeJpaEntity l, RetrospectiveCommentJpaEntity c, Retrospective r " +
+    @Query(value = "SELECT new com.example.gifserverv2.domain.retrospective.repository.RetrospectiveCommentLikeWithComment(l, c, r) " +
+            "FROM RetrospectiveCommentLikeJpaEntity l, RetrospectiveCommentJpaEntity c, Retrospective r " +
             "WHERE c.id = l.commentId AND r.id = c.retrospectiveId AND l.userId = :userId " +
             "AND c.hidden = false AND c.deletedAt IS NULL " +
             "AND r.isDraft = false AND (r.visibility = :publicVisibility OR r.userId = :userId) " +
@@ -37,9 +38,9 @@ public interface RetrospectiveCommentLikeJpaRepository extends JpaRepository<Ret
                     "AND c.hidden = false AND c.deletedAt IS NULL " +
                     "AND r.isDraft = false AND (r.visibility = :publicVisibility OR r.userId = :userId) " +
                     "AND r.hidden = false")
-    Page<RetrospectiveCommentLikeJpaEntity> findMine(@Param("userId") Long userId,
-                                                     @Param("publicVisibility") RetrospectiveVisibility publicVisibility,
-                                                     Pageable pageable);
+    Page<RetrospectiveCommentLikeWithComment> findMine(@Param("userId") Long userId,
+                                                       @Param("publicVisibility") RetrospectiveVisibility publicVisibility,
+                                                       Pageable pageable);
 
     @Query("SELECT l.commentId FROM RetrospectiveCommentLikeJpaEntity l " +
             "WHERE l.userId = :userId AND l.commentId IN :commentIds")
