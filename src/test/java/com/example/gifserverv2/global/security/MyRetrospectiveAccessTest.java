@@ -2,6 +2,7 @@ package com.example.gifserverv2.global.security;
 
 import com.example.gifserverv2.domain.retrospective.controller.MyRetrospectiveController;
 import com.example.gifserverv2.domain.retrospective.service.MyRetrospectiveService;
+import com.example.gifserverv2.domain.retrospective.service.RetrospectiveService;
 import com.example.gifserverv2.domain.user.entity.AdminRole;
 import com.example.gifserverv2.domain.user.entity.Role;
 import org.junit.jupiter.api.Test;
@@ -32,6 +33,7 @@ class MyRetrospectiveAccessTest {
     @MockitoBean JwtTokenProvider jwtTokenProvider;
     @MockitoBean JpaMetamodelMappingContext jpaMetamodelMappingContext;
     @MockitoBean MyRetrospectiveService myRetrospectiveService;
+    @MockitoBean RetrospectiveService retrospectiveService;
 
     @Test
     void 재학생과_선생님은_마이페이지_활동_기록_목록을_조회하고_페이지_값을_서비스에_넘긴다() throws Exception {
@@ -46,6 +48,9 @@ class MyRetrospectiveAccessTest {
         mockMvc.perform(get("/api/users/me/retrospective-comment-likes").param("page", "3").param("size", "7")
                 .with(as(Role.USER, null))).andExpect(status().isOk());
         verify(myRetrospectiveService).getMyLikedComments(1L, 3, 7);
+        mockMvc.perform(get("/api/users/me/retrospective-likes").param("page", "4").param("size", "9")
+                .with(as(Role.USER, null))).andExpect(status().isOk());
+        verify(retrospectiveService).getMyLikedList(1L, 4, 9);
     }
 
     @Test
@@ -56,11 +61,12 @@ class MyRetrospectiveAccessTest {
         for (MockHttpServletRequestBuilder request : requests()) {
             mockMvc.perform(request.with(as(Role.EXTERNAL, null))).andExpect(status().isForbidden());
         }
-        verifyNoInteractions(myRetrospectiveService);
+        verifyNoInteractions(myRetrospectiveService, retrospectiveService);
     }
 
     private static List<MockHttpServletRequestBuilder> requests() {
-        return List.of(get("/api/users/me/retrospective-comments"), get("/api/users/me/retrospective-comment-likes"));
+        return List.of(get("/api/users/me/retrospective-comments"), get("/api/users/me/retrospective-comment-likes"),
+                get("/api/users/me/retrospective-likes"));
     }
 
     private static RequestPostProcessor as(Role role, AdminRole adminRole) {
