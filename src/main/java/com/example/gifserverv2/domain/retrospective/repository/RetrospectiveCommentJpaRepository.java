@@ -1,6 +1,8 @@
 package com.example.gifserverv2.domain.retrospective.repository;
 
 import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveCommentJpaEntity;
+import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveVisibility;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -24,6 +26,20 @@ public interface RetrospectiveCommentJpaRepository extends JpaRepository<Retrosp
             "WHERE c.retrospectiveId IN :retrospectiveIds AND c.hidden = false AND c.deletedAt IS NULL " +
             "GROUP BY c.retrospectiveId")
     List<TargetCount> countVisibleByRetrospectiveIdIn(@Param("retrospectiveIds") Collection<Long> retrospectiveIds);
+
+    // 마이페이지: 숨긴 댓글은 포함하고, 지금 볼 수 없는 기록(임시 저장, 남의 비공개·숨긴 기록)의 댓글은 뺀다. 기준은 기록 상세와 같다
+    @Query(value = "SELECT c FROM RetrospectiveCommentJpaEntity c, Retrospective r " +
+            "WHERE r.id = c.retrospectiveId AND c.userId = :userId AND c.deletedAt IS NULL " +
+            "AND r.isDraft = false AND (r.visibility = :publicVisibility OR r.userId = :userId) " +
+            "AND (r.hidden = false OR r.userId = :userId) " +
+            "ORDER BY c.createdAt DESC, c.id DESC",
+            countQuery = "SELECT COUNT(c) FROM RetrospectiveCommentJpaEntity c, Retrospective r " +
+                    "WHERE r.id = c.retrospectiveId AND c.userId = :userId AND c.deletedAt IS NULL " +
+                    "AND r.isDraft = false AND (r.visibility = :publicVisibility OR r.userId = :userId) " +
+                    "AND (r.hidden = false OR r.userId = :userId)")
+    Page<RetrospectiveCommentJpaEntity> findMine(@Param("userId") Long userId,
+                                                 @Param("publicVisibility") RetrospectiveVisibility publicVisibility,
+                                                 Pageable pageable);
 
     // 지우고 다시 쓰는 방식으로 제한을 피하지 못하게 삭제·숨김 댓글도 센다
     long countByUserIdAndCreatedAtAfter(Long userId, Instant since);
