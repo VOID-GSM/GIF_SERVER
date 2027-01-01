@@ -7,6 +7,7 @@ import com.example.gifserverv2.domain.project.entity.Project;
 import com.example.gifserverv2.domain.project.entity.ProjectMember;
 import com.example.gifserverv2.domain.project.repository.ProjectMemberRepository;
 import com.example.gifserverv2.domain.project.repository.ProjectRepository;
+import com.example.gifserverv2.domain.engagement.service.LikeUserReader;
 import com.example.gifserverv2.domain.retrospective.dto.request.CreateRetrospectiveRequest;
 import com.example.gifserverv2.domain.retrospective.dto.request.RelatedWorkRequest;
 import com.example.gifserverv2.domain.retrospective.dto.request.RetrospectivePatchRequest;
@@ -14,6 +15,8 @@ import com.example.gifserverv2.domain.retrospective.dto.request.RetrospectiveSor
 import com.example.gifserverv2.domain.retrospective.dto.response.AuthorAffiliation;
 import com.example.gifserverv2.domain.retrospective.dto.response.BookmarkToggleResponse;
 import com.example.gifserverv2.domain.retrospective.dto.response.DetailRetrospectiveResponse;
+import com.example.gifserverv2.domain.retrospective.dto.response.GetMyLikedRetrospectivePageResponse;
+import com.example.gifserverv2.domain.retrospective.dto.response.GetMyLikedRetrospectiveResponse;
 import com.example.gifserverv2.domain.retrospective.dto.response.ListRetrospectiveResponse;
 import com.example.gifserverv2.domain.retrospective.entity.Retrospective;
 import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveBookmark;
@@ -24,6 +27,7 @@ import com.example.gifserverv2.domain.retrospective.exception.RetrospectiveExcep
 import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveBookmarkRepository;
 import com.example.gifserverv2.domain.retrospective.dto.response.RetrospectiveReaction;
 import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveLikeJpaRepository;
+import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveLikeWithPost;
 import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveCommentJpaRepository;
 import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveCommentLikeJpaRepository;
 import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveCommentReportJpaRepository;
@@ -55,7 +59,8 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class RetrospectiveService {
 
-    private static final int SUMMARY_MAX_LENGTH = 150;
+    /** 목록 본문 요약 최대 길이. 넘으면 잘라서 "…"를 붙인다. 컬럼 길이(retrospective_post.summary)는 이보다 커야 한다 */
+    public static final int SUMMARY_MAX_LENGTH = 300;
 
     private final RetrospectiveRepository retrospectiveRepository;
     private final RetrospectiveBookmarkRepository retrospectiveBookmarkRepository;
@@ -180,22 +185,37 @@ public class RetrospectiveService {
         return toListPage(viewerId, retrospectives);
     }
 
+    /** 마이페이지의 좋아요한 기록. 좋아요 누른 최신순이고, 지금 볼 수 없는 기록은 목록과 같은 기준으로 뺀다. */
+    @Transactional(readOnly = true)
+    public GetMyLikedRetrospectivePageResponse getMyLikedList(Long userId, int page, int size) {
+        Page<RetrospectiveLikeWithPost> rows = likeRepository.findMine(
+                userId, RetrospectiveVisibility.PUBLIC, LikeUserReader.pageOf(page, size));
+        Map<Long, ListRetrospectiveResponse> responses = toListResponses(userId,
+                rows.map(RetrospectiveLikeWithPost::retrospective).getContent());
+        return GetMyLikedRetrospectivePageResponse.from(rows.map(row -> new GetMyLikedRetrospectiveResponse(
+                responses.get(row.retrospective().getId()), row.like().getCreatedAt())));
+    }
+
     private Page<ListRetrospectiveResponse> toListPage(Long userId, Page<Retrospective> retrospectives) {
-        List<Retrospective> content = retrospectives.getContent();
-        List<Long> authorIds = authorIds(content);
+        Map<Long, ListRetrospectiveResponse> responses = toListResponses(userId, retrospectives.getContent());
+        return retrospectives.map(r -> responses.get(r.getId()));
+    }
+
+    private Map<Long, ListRetrospectiveResponse> toListResponses(Long userId, List<Retrospective> retrospectives) {
+        List<Long> authorIds = authorIds(retrospectives);
         Map<Long, AuthorAffiliation> affiliationMap = getAuthorAffiliationMap(authorIds);
         Map<Long, String> userNameMap = getUserNameMap(authorIds);
-        Set<Long> bookmarkedIds = getBookmarkedIds(userId, ids(content));
-        Map<Long, RetrospectiveReaction> reactions = getReactions(userId, ids(content));
+        Set<Long> bookmarkedIds = getBookmarkedIds(userId, ids(retrospectives));
+        Map<Long, RetrospectiveReaction> reactions = getReactions(userId, ids(retrospectives));
 
-        return retrospectives.map(r -> ListRetrospectiveResponse.from(
+        return retrospectives.stream().collect(Collectors.toMap(Retrospective::getId, r -> ListRetrospectiveResponse.from(
                 r,
                 affiliationMap.getOrDefault(r.getUserId(), AuthorAffiliation.empty()),
                 userNameMap.get(r.getUserId()),
                 bookmarkedIds.contains(r.getId()),
                 r.isOwnedBy(userId),
                 reactions.get(r.getId())
-        ));
+        )));
     }
 
     @Transactional(readOnly = true)
@@ -363,7 +383,8 @@ public class RetrospectiveService {
         return normalized != null ? normalized : new ArrayList<>();
     }
 
-    private String summarize(String content) {
+    /** 기존 글의 요약을 다시 만들 때(SchemaPatchRunner)도 같은 결과가 나오도록 공개한다 (#534) */
+    public static String summarize(String content) {
         if (content == null) {
             return null;
         }

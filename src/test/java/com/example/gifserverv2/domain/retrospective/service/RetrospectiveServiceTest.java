@@ -337,4 +337,22 @@ class RetrospectiveServiceTest {
         assertThatCode(() -> service.updateDraft(authorId, draftId, new RetrospectivePatchRequest(null, null, "  ", "", null, null)))
                 .doesNotThrowAnyException();
     }
+
+    @Test
+    void 요약은_마크다운을_지우고_300자를_넘으면_300자에서_잘라_말줄임표를_붙인다() {
+        String longBody = "가".repeat(350);
+        Long longId = service.create(authorId, new CreateRetrospectiveRequest(RetrospectiveCategory.RETROSPECTIVE,
+                RetrospectiveVisibility.PUBLIC, "긴 글", "## 제목\n**" + longBody + "**", null, null));
+        Long shortId = service.create(authorId, new CreateRetrospectiveRequest(RetrospectiveCategory.RETROSPECTIVE,
+                RetrospectiveVisibility.PUBLIC, "짧은 글", "# 문제\n새로고침마다 `조회수`가 올라갔다.", null, null));
+        Long exactId = service.create(authorId, new CreateRetrospectiveRequest(RetrospectiveCategory.RETROSPECTIVE,
+                RetrospectiveVisibility.PUBLIC, "딱 맞는 글", "나".repeat(300), null, null));
+
+        String longSummary = service.getDetail(readerId, longId).summary();
+        assertThat(longSummary).isEqualTo("제목 " + "가".repeat(297) + "…");
+        assertThat(longSummary).hasSize(301);
+        assertThat(retrospectiveRepository.findById(longId).orElseThrow().getSummary()).isEqualTo(longSummary);
+        assertThat(service.getDetail(readerId, shortId).summary()).isEqualTo("문제 새로고침마다 조회수가 올라갔다.");
+        assertThat(service.getDetail(readerId, exactId).summary()).isEqualTo("나".repeat(300));
+    }
 }

@@ -1,5 +1,6 @@
 package com.example.gifserverv2.global.config;
 
+import com.example.gifserverv2.domain.retrospective.service.RetrospectiveService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
@@ -9,6 +10,7 @@ import org.springframework.stereotype.Component;
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.List;
@@ -344,7 +346,7 @@ public class SchemaPatchRunner implements ApplicationRunner {
                             "updated_at datetime(6) not null, " +
                             "user_id bigint not null, " +
                             "title varchar(100), " +
-                            "summary varchar(200), " +
+                            "summary varchar(400), " +
                             "category varchar(30), " +
                             "content text, " +
                             "visibility varchar(20), " +
@@ -649,6 +651,14 @@ public class SchemaPatchRunner implements ApplicationRunner {
             new ColumnTypeSpec("coin_account", "last_synced_commit_count", "INT NULL"),
     };
 
+    /**
+     * ddl-auto=update 는 VARCHAR 길이를 늘리지 않는다. 지정한 길이보다 짧은 컬럼을 늘린다. NULL 허용 변환보다 뒤에 실행된다.
+     */
+    private static final ColumnWidenSpec[] COLUMNS_TO_WIDEN = {
+            // 목록 요약을 300자 + "…"로 늘림 (#534)
+            new ColumnWidenSpec("retrospective_post", "summary", 400, "VARCHAR(400) NULL"),
+    };
+
     @Override
     public void run(ApplicationArguments args) {
         try (Connection connection = dataSource.getConnection()) {
@@ -667,6 +677,10 @@ public class SchemaPatchRunner implements ApplicationRunner {
             for (ColumnTypeSpec spec : COLUMNS_TO_NULLABLE) {
                 makeColumnNullable(connection, spec);
             }
+            for (ColumnWidenSpec spec : COLUMNS_TO_WIDEN) {
+                widenColumn(connection, spec);
+            }
+            regenerateShortRetrospectiveSummaries(connection);
         } catch (Exception e) {
             log.error("[SchemaPatch] Failed to connect to DB during schema check.", e);
         }
@@ -781,6 +795,73 @@ public class SchemaPatchRunner implements ApplicationRunner {
         }
     }
 
+    private void widenColumn(Connection connection, ColumnWidenSpec spec) {
+        try {
+            Integer size = columnSize(connection, spec.table(), spec.column());
+            if (size == null || size >= spec.length()) {
+                return;
+            }
+            execute(connection, "ALTER TABLE " + spec.table() + " MODIFY COLUMN " + spec.column() + " " + spec.definition());
+            log.warn("[SchemaPatch] Widened column {}.{} from {} to {}.", spec.table(), spec.column(), size, spec.definition());
+        } catch (Exception e) {
+            log.error("[SchemaPatch] Error while checking/widening column {}.{}.", spec.table(), spec.column(), e);
+        }
+    }
+
+    /**
+     * 요약은 글을 저장할 때 만들어서, 요약 길이를 늘리기 전(#534)에 올린 글은 수정하기 전까지 짧게 잘린 채로 남는다.
+     * 더 짧게 잘린 요약만 같은 규칙(RetrospectiveService.summarize)으로 다시 만든다. updated_at 은 건드리지 않는다.
+     * 컬럼이 아직 늘어나지 않았으면 저장하다 실패하므로 건너뛰고 다음 실행 때 다시 시도한다.
+     */
+    private void regenerateShortRetrospectiveSummaries(Connection connection) {
+        int maxLength = RetrospectiveService.SUMMARY_MAX_LENGTH;
+        try {
+            Integer size = columnSize(connection, "retrospective_post", "summary");
+            if (size == null || size <= maxLength) {
+                return;
+            }
+            int updated = 0;
+            try (PreparedStatement select = connection.prepareStatement(
+                    "SELECT id, content, summary FROM retrospective_post " +
+                            "WHERE summary LIKE ? AND CHAR_LENGTH(summary) < ? AND content IS NOT NULL");
+                 PreparedStatement update = connection.prepareStatement(
+                         "UPDATE retrospective_post SET summary = ? WHERE id = ?")) {
+                select.setString(1, "%…");
+                select.setInt(2, maxLength);
+                try (ResultSet rows = select.executeQuery()) {
+                    while (rows.next()) {
+                        String regenerated = RetrospectiveService.summarize(rows.getString("content"));
+                        if (regenerated == null || regenerated.equals(rows.getString("summary"))) {
+                            continue;
+                        }
+                        update.setString(1, regenerated);
+                        update.setLong(2, rows.getLong("id"));
+                        updated += update.executeUpdate();
+                    }
+                }
+            }
+            if (updated > 0) {
+                log.warn("[SchemaPatch] Regenerated retrospective_post.summary ({} rows).", updated);
+            }
+        } catch (Exception e) {
+            log.error("[SchemaPatch] Error while regenerating retrospective_post.summary. Will retry on next run.", e);
+        }
+    }
+
+    /** COLUMN_SIZE 값(문자열 컬럼이면 최대 글자 수). 컬럼이 없으면 null */
+    private Integer columnSize(Connection connection, String table, String column) throws Exception {
+        DatabaseMetaData metaData = connection.getMetaData();
+        // DB 마다 식별자 대소문자 처리가 달라 소문자·대문자 모두 확인한다.
+        for (String[] name : List.of(new String[]{table, column}, new String[]{table.toUpperCase(), column.toUpperCase()})) {
+            try (ResultSet resultSet = metaData.getColumns(connection.getCatalog(), null, name[0], name[1])) {
+                if (resultSet.next()) {
+                    return resultSet.getInt("COLUMN_SIZE");
+                }
+            }
+        }
+        return null;
+    }
+
     /** IS_NULLABLE 값(YES/NO). 컬럼이 없으면 null */
     private String columnNullable(Connection connection, String table, String column) throws Exception {
         DatabaseMetaData metaData = connection.getMetaData();
@@ -860,6 +941,9 @@ public class SchemaPatchRunner implements ApplicationRunner {
     }
 
     private record ColumnTypeSpec(String table, String column, String definition) {
+    }
+
+    private record ColumnWidenSpec(String table, String column, int length, String definition) {
     }
 
     private record ColumnSpec(String table, String column, String definition, String backfillSql) {

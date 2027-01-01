@@ -12,6 +12,8 @@ import com.example.gifserverv2.domain.retrospective.dto.request.CreateRetrospect
 import com.example.gifserverv2.domain.retrospective.dto.request.RetrospectivePatchRequest;
 import com.example.gifserverv2.domain.retrospective.dto.request.RetrospectiveSort;
 import com.example.gifserverv2.domain.retrospective.dto.response.DetailRetrospectiveResponse;
+import com.example.gifserverv2.domain.retrospective.dto.response.GetMyLikedRetrospectivePageResponse;
+import com.example.gifserverv2.domain.retrospective.dto.response.GetMyLikedRetrospectiveResponse;
 import com.example.gifserverv2.domain.retrospective.dto.response.GetReportedCommentPageResponse;
 import com.example.gifserverv2.domain.retrospective.dto.response.GetReportedCommentResponse;
 import com.example.gifserverv2.domain.retrospective.dto.response.GetRetrospectiveCommentPageResponse;
@@ -21,6 +23,8 @@ import com.example.gifserverv2.domain.retrospective.entity.CommentReportReason;
 import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveCategory;
 import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveCommentJpaEntity;
 import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveCommentReportJpaEntity;
+import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveLikeJpaEntity;
+import com.example.gifserverv2.domain.retrospective.entity.Retrospective;
 import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveVisibility;
 import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveCommentJpaRepository;
 import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveCommentLikeJpaRepository;
@@ -42,12 +46,16 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.util.ReflectionTestUtils;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -432,6 +440,83 @@ class RetrospectiveEngagementTest {
                 .containsOnly(1L);
         assertThat(retrospectiveService.getDetail(readerId, otherPost).likeCount()).isEqualTo(1);
         assertStatus(() -> retrospectiveService.delete(readerId, otherPost), HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void 좋아요한_기록을_누른_최신순으로_목록_항목과_누른_시각과_함께_준다() {
+        Long older = post(RetrospectiveVisibility.PUBLIC);
+        Instant base = Instant.parse("2026-12-31T00:00:00Z");
+        // 나중에 쓴 글에 먼저 누르면, 누른 순서대로 나온다
+        like(postId, readerId, base.plusSeconds(20));
+        like(older, readerId, base.plusSeconds(10));
+        like(postId, otherId, base.plusSeconds(30));
+
+        GetMyLikedRetrospectivePageResponse page = retrospectiveService.getMyLikedList(readerId, 1, 20);
+
+        assertThat(page.content()).extracting(r -> r.retrospective().id()).containsExactly(postId, older);
+        assertThat(page.totalElements()).isEqualTo(2);
+        assertThat(page.hasNext()).isFalse();
+        GetMyLikedRetrospectiveResponse top = page.content().get(0);
+        assertThat(top.likedAt()).isEqualTo(base.plusSeconds(20));
+        assertThat(top.retrospective().title()).isEqualTo("회고");
+        assertThat(top.retrospective().authorName()).isEqualTo("글쓴이");
+        assertThat(top.retrospective().likeCount()).isEqualTo(2);
+        assertThat(top.retrospective().liked()).isTrue();
+        assertThat(top.retrospective().isMine()).isFalse();
+    }
+
+    @Test
+    void 임시_저장_기록과_지금_볼_수_없는_기록은_좋아요한_기록에서_뺀다() {
+        Long hiddenId = post(RetrospectiveVisibility.PUBLIC);
+        Retrospective hidden = retrospectiveRepository.findById(hiddenId).orElseThrow();
+        hidden.hide();
+        retrospectiveRepository.save(hidden);
+        Long draftId = retrospectiveService.createDraft(authorId, new RetrospectivePatchRequest(
+                RetrospectiveCategory.RETROSPECTIVE, RetrospectiveVisibility.PUBLIC, "임시", "내용", null, null));
+        Instant base = Instant.parse("2026-12-31T00:00:00Z");
+        for (Long id : List.of(postId, privateId, hiddenId, draftId)) {
+            like(id, readerId, base);
+            like(id, authorId, base);
+        }
+
+        assertThat(retrospectiveService.getMyLikedList(readerId, 1, 20).content())
+                .extracting(r -> r.retrospective().id()).containsExactly(postId);
+        // 작성자는 자기 비공개 기록과 숨긴 기록도 본다. 임시 저장 기록은 빠진다
+        GetMyLikedRetrospectivePageResponse mine = retrospectiveService.getMyLikedList(authorId, 1, 20);
+        assertThat(mine.content()).extracting(r -> r.retrospective().id())
+                .containsExactlyInAnyOrder(postId, privateId, hiddenId);
+        assertThat(mine.totalElements()).isEqualTo(3);
+    }
+
+    @Test
+    void 좋아요한_기록도_페이지_크기만큼_나눠서_주고_목록_항목_필드를_펼쳐서_내려준다() throws Exception {
+        List<Long> ids = List.of(postId, post(RetrospectiveVisibility.PUBLIC), post(RetrospectiveVisibility.PUBLIC));
+        Instant base = Instant.parse("2026-12-31T00:00:00Z");
+        for (int i = 0; i < ids.size(); i++) {
+            like(ids.get(i), readerId, base.plusSeconds(i));
+        }
+
+        GetMyLikedRetrospectivePageResponse first = retrospectiveService.getMyLikedList(readerId, 0, 2);
+        GetMyLikedRetrospectivePageResponse second = retrospectiveService.getMyLikedList(readerId, 2, 2);
+
+        assertThat(first.content()).extracting(r -> r.retrospective().id()).containsExactly(ids.get(2), ids.get(1));
+        assertThat(first.totalElements()).isEqualTo(3);
+        assertThat(first.hasNext()).isTrue();
+        assertThat(second.content()).extracting(r -> r.retrospective().id()).containsExactly(ids.get(0));
+        assertThat(second.hasNext()).isFalse();
+        assertThat(retrospectiveService.getMyLikedList(otherId, 1, 20).content()).isEmpty();
+
+        JsonNode json = new ObjectMapper().findAndRegisterModules().valueToTree(first.content().get(0));
+        assertThat(json.has("retrospective")).isFalse();
+        assertThat(json.get("id").asLong()).isEqualTo(ids.get(2));
+        assertThat(json.has("summary")).isTrue();
+        assertThat(json.has("likedAt")).isTrue();
+    }
+
+    private void like(Long retrospectiveId, Long userId, Instant createdAt) {
+        RetrospectiveLikeJpaEntity like = new RetrospectiveLikeJpaEntity(retrospectiveId, userId);
+        ReflectionTestUtils.setField(like, "createdAt", createdAt);
+        likeRepository.save(like);
     }
 
     private Long comment(Long userId, String content) {
