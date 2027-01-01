@@ -43,6 +43,9 @@ class MyRetrospectiveAccessTest {
         mockMvc.perform(get("/api/users/me/retrospective-comments").param("page", "2").param("size", "5")
                 .with(as(Role.USER, null))).andExpect(status().isOk());
         verify(myRetrospectiveService).getMyComments(1L, 2, 5);
+        mockMvc.perform(get("/api/users/me/retrospective-comment-likes").param("page", "3").param("size", "7")
+                .with(as(Role.USER, null))).andExpect(status().isOk());
+        verify(myRetrospectiveService).getMyLikedComments(1L, 3, 7);
     }
 
     @Test
@@ -57,7 +60,7 @@ class MyRetrospectiveAccessTest {
     }
 
     private static List<MockHttpServletRequestBuilder> requests() {
-        return List.of(get("/api/users/me/retrospective-comments"));
+        return List.of(get("/api/users/me/retrospective-comments"), get("/api/users/me/retrospective-comment-likes"));
     }
 
     private static RequestPostProcessor as(Role role, AdminRole adminRole) {
