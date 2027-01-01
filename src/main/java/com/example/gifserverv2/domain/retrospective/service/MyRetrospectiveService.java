@@ -1,13 +1,18 @@
 package com.example.gifserverv2.domain.retrospective.service;
 
 import com.example.gifserverv2.domain.engagement.service.LikeUserReader;
+import com.example.gifserverv2.domain.retrospective.dto.response.GetMyLikedRetrospectiveCommentPageResponse;
+import com.example.gifserverv2.domain.retrospective.dto.response.GetMyLikedRetrospectiveCommentResponse;
 import com.example.gifserverv2.domain.retrospective.dto.response.GetMyRetrospectiveCommentPageResponse;
 import com.example.gifserverv2.domain.retrospective.dto.response.GetMyRetrospectiveCommentResponse;
 import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveVisibility;
 import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveCommentJpaRepository;
 import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveCommentLikeJpaRepository;
+import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveCommentLikeWithComment;
 import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveCommentWithPost;
 import com.example.gifserverv2.domain.retrospective.repository.TargetCount;
+import com.example.gifserverv2.domain.user.entity.UserEntity;
+import com.example.gifserverv2.domain.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
@@ -15,15 +20,17 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/** 마이페이지의 활동 기록 댓글 목록. 기록은 지금 댓글을 볼 수 있는 것만 대상으로 한다. */
+/** 마이페이지의 내가 쓴·좋아요한 활동 기록 댓글 목록. 기록은 지금 댓글을 볼 수 있는 것만 대상으로 한다. */
 @Service
 @RequiredArgsConstructor
 public class MyRetrospectiveService {
 
     private final RetrospectiveCommentJpaRepository commentRepository;
     private final RetrospectiveCommentLikeJpaRepository commentLikeRepository;
+    private final UserRepository userRepository;
 
     @Transactional(readOnly = true)
     public GetMyRetrospectiveCommentPageResponse getMyComments(Long userId, int page, int size) {
@@ -32,6 +39,18 @@ public class MyRetrospectiveService {
         Map<Long, Long> likeCounts = countCommentLikes(rows.map(row -> row.comment().getId()).toSet());
         return GetMyRetrospectiveCommentPageResponse.from(rows.map(row -> GetMyRetrospectiveCommentResponse.from(
                 row.comment(), row.retrospective(), likeCounts.getOrDefault(row.comment().getId(), 0L))));
+    }
+
+    @Transactional(readOnly = true)
+    public GetMyLikedRetrospectiveCommentPageResponse getMyLikedComments(Long userId, int page, int size) {
+        Page<RetrospectiveCommentLikeWithComment> rows = commentLikeRepository.findMine(
+                userId, RetrospectiveVisibility.PUBLIC, LikeUserReader.pageOf(page, size));
+        Map<Long, UserEntity> authors = userRepository.findAllById(rows.map(row -> row.comment().getUserId()).toSet()).stream()
+                .collect(Collectors.toMap(UserEntity::getId, Function.identity()));
+        Map<Long, Long> likeCounts = countCommentLikes(rows.map(row -> row.comment().getId()).toSet());
+        return GetMyLikedRetrospectiveCommentPageResponse.from(rows.map(row -> GetMyLikedRetrospectiveCommentResponse.from(
+                row.like(), row.comment(), authors.get(row.comment().getUserId()), row.retrospective(),
+                likeCounts.getOrDefault(row.comment().getId(), 0L))));
     }
 
     private Map<Long, Long> countCommentLikes(Set<Long> commentIds) {

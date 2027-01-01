@@ -1,5 +1,6 @@
 package com.example.gifserverv2.domain.retrospective.controller;
 
+import com.example.gifserverv2.domain.retrospective.dto.response.GetMyLikedRetrospectiveCommentPageResponse;
 import com.example.gifserverv2.domain.retrospective.dto.response.GetMyRetrospectiveCommentPageResponse;
 import com.example.gifserverv2.domain.retrospective.service.MyRetrospectiveService;
 import com.example.gifserverv2.global.security.AuthenticatedUser;
@@ -41,5 +42,23 @@ public class MyRetrospectiveController {
             @Parameter(description = "페이지 크기 (1~50)", example = "20") @RequestParam(defaultValue = "20") int size
     ) {
         return ResponseEntity.ok(myRetrospectiveService.getMyComments(user.userId(), page, size));
+    }
+
+    @Operation(summary = "내가 좋아요한 활동 기록 댓글 목록", description = """
+            내가 좋아요를 누른 활동 기록(회고록) 댓글을 좋아요 누른 최신순(누른 시각 → ID 역순)으로 준다. 학생·선생님이 호출할 수 있고 외부 사용자는 호출할 수 없다.
+            삭제되거나 관리자가 숨긴 댓글은 제외한다. 댓글을 볼 수 없는 기록(임시 저장 기록, 숨긴 기록, 다른 사람의 비공개 기록)의 댓글도 제외한다. 숨긴 기록은 작성자 본인의 기록이어도 제외한다.
+            `page`는 1부터(1보다 작으면 1), `size`는 1~50(기본 20, 범위를 벗어나면 가까운 값으로 보정).""")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "조회 성공"),
+            @ApiResponse(responseCode = "401", description = "로그인하지 않음"),
+            @ApiResponse(responseCode = "403", description = "외부 사용자")
+    })
+    @GetMapping("/retrospective-comment-likes")
+    public ResponseEntity<GetMyLikedRetrospectiveCommentPageResponse> getMyLikedComments(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @Parameter(description = "페이지 번호 (1부터)", example = "1") @RequestParam(defaultValue = "1") int page,
+            @Parameter(description = "페이지 크기 (1~50)", example = "20") @RequestParam(defaultValue = "20") int size
+    ) {
+        return ResponseEntity.ok(myRetrospectiveService.getMyLikedComments(user.userId(), page, size));
     }
 }
