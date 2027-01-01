@@ -24,18 +24,19 @@ public interface RetrospectiveCommentLikeJpaRepository extends JpaRepository<Ret
             "WHERE l.commentId IN :commentIds GROUP BY l.commentId")
     List<TargetCount> countByCommentIdIn(@Param("commentIds") Collection<Long> commentIds);
 
-    // 마이페이지: 숨기거나 지운 댓글과 지금 볼 수 없는 기록(임시 저장, 남의 비공개·숨긴 기록)의 댓글은 뺀다. 기준은 기록 상세와 같다
+    // 마이페이지: 숨기거나 지운 댓글과 댓글을 볼 수 없는 기록(임시 저장, 숨긴 기록, 남의 비공개 기록)의 댓글은 뺀다.
+    // 기준은 댓글 목록(RetrospectiveAccessGuard)과 같아, 숨긴 기록은 작성자 본인에게도 뺀다
     @Query(value = "SELECT l FROM RetrospectiveCommentLikeJpaEntity l, RetrospectiveCommentJpaEntity c, Retrospective r " +
             "WHERE c.id = l.commentId AND r.id = c.retrospectiveId AND l.userId = :userId " +
             "AND c.hidden = false AND c.deletedAt IS NULL " +
             "AND r.isDraft = false AND (r.visibility = :publicVisibility OR r.userId = :userId) " +
-            "AND (r.hidden = false OR r.userId = :userId) " +
+            "AND r.hidden = false " +
             "ORDER BY l.createdAt DESC, l.id DESC",
             countQuery = "SELECT COUNT(l) FROM RetrospectiveCommentLikeJpaEntity l, RetrospectiveCommentJpaEntity c, Retrospective r " +
                     "WHERE c.id = l.commentId AND r.id = c.retrospectiveId AND l.userId = :userId " +
                     "AND c.hidden = false AND c.deletedAt IS NULL " +
                     "AND r.isDraft = false AND (r.visibility = :publicVisibility OR r.userId = :userId) " +
-                    "AND (r.hidden = false OR r.userId = :userId)")
+                    "AND r.hidden = false")
     Page<RetrospectiveCommentLikeJpaEntity> findMine(@Param("userId") Long userId,
                                                      @Param("publicVisibility") RetrospectiveVisibility publicVisibility,
                                                      Pageable pageable);

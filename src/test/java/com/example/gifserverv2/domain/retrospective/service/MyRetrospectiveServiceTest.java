@@ -163,8 +163,8 @@ class MyRetrospectiveServiceTest {
         GetMyLikedRetrospectiveCommentPageResponse page = service.getMyLikedComments(ME, 1, 20);
 
         assertThat(page.content()).extracting(GetMyLikedRetrospectiveCommentResponse::content)
-                .containsExactly("보이는 댓글", "내 숨긴 글", "내 비공개 글");
-        assertThat(page.totalElements()).isEqualTo(3);
+                .containsExactly("보이는 댓글", "내 비공개 글");
+        assertThat(page.totalElements()).isEqualTo(2);
         // 작성자를 찾을 수 없으면 이름만 남기고 계정 정보는 null 이다
         assertThat(page.content().get(0).author().name()).isEqualTo("홍길동");
         assertThat(page.content().get(0).author().accountType()).isNull();
