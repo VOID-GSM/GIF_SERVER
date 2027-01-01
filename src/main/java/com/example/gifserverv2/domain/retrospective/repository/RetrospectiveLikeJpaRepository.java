@@ -25,7 +25,8 @@ public interface RetrospectiveLikeJpaRepository extends JpaRepository<Retrospect
     List<TargetCount> countByRetrospectiveIdIn(@Param("retrospectiveIds") Collection<Long> retrospectiveIds);
 
     // 마이페이지: 지금 볼 수 없는 기록(임시 저장, 남의 비공개·숨긴 기록)은 뺀다. 기준은 기록 목록과 같다
-    @Query(value = "SELECT l FROM RetrospectiveLikeJpaEntity l, Retrospective r " +
+    @Query(value = "SELECT new com.example.gifserverv2.domain.retrospective.repository.RetrospectiveLikeWithPost(l, r) " +
+            "FROM RetrospectiveLikeJpaEntity l, Retrospective r " +
             "WHERE r.id = l.retrospectiveId AND l.userId = :userId " +
             "AND r.isDraft = false AND (r.visibility = :publicVisibility OR r.userId = :userId) " +
             "AND (r.hidden = false OR r.userId = :userId) " +
@@ -34,9 +35,9 @@ public interface RetrospectiveLikeJpaRepository extends JpaRepository<Retrospect
                     "WHERE r.id = l.retrospectiveId AND l.userId = :userId " +
                     "AND r.isDraft = false AND (r.visibility = :publicVisibility OR r.userId = :userId) " +
                     "AND (r.hidden = false OR r.userId = :userId)")
-    Page<RetrospectiveLikeJpaEntity> findMine(@Param("userId") Long userId,
-                                              @Param("publicVisibility") RetrospectiveVisibility publicVisibility,
-                                              Pageable pageable);
+    Page<RetrospectiveLikeWithPost> findMine(@Param("userId") Long userId,
+                                             @Param("publicVisibility") RetrospectiveVisibility publicVisibility,
+                                             Pageable pageable);
 
     @Query("SELECT l.retrospectiveId FROM RetrospectiveLikeJpaEntity l " +
             "WHERE l.userId = :userId AND l.retrospectiveId IN :retrospectiveIds")

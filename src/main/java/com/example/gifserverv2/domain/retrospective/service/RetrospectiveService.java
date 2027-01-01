@@ -21,13 +21,13 @@ import com.example.gifserverv2.domain.retrospective.dto.response.ListRetrospecti
 import com.example.gifserverv2.domain.retrospective.entity.Retrospective;
 import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveBookmark;
 import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveCategory;
-import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveLikeJpaEntity;
 import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveRelatedWork;
 import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveVisibility;
 import com.example.gifserverv2.domain.retrospective.exception.RetrospectiveException;
 import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveBookmarkRepository;
 import com.example.gifserverv2.domain.retrospective.dto.response.RetrospectiveReaction;
 import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveLikeJpaRepository;
+import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveLikeWithPost;
 import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveCommentJpaRepository;
 import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveCommentLikeJpaRepository;
 import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveCommentReportJpaRepository;
@@ -187,12 +187,12 @@ public class RetrospectiveService {
     /** 마이페이지의 좋아요한 기록. 좋아요 누른 최신순이고, 지금 볼 수 없는 기록은 목록과 같은 기준으로 뺀다. */
     @Transactional(readOnly = true)
     public GetMyLikedRetrospectivePageResponse getMyLikedList(Long userId, int page, int size) {
-        Page<RetrospectiveLikeJpaEntity> likes = likeRepository.findMine(
+        Page<RetrospectiveLikeWithPost> rows = likeRepository.findMine(
                 userId, RetrospectiveVisibility.PUBLIC, LikeUserReader.pageOf(page, size));
         Map<Long, ListRetrospectiveResponse> responses = toListResponses(userId,
-                retrospectiveRepository.findAllById(likes.map(RetrospectiveLikeJpaEntity::getRetrospectiveId).toList()));
-        return GetMyLikedRetrospectivePageResponse.from(likes.map(l -> new GetMyLikedRetrospectiveResponse(
-                responses.get(l.getRetrospectiveId()), l.getCreatedAt())));
+                rows.map(RetrospectiveLikeWithPost::retrospective).getContent());
+        return GetMyLikedRetrospectivePageResponse.from(rows.map(row -> new GetMyLikedRetrospectiveResponse(
+                responses.get(row.retrospective().getId()), row.like().getCreatedAt())));
     }
 
     private Page<ListRetrospectiveResponse> toListPage(Long userId, Page<Retrospective> retrospectives) {
