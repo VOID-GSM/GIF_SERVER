@@ -27,16 +27,17 @@ public interface RetrospectiveCommentJpaRepository extends JpaRepository<Retrosp
             "GROUP BY c.retrospectiveId")
     List<TargetCount> countVisibleByRetrospectiveIdIn(@Param("retrospectiveIds") Collection<Long> retrospectiveIds);
 
-    // 마이페이지: 숨긴 댓글은 포함하고, 지금 볼 수 없는 기록(임시 저장, 남의 비공개·숨긴 기록)의 댓글은 뺀다. 기준은 기록 상세와 같다
+    // 마이페이지: 숨긴 댓글은 포함하고, 댓글을 볼 수 없는 기록(임시 저장, 숨긴 기록, 남의 비공개 기록)의 댓글은 뺀다.
+    // 기준은 댓글 목록(RetrospectiveAccessGuard)과 같아, 숨긴 기록은 작성자 본인에게도 뺀다
     @Query(value = "SELECT c FROM RetrospectiveCommentJpaEntity c, Retrospective r " +
             "WHERE r.id = c.retrospectiveId AND c.userId = :userId AND c.deletedAt IS NULL " +
             "AND r.isDraft = false AND (r.visibility = :publicVisibility OR r.userId = :userId) " +
-            "AND (r.hidden = false OR r.userId = :userId) " +
+            "AND r.hidden = false " +
             "ORDER BY c.createdAt DESC, c.id DESC",
             countQuery = "SELECT COUNT(c) FROM RetrospectiveCommentJpaEntity c, Retrospective r " +
                     "WHERE r.id = c.retrospectiveId AND c.userId = :userId AND c.deletedAt IS NULL " +
                     "AND r.isDraft = false AND (r.visibility = :publicVisibility OR r.userId = :userId) " +
-                    "AND (r.hidden = false OR r.userId = :userId)")
+                    "AND r.hidden = false")
     Page<RetrospectiveCommentJpaEntity> findMine(@Param("userId") Long userId,
                                                  @Param("publicVisibility") RetrospectiveVisibility publicVisibility,
                                                  Pageable pageable);

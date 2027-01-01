@@ -21,7 +21,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/** 마이페이지의 활동 기록 댓글 목록. 기록은 지금 상세를 볼 수 있는 것만 대상으로 한다. */
+/** 마이페이지의 활동 기록 댓글 목록. 기록은 지금 댓글을 볼 수 있는 것만 대상으로 한다. */
 @Service
 @RequiredArgsConstructor
 public class MyRetrospectiveService {

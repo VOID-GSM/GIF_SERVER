@@ -76,7 +76,7 @@ class MyRetrospectiveServiceTest {
     }
 
     @Test
-    void 지금_볼_수_없는_기록에_단_댓글은_빼고_내_비공개_기록과_내_숨긴_기록의_댓글은_준다() {
+    void 댓글을_볼_수_없는_기록에_단_댓글은_빼고_내_비공개_기록의_댓글은_준다() {
         comment(post(OTHER, "남의 비공개", RetrospectiveVisibility.PRIVATE, false, false), ME, "남의 비공개 글", BASE);
         comment(post(OTHER, "남의 숨긴 글", RetrospectiveVisibility.PUBLIC, true, false), ME, "남의 숨긴 글", BASE.plusSeconds(1));
         comment(post(ME, "내 임시 저장", RetrospectiveVisibility.PUBLIC, false, true), ME, "임시 저장 글", BASE.plusSeconds(2));
@@ -86,8 +86,9 @@ class MyRetrospectiveServiceTest {
         GetMyRetrospectiveCommentPageResponse page = service.getMyComments(ME, 1, 20);
 
         assertThat(page.content()).extracting(GetMyRetrospectiveCommentResponse::content)
-                .containsExactly("내 숨긴 글", "내 비공개 글");
-        assertThat(page.totalElements()).isEqualTo(2);
+                .containsExactly("내 비공개 글");
+        // 숨긴 기록은 작성자에게도 댓글 목록이 404라 뺀다
+        assertThat(page.totalElements()).isEqualTo(1);
     }
 
     @Test
