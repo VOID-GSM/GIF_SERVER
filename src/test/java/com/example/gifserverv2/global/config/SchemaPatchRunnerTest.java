@@ -393,4 +393,37 @@ class SchemaPatchRunnerTest {
         return jdbc.queryForList(
                 "SELECT UPPER(INDEX_NAME) FROM INFORMATION_SCHEMA.INDEXES WHERE UPPER(TABLE_NAME) = ?", String.class, table);
     }
+
+    @Test
+    void 활동_기록_요약_컬럼을_늘리고_짧게_잘린_기존_요약만_수정_시각을_두고_다시_만든다() {
+        jdbc.execute("CREATE TABLE retrospective_post (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, "
+                + "user_id BIGINT NOT NULL, summary VARCHAR(200), content TEXT, updated_at DATETIME(6) NOT NULL)");
+        String longBody = "가".repeat(350);
+        String shortBody = "짧은 본문";
+        String endsWithEllipsis = "원래 말줄임표로 끝나는 글…";
+        jdbc.update("INSERT INTO retrospective_post (id, user_id, summary, content, updated_at) VALUES "
+                + "(1, 1, ?, ?, '2026-12-01 10:00:00'), (2, 1, ?, ?, '2026-12-01 10:00:00'), "
+                + "(3, 1, ?, ?, '2026-12-01 10:00:00'), (4, 1, NULL, NULL, '2026-12-01 10:00:00')",
+                "가".repeat(150) + "…", longBody, shortBody, shortBody, endsWithEllipsis, endsWithEllipsis);
+
+        runner.run(null);
+        runner.run(null);
+
+        assertThat(jdbc.queryForObject("SELECT summary FROM retrospective_post WHERE id = 1", String.class))
+                .isEqualTo("가".repeat(300) + "…");
+        assertThat(jdbc.queryForObject("SELECT summary FROM retrospective_post WHERE id = 2", String.class)).isEqualTo(shortBody);
+        assertThat(jdbc.queryForObject("SELECT summary FROM retrospective_post WHERE id = 3", String.class)).isEqualTo(endsWithEllipsis);
+        assertThat(jdbc.queryForObject("SELECT summary FROM retrospective_post WHERE id = 4", String.class)).isNull();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM retrospective_post WHERE updated_at = '2026-12-01 10:00:00'", Integer.class))
+                .isEqualTo(4);
+        jdbc.update("UPDATE retrospective_post SET summary = ? WHERE id = 2", "나".repeat(400));
+    }
+
+    @Test
+    void 새로_만드는_활동_기록_테이블의_요약_컬럼은_300자와_말줄임표를_담는다() {
+        runner.run(null);
+
+        assertThatCode(() -> jdbc.update("INSERT INTO retrospective_post (is_draft, bookmark_count, created_at, updated_at, user_id, summary) "
+                + "VALUES (0, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 1, ?)", "가".repeat(300) + "…")).doesNotThrowAnyException();
+    }
 }

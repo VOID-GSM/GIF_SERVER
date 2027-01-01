@@ -26,7 +26,7 @@ public class Retrospective {
     @Column(length = 100)
     private String title;
 
-    @Column(length = 200)
+    @Column(length = 400)
     private String summary;
 
     @Lob

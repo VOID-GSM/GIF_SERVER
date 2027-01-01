@@ -59,7 +59,8 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class RetrospectiveService {
 
-    private static final int SUMMARY_MAX_LENGTH = 150;
+    /** 목록 본문 요약 최대 길이. 넘으면 잘라서 "…"를 붙인다. 컬럼 길이(retrospective_post.summary)는 이보다 커야 한다 */
+    public static final int SUMMARY_MAX_LENGTH = 300;
 
     private final RetrospectiveRepository retrospectiveRepository;
     private final RetrospectiveBookmarkRepository retrospectiveBookmarkRepository;
@@ -382,7 +383,8 @@ public class RetrospectiveService {
         return normalized != null ? normalized : new ArrayList<>();
     }
 
-    private String summarize(String content) {
+    /** 기존 글의 요약을 다시 만들 때(SchemaPatchRunner)도 같은 결과가 나오도록 공개한다 (#534) */
+    public static String summarize(String content) {
         if (content == null) {
             return null;
         }
