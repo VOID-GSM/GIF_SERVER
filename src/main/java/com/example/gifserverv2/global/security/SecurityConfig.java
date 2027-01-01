@@ -97,9 +97,9 @@ public class SecurityConfig {
 
                         // 마이페이지 내가 쓴 댓글·좋아요한 프로젝트
                         .requestMatchers(HttpMethod.GET, "/api/users/me/comments", "/api/users/me/likes").authenticated()
-                        // 마이페이지 활동 기록 댓글·좋아요한 댓글. 활동 기록 API처럼 외부 사용자에게는 열지 않는다 (#531, #532)
+                        // 마이페이지 활동 기록 댓글·좋아요한 댓글·좋아요한 기록. 활동 기록 API처럼 외부 사용자에게는 열지 않는다 (#531, #532, #533)
                         .requestMatchers(HttpMethod.GET, "/api/users/me/retrospective-comments",
-                                "/api/users/me/retrospective-comment-likes").hasAnyRole(SCHOOL_ROLES)
+                                "/api/users/me/retrospective-comment-likes", "/api/users/me/retrospective-likes").hasAnyRole(SCHOOL_ROLES)
 
                         // 다른 사용자의 공개 프로필
                         .requestMatchers(HttpMethod.GET, "/api/users/{userId:\\d+}/profile").authenticated()
