@@ -11,6 +11,7 @@ import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveCommentL
 import com.example.gifserverv2.domain.retrospective.entity.RetrospectiveVisibility;
 import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveCommentJpaRepository;
 import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveCommentLikeJpaRepository;
+import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveCommentWithPost;
 import com.example.gifserverv2.domain.retrospective.repository.RetrospectiveRepository;
 import com.example.gifserverv2.domain.retrospective.repository.TargetCount;
 import com.example.gifserverv2.domain.user.entity.UserEntity;
@@ -38,13 +39,11 @@ public class MyRetrospectiveService {
 
     @Transactional(readOnly = true)
     public GetMyRetrospectiveCommentPageResponse getMyComments(Long userId, int page, int size) {
-        Page<RetrospectiveCommentJpaEntity> comments = commentRepository.findMine(
+        Page<RetrospectiveCommentWithPost> rows = commentRepository.findMine(
                 userId, RetrospectiveVisibility.PUBLIC, LikeUserReader.pageOf(page, size));
-        Map<Long, Retrospective> retrospectives = findRetrospectives(
-                comments.map(RetrospectiveCommentJpaEntity::getRetrospectiveId).toSet());
-        Map<Long, Long> likeCounts = countCommentLikes(comments.map(RetrospectiveCommentJpaEntity::getId).toSet());
-        return GetMyRetrospectiveCommentPageResponse.from(comments.map(c -> GetMyRetrospectiveCommentResponse.from(
-                c, retrospectives.get(c.getRetrospectiveId()), likeCounts.getOrDefault(c.getId(), 0L))));
+        Map<Long, Long> likeCounts = countCommentLikes(rows.map(row -> row.comment().getId()).toSet());
+        return GetMyRetrospectiveCommentPageResponse.from(rows.map(row -> GetMyRetrospectiveCommentResponse.from(
+                row.comment(), row.retrospective(), likeCounts.getOrDefault(row.comment().getId(), 0L))));
     }
 
     @Transactional(readOnly = true)
